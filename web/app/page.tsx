@@ -139,13 +139,13 @@ export default function Home() {
               >
                 <a href="https://vertexishere.com" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                   <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
-                    <span className="text-sm font-bold text-gray-400 group-hover:text-white transition-colors">V</span>
+                    <Image src="/vertex-logo.png" alt="Vertex" width={40} height={40} className="w-full h-full object-cover" unoptimized />
                   </div>
                   <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Vertex</span>
                 </a>
                 <a href="https://cortexishere.com" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                   <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
-                    <span className="text-sm font-bold text-gray-400 group-hover:text-white transition-colors">C</span>
+                    <Image src="/cortex-logo.png" alt="Cortex" width={40} height={40} className="w-full h-full object-cover" unoptimized />
                   </div>
                   <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Cortex</span>
                 </a>
