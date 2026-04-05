@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #202124;
+  /* Google Dark Background */
+  --color-foreground: #bdc1c6;
+  /* Google Dark Text */
+  --color-primary: #8ab4f8;
+  /* Google Link Blue */
+  --color-primary-foreground: #202124;
+  --color-secondary: #303134;
+  /* Google Input/Card bg */
+  --color-secondary-foreground: #e8eaed;
+
+  --font-sans: var(--font-geist-sans), arial, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+}
+
+@layer utilities {
+  .glass {
+    @apply bg-[#303134]/80 backdrop-blur-md border border-white/5;
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* ===== DARK THEME (default) ===== */
+html.dark {
+  color-scheme: dark;
+}
+
+/* ===== LIGHT THEME ===== */
+html:not(.dark) {
+  color-scheme: light;
+  filter: invert(1) hue-rotate(180deg);
+  background-color: #fff;
+}
+html:not(.dark) img, 
+html:not(.dark) video,
+html:not(.dark) svg {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #3c4043;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #5f6368;
+}
+
+/* Selection */
+::selection {
+  background: rgba(59, 130, 246, 0.3);
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Aggressive Scrollbar Hide Utility */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+  scrollbar-color: transparent transparent !important;
+  overflow: -moz-scrollbars-none !important;
+}

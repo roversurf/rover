@@ -1,0 +1,307 @@
+"use client";
+
+import { X, Moon, Sun, Shield, Globe, Languages, Check } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import { useTranslation } from "../lib/i18n";
+
+// Settings stored in localStorage
+export interface UserSettings {
+    theme: "light" | "dark" | "system";
+    safeSearch: boolean;
+    region: string;
+    language: string;
+    darkMode?: boolean; // legacy
+}
+
+const DEFAULT_SETTINGS: UserSettings = {
+    theme: "system",
+    safeSearch: true,
+    region: "global",
+    language: "en",
+};
+
+export function loadSettings(): UserSettings {
+    if (typeof window === "undefined") return DEFAULT_SETTINGS;
+    try {
+        const raw = localStorage.getItem("rover_settings");
+        if (!raw) {
+            // Automatic detection for first-time users
+            const browserLang = navigator.language.split("-")[0];
+            const initialLang = ["tr", "it", "es", "nl", "ar", "ko", "de", "fr", "ku", "az", "en", "pt", "ja", "zh", "ru", "hi", "id"].includes(browserLang) 
+                ? (browserLang as UserSettings["language"])
+                : "en";
+            
+            return { ...DEFAULT_SETTINGS, language: initialLang };
+        }
+        const parsed = JSON.parse(raw);
+        if (parsed.theme === undefined && parsed.darkMode !== undefined) {
+            parsed.theme = parsed.darkMode ? "dark" : "light";
+            delete parsed.darkMode;
+        }
+        return { ...DEFAULT_SETTINGS, ...parsed };
+    } catch {
+        return DEFAULT_SETTINGS;
+    }
+}
+
+export function saveSettings(settings: UserSettings): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem("rover_settings", JSON.stringify(settings));
+    // Dispatch custom event so other components can react
+    window.dispatchEvent(new CustomEvent("rover-settings-changed", { detail: settings }));
+}
+
+const REGIONS = [
+    { id: "global", labelKey: "reg_global" },
+    { id: "us", labelKey: "reg_us" },
+    { id: "gb", labelKey: "reg_gb" },
+    { id: "de", labelKey: "reg_de" },
+    { id: "fr", labelKey: "reg_fr" },
+    { id: "tr", labelKey: "reg_tr" },
+    { id: "jp", labelKey: "reg_jp" },
+    { id: "kr", labelKey: "reg_kr" },
+    { id: "br", labelKey: "reg_br" },
+    { id: "in", labelKey: "reg_in" },
+];
+
+const LANGUAGES = [
+    { id: "tr", labelKey: "lang_tr" },
+    { id: "it", labelKey: "lang_it" },
+    { id: "es", labelKey: "lang_es" },
+    { id: "nl", labelKey: "lang_nl" },
+    { id: "ar", labelKey: "lang_ar" },
+    { id: "ko", labelKey: "lang_ko" },
+    { id: "de", labelKey: "lang_de" },
+    { id: "fr", labelKey: "lang_fr" },
+    { id: "ku", labelKey: "lang_ku" },
+    { id: "az", labelKey: "lang_az" },
+    { id: "en", labelKey: "lang_en" },
+    { id: "pt", labelKey: "lang_pt" },
+    { id: "ja", labelKey: "lang_ja" },
+    { id: "zh", labelKey: "lang_zh" },
+    { id: "hi", labelKey: "lang_hi" },
+    { id: "id", labelKey: "lang_id" },
+];
+
+interface SettingsModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+}
+
+function Toggle({ enabled, onChange }: { enabled: boolean; onChange: (v: boolean) => void }) {
+    return (
+        <button
+            onClick={() => onChange(!enabled)}
+            className={`relative w-12 h-6 rounded-full transition-colors duration-200 ${enabled ? "bg-blue-600" : "bg-gray-600"}`}
+        >
+            <motion.div
+                animate={{ x: enabled ? 24 : 2 }}
+                transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                className="absolute top-1 w-4 h-4 bg-white rounded-full shadow-md"
+            />
+        </button>
+    );
+}
+
+function Selector({ value, options, onChange }: { value: string; options: { id: string; labelKey?: string; label?: string }[]; onChange: (id: string) => void }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const selected = options.find(o => o.id === value) || options[0];
+    const displayLabel = selected.labelKey ? t(selected.labelKey) : (selected.label || selected.id);
+
+    return (
+        <div className="relative">
+            <button
+                onClick={() => setOpen(!open)}
+                className="text-sm text-blue-400 hover:text-blue-300 transition-colors cursor-pointer font-medium"
+            >
+                {displayLabel}
+            </button>
+            <AnimatePresence>
+                {open && (
+                    <>
+                        <div className="fixed inset-0 z-[110]" onClick={() => setOpen(false)} />
+                        <motion.div
+                            initial={{ opacity: 0, y: 4, scale: 0.97 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                            transition={{ duration: 0.12 }}
+                            className="absolute right-0 top-full mt-2 min-w-[160px] bg-[#1c1c1c] border border-white/10 rounded-2xl shadow-[0_8px_40px_rgba(0,0,0,0.7)] overflow-hidden z-[120] max-h-[300px] overflow-y-auto"
+                        >
+                            {options.map(opt => (
+                                <button
+                                    key={opt.id}
+                                    onClick={() => { onChange(opt.id); setOpen(false); }}
+                                    className="w-full flex items-center justify-between px-4 py-2.5 text-left text-[13px] hover:bg-white/5 transition-colors"
+                                >
+                                    <span className={`font-medium ${opt.id === value ? "text-blue-400" : "text-gray-300"}`}>
+                                        {opt.labelKey ? t(opt.labelKey) : (opt.label || opt.id)}
+                                    </span>
+                                    {opt.id === value && <Check className="w-3.5 h-3.5 text-blue-500" />}
+                                </button>
+                            ))}
+                        </motion.div>
+                    </>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+}
+
+export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
+    const { t } = useTranslation();
+    const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+    const [saved, setSaved] = useState(false);
+    const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    const update = useCallback((partial: Partial<UserSettings>) => {
+        setSettings(prev => {
+            const next = { ...prev, ...partial };
+            setSaved(false);
+            saveSettings(next);
+            return next;
+        });
+    }, []);
+
+    useEffect(() => {
+        if (isOpen) {
+            setSettings(loadSettings());
+            setSaved(false);
+        }
+    }, [isOpen]);
+
+    // Region detection on first open if still global
+    useEffect(() => {
+        if (isOpen && settings.region === "global" && !localStorage.getItem("rover_region_autodetected")) {
+            fetch("https://ipapi.co/json/")
+                .then(res => res.json())
+                .then(data => {
+                    if (data.country_code) {
+                        const code = data.country_code.toLowerCase();
+                        if (REGIONS.some(r => r.id === code)) {
+                            const updates: Partial<UserSettings> = { region: code };
+                            // If language is still default or matches first-time detection, try to sync it with region
+                            if (LANGUAGES.some(l => l.id === code)) {
+                                updates.language = code;
+                            }
+                            update(updates);
+                        }
+                    }
+                })
+                .catch(() => {})
+                .finally(() => {
+                    localStorage.setItem("rover_region_autodetected", "true");
+                });
+        }
+    }, [isOpen, settings.region, update]);
+
+    const handleSave = () => {
+        saveSettings(settings);
+        setSaved(true);
+        setTimeout(() => onClose(), 400);
+    };
+
+    const modalContent = (
+        <AnimatePresence>
+            {isOpen && (
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+                    <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative bg-[#202124] border border-white/10 rounded-3xl w-full max-w-lg overflow-visible shadow-2xl">
+                        <div className="flex items-center justify-between p-6 border-b border-white/5">
+                            <h2 className="text-xl font-medium text-white flex items-center gap-2">
+                                {t("settings")}
+                            </h2>
+                            <button onClick={onClose} className="p-2 hover:bg-white/5 rounded-full transition-colors text-gray-400">
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="p-6 space-y-8">
+                            {/* Appearance */}
+                            <div className="space-y-4">
+                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("appearance")}</h3>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        {settings.theme === "light" ? <Sun className="w-5 h-5 text-yellow-400" /> : <Moon className="w-5 h-5 text-blue-400" />}
+                                        <span className="text-gray-200">{t("theme")}</span>
+                                    </div>
+                                    <Selector
+                                        value={settings.theme}
+                                        options={[
+                                            { id: "system", label: t("device_theme") },
+                                            { id: "dark", label: t("dark") },
+                                            { id: "light", label: t("light") }
+                                        ]}
+                                        onChange={(v) => update({ theme: v as UserSettings["theme"] })}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Privacy */}
+                            <div className="space-y-4">
+                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("privacy_safety")}</h3>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Shield className={`w-5 h-5 ${settings.safeSearch ? "text-green-400" : "text-gray-500"}`} />
+                                        <div>
+                                            <span className="text-gray-200">{t("safe_search")}</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("safe_search_desc")}</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.safeSearch} onChange={(v) => update({ safeSearch: v })} />
+                                </div>
+                            </div>
+
+                            {/* Language */}
+                            <div className="space-y-4">
+                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("region_lang")}</h3>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Globe className="w-5 h-5 text-purple-400" />
+                                        <span className="text-gray-200">{t("region")}</span>
+                                    </div>
+                                    <Selector value={settings.region} options={REGIONS} onChange={(id) => update({ region: id })} />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Languages className="w-5 h-5 text-orange-400" />
+                                        <span className="text-gray-200">{t("interface_lang")}</span>
+                                    </div>
+                                    <Selector value={settings.language} options={LANGUAGES} onChange={(id) => update({ language: id })} />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-6 bg-white/5 border-t border-white/5 flex justify-between items-center">
+                            <AnimatePresence>
+                                {saved && (
+                                    <motion.span initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="text-sm text-green-400 font-medium flex items-center gap-1.5">
+                                        <Check className="w-4 h-4" /> {t("saved")}
+                                    </motion.span>
+                                )}
+                            </AnimatePresence>
+                            <div className="flex gap-3 ml-auto">
+                                <button onClick={onClose} className="px-6 py-2 rounded-xl text-sm font-medium text-gray-400 hover:text-white transition-colors">
+                                    {t("cancel")}
+                                </button>
+                                <button onClick={handleSave} className="px-6 py-2 rounded-xl text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 shadow-lg shadow-blue-600/20 transition-all">
+                                    {t("save_changes")}
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
+                </div>
+            )}
+        </AnimatePresence>
+    );
+
+    if (!mounted || typeof document === "undefined") return null;
+
+    return createPortal(modalContent, document.body);
+}

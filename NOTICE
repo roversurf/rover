@@ -1,0 +1,98 @@
+Rover Search Engine
+Copyright (c) 2026 Vertex Corporation LTD. All rights reserved.
+
+This software includes the following third-party components. We are grateful to the authors and contributors of these open-source packages.
+
+========================================================================
+
+Aiohttp
+License: Apache License 2.0
+Copyright (c) 2013-present aiohttp contributors
+
+Asyncpg
+License: Apache License 2.0
+Copyright (c) 2016-present MagicStack Inc.
+
+BeautifulSoup4
+License: MIT License
+Copyright (c) 2004-2023 Leonard Richardson
+
+clsx
+License: MIT License
+Copyright (c) Luke Edwards
+
+Elasticsearch (Async)
+License: Apache License 2.0
+Copyright (c) Elasticsearch B.V.
+
+FastAPI
+License: MIT License
+Copyright (c) 2019 Sebastián Ramírez
+
+Framer Motion
+License: MIT License
+Copyright (c) 2022 Framer B.V.
+
+Lucide React
+License: ISC License
+Copyright (c) Lucide Contributors
+
+Next.js
+License: MIT License
+Copyright (c) 2023 Vercel, Inc.
+
+NLTK
+License: Apache License 2.0
+Copyright (c) NLTK Project
+
+Psycopg2
+License: LGPL v3
+Copyright (c) 2001-2022 Federico Di Gregorio and others
+
+Pydantic
+License: MIT License
+Copyright (c) 2017 to present Pydantic Services Inc.
+
+Python-dotenv
+License: BSD 3-Clause License
+Copyright (c) 2014, Saurabh Kumar
+
+React & React DOM
+License: MIT License
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+React Markdown
+License: MIT License
+Copyright (c) 2015 Titus Wormer
+
+Remark-gfm
+License: MIT License
+Copyright (c) 2015 Titus Wormer
+
+Requests
+License: Apache License 2.0
+Copyright (c) 2019 Kenneth Reitz
+
+SlowAPI
+License: MIT License
+Copyright (c) 2020 Laurent Savaete
+
+SpaCy
+License: MIT License
+Copyright (c) 2016-2023 ExplosionAI GmbH
+
+Tailwind CSS
+License: MIT License
+Copyright (c) Tailwind Labs, Inc.
+
+Tailwind Merge
+License: MIT License
+Copyright (c) 2022 Danylo Senko
+
+Tldextract
+License: BSD 3-Clause License
+Copyright (c) 2013, John Kurkowski
+
+Uvicorn
+License: BSD 3-Clause License
+Copyright (c) 2017, Tom Christie

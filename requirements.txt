@@ -1,0 +1,14 @@
+fastapi[all]
+uvicorn[standard]
+aiohttp
+beautifulsoup4[lxml]
+asyncpg
+pydantic-settings
+python-dotenv
+nltk
+spacy
+psycopg2-binary
+requests
+tldextract
+elasticsearch[async]==8.13.0
+slowapi

@@ -1,0 +1,59 @@
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import "./globals.css";
+import SettingsListener from "./components/SettingsListener";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "Rover — Search Engine",
+  description: "Rover is a privacy-first search engine with AI-powered results, dictionary, knowledge panels, and multi-language support.",
+};
+
+// Blocking script that runs BEFORE first paint to apply saved theme.
+// This prevents the white flash on F5 by reading localStorage synchronously
+// and applying the correct class before CSS evaluates.
+const themeScript = `
+(function() {
+  try {
+    var s = JSON.parse(localStorage.getItem('rover_settings') || '{}');
+    var t = s.theme || 'dark';
+    if (t === 'light') {
+      document.documentElement.classList.remove('dark');
+    } else if (t === 'system') {
+      if (!window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+  } catch(e) {}
+})();
+`;
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body suppressHydrationWarning>
+        <div className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+          <SettingsListener />
+          {children}
+          <style dangerouslySetInnerHTML={{ __html: `nextjs-portal, [data-nextjs-toast] { display: none !important; }` }} />
+        </div>
+      </body>
+    </html>
+  );
+}
