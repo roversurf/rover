@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Rover Search Engine
 
 Rover is a high-performance, privacy-first search engine architecture integrated with deep web crawling, generative AI, and a multi-dimensional search interface.
@@ -82,3 +83,7 @@ Copyright (c) 2026 Vertex Corporation LTD. All rights reserved.
 
 This project is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**. 
 See the `LICENSE` file for full terms. Ensure you also review the `NOTICE` file for comprehensive third-party open-source attributions.
+=======
+# rover
+Rover Search Engine Source Code
+>>>>>>> 6e16d61d37d594c90e15be55a1357ac07a6928c5
