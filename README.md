@@ -81,7 +81,7 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) for details on submitting pull re
 Copyright (c) 2026 Vertex Corporation LTD. All rights reserved.
 
 This project is licensed under the Mozilla Public License 2.0 (MPL-2.0).  
-See the `LICENSE` file for full terms. Also review the `NOTICE` file for third-party attributions.
+See the LICENSE file for full terms. Also review the NOTICE file for third-party attributions.
 =======
 # rover
 Rover Search Engine Source Code
