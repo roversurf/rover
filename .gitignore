@@ -104,4 +104,7 @@ $RECYCLE.BIN/
 *.swp
 *.swo
 *~
-.directory
+
+# Binaries
+.bin/
+*.bin
