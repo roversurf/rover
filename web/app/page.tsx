@@ -8,17 +8,71 @@ import SearchBox from "./components/SearchBox";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import SettingsModal from "./components/SettingsModal";
-import { Shield, Lock, Plus, Cpu, Brain, Sparkles, ExternalLink, Settings, Grid, X, MoreVertical, Edit2, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Shield, Lock, Plus, Cpu, Brain, Sparkles, ExternalLink, Settings, Grid, MoreVertical, Edit2, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import { API, API_BASE_URL, APP } from "./config";
 import { useTranslation } from "./lib/i18n";
+import { loadSettings } from "./components/SettingsModal";
+
+// Favicon with fallback chain: API favicon → domain /favicon.ico → initial letter
+function ShortcutFavicon({ sc }: { sc: { logo?: string; url?: string; name?: string } }) {
+  const [src, setSrc] = React.useState<string>(
+    `${API_BASE_URL}/favicon?url=${encodeURIComponent(sc.url || '')}`
+  );
+  const [failed, setFailed] = React.useState(false);
+
+  const handleError = () => {
+    if (src.includes('/favicon?url=')) {
+      // API favicon failed → try direct /favicon.ico
+      try {
+        const origin = new URL(sc.url || '').origin;
+        setSrc(`${origin}/favicon.ico`);
+      } catch {
+        setFailed(true);
+      }
+    } else {
+      setFailed(true);
+    }
+  };
+
+  if (failed) {
+    return (
+      <span className="text-sm sm:text-base font-bold text-gray-400">
+        {(sc.name || '?').charAt(0).toUpperCase()}
+      </span>
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={sc.name || ''}
+      className="w-full h-full object-contain p-2"
+      referrerPolicy="no-referrer"
+      onError={handleError}
+    />
+  );
+}
 
 export default function Home() {
   const { t } = useTranslation();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAppsOpen, setIsAppsOpen] = useState(false);
-  const [activeInfo, setActiveInfo] = useState<"privacy" | "terms" | null>(null);
+
   const [homeQuery, setHomeQuery] = useState("");
   const router = useRouter();
+  const [advancedFeatures, setAdvancedFeatures] = useState(false);
+
+  useEffect(() => {
+    const s = loadSettings();
+    setAdvancedFeatures(s.advancedFeatures ?? false);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) setAdvancedFeatures(detail.advancedFeatures ?? false);
+    };
+    window.addEventListener('rover-settings-changed', handler);
+    return () => window.removeEventListener('rover-settings-changed', handler);
+  }, []);
 
   // Load shortcuts from localStorage directly
   const defaultShortcuts = useMemo(() => [
@@ -53,7 +107,10 @@ export default function Home() {
       }
     } catch { }
 
-    const handleClickOutside = () => setMenuOpenId(null);
+    const handleClickOutside = () => {
+      setMenuOpenId(null);
+      setIsAppsOpen(false);
+    };
     window.addEventListener('click', handleClickOutside);
     return () => window.removeEventListener('click', handleClickOutside);
   }, [defaultShortcuts]);
@@ -182,6 +239,7 @@ export default function Home() {
               {APP.name}
             </h1>
           </Link>
+          {advancedFeatures && (
           <div className="h-1.5 w-36 bg-blue-500/20 rounded-full overflow-hidden">
             <motion.div
               initial={{ x: "-100%" }}
@@ -190,13 +248,15 @@ export default function Home() {
               className="h-full w-1/2 bg-blue-500 shadow-[0_0_15px_rgba(59,130,246,1)]"
             />
           </div>
+          )}
         </div>
 
         <div className="w-full max-w-2xl flex flex-col items-center gap-4 sm:gap-8">
           <SearchBox autoFocus className="w-full shadow-2xl shadow-blue-500/10" onChange={setHomeQuery} />
         </div>
 
-        <div className="flex gap-2 sm:gap-4 items-center">
+        {advancedFeatures && (
+        <div className="hidden sm:flex gap-2 sm:gap-4 items-center">
           <button
             onClick={() => {
               if (homeQuery.trim()) {
@@ -234,6 +294,7 @@ export default function Home() {
             {t("feeling_lucky")}
           </button>
         </div>
+        )}
 
         {/* Shortcuts Section with Pagination */}
         <div className="w-full max-w-[340px] sm:max-w-[480px] mt-4 sm:mt-12 flex flex-col items-center gap-6" onClick={() => setMenuOpenId(null)}>
@@ -316,14 +377,7 @@ export default function Home() {
                                   unoptimized
                                 />
                               ) : (sc.logo || sc.url) ? (
-                                <Image 
-                                  src={sc.logo ? sc.logo : `${API_BASE_URL}/favicon?url=${encodeURIComponent(sc.url || '')}`} 
-                                  alt={sc.name || ""} 
-                                  width={48} 
-                                  height={48} 
-                                  className="w-full h-full object-contain p-2" 
-                                  unoptimized
-                                />
+                                <ShortcutFavicon sc={sc} />
                               ) : sc.icon && IconMapping[sc.icon] ? (
                                 React.createElement(IconMapping[sc.icon], { className: "w-4 h-4 sm:w-5 sm:h-5 text-white" })
                               ) : sc.url && !sc.name ? (
@@ -433,13 +487,13 @@ export default function Home() {
       {/* Footer */}
       <footer className="absolute bottom-10 py-6 px-10 w-full flex flex-col md:flex-row justify-between items-center gap-6 border-t border-white/5 text-[10px] font-black text-gray-600 tracking-[0.3em] uppercase">
         <div className="flex flex-wrap justify-center md:justify-start gap-4 md:gap-10">
-          <span className="cursor-pointer hover:text-blue-500 transition-colors flex items-center gap-2" onClick={() => setActiveInfo('privacy')}>
+          <Link href="/privacy" className="cursor-pointer hover:text-blue-500 transition-colors flex items-center gap-2">
             <Lock className="hidden sm:block w-3 h-3" /> {t("privacy_label")}
-          </span>
-          <span className="cursor-pointer hover:text-blue-500 transition-colors flex items-center gap-2" onClick={() => setActiveInfo('terms')}>
+          </Link>
+          <Link href="/terms" className="cursor-pointer hover:text-blue-500 transition-colors flex items-center gap-2">
             <Shield className="hidden sm:block w-3 h-3" /> {t("terms_label")}
-          </span>
-          <Link href="/developers" className="cursor-pointer hover:text-blue-500 transition-colors flex items-center gap-2">
+          </Link>
+          <Link href="/developers" className="cursor-pointer hover:text-blue-500 transition-colors hidden sm:flex items-center gap-2">
             <Cpu className="hidden sm:block w-3 h-3" /> {t("developers")}
           </Link>
           <span className="cursor-pointer hover:text-blue-500 transition-colors flex items-center gap-2" onClick={() => setIsSettingsOpen(true)}>
@@ -447,65 +501,13 @@ export default function Home() {
           </span>
         </div>
         <div className="flex items-center gap-6">
-          <span className="opacity-50">{APP.copyright}</span>
+          <span className="opacity-50" lang="en">{APP.copyright}</span>
           <div className="h-0.5 w-4 bg-blue-500/20 rounded-full" />
-          <span className="text-gray-700 font-bold">{APP.name.toUpperCase()}</span>
+          <span className="text-gray-700 font-bold" lang="en">{APP.name.toUpperCase()}</span>
         </div>
       </footer>
 
-      {/* Info Modals — styled to match Settings modal */}
-      <AnimatePresence>
-        {activeInfo && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          >
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setActiveInfo(null)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative bg-[#202124] border border-white/10 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Header — matches Settings */}
-              <div className="flex items-center justify-between p-6 border-b border-white/5">
-                <h2 className="text-xl font-medium text-white">
-                  {activeInfo === 'privacy' ? t("privacy_policy_title") : t("terms_title")}
-                </h2>
-                <button onClick={() => setActiveInfo(null)} className="p-2 hover:bg-white/5 rounded-full transition-colors text-gray-400">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
 
-              {/* Content — matches Settings */}
-              <div className="p-6 space-y-4">
-                <div className="text-gray-400 text-sm leading-relaxed space-y-4 max-h-[350px] overflow-y-auto pr-2 font-medium">
-                  <>
-                    <p>{t("privacy_text_1", { name: APP.name })}</p>
-                    <p>1. {t("privacy_text_2")}</p>
-                    <p>2. {t("privacy_text_3")}</p>
-                    <p>3. {t("privacy_text_4")}</p>
-                    <p>{t("privacy_text_5")}</p>
-                  </>
-                </div>
-              </div>
-
-              {/* Footer — matches Settings */}
-              <div className="p-6 bg-white/5 border-t border-white/5 flex justify-end">
-                <button
-                  onClick={() => setActiveInfo(null)}
-                  className="px-6 py-2 rounded-xl text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 shadow-lg shadow-blue-600/20 transition-all"
-                >
-                  {t("ok_button")}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Add Shortcut Modal */}
       <AnimatePresence>

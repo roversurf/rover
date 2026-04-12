@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Rover Terminal Search — Interactive search across all Rover categories.
+Rover Search CLI — Interactive search across all Rover categories.
 
 Usage:
     python3 tools/rover_search.py                              # Interactive mode
@@ -107,7 +107,7 @@ def clear_screen():
 
 
 def banner():
-    print(f"\n{C.BOLD}{C.BLUE}  # ROVER TERMINAL SEARCH #{C.RESET}")
+    print(f"\n{C.BOLD}{C.BLUE}  # ROVER SEARCH CLI #{C.RESET}")
 
 
 def header(title: str, color: str = C.BLUE):
@@ -121,7 +121,7 @@ def divider():
     print(f"{C.GRAY}{'-' * 60}{C.RESET}")
 
 
-TABS = ["web", "ai", "images", "videos", "news", "shopping"]
+TABS = ["ai", "web", "images", "videos", "news", "shopping"]
 TAB_COLORS = {
     "web": C.BLUE, "images": C.GREEN, "videos": C.RED,
     "news": C.YELLOW, "shopping": C.MAGENTA, "ai": C.CYAN,
@@ -137,7 +137,7 @@ def print_tab_bar(active: str):
         else:
             parts.append(f"{color} {tab} {C.RESET}")
     print(f"\n  {' | '.join(parts)}")
-    print(f"  {C.DIM}Switch: /web /images /videos /news /shopping /ai | /quit to exit{C.RESET}")
+    print(f"  {C.DIM}Switch: /ai /web /images /videos /news /shopping  | /quit to exit{C.RESET}")
 
 
 # --- Search Functions ---
@@ -441,7 +441,7 @@ async def interactive_mode(initial_query: str = None, initial_tab: str = "web", 
 # --- Main ---
 async def main():
     parser = argparse.ArgumentParser(
-        description="Rover Terminal Search",
+        description="Rover Search CLI",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

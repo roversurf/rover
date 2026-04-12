@@ -1,208 +1,208 @@
-"""
-On-the-fly favicon resolution for search results.
-Fetches real favicons from site HTML (link tags, apple-touch-icon, manifest).
-Falls back to /favicon.ico only if HTML parsing yields nothing.
-Saves discovered favicon_url back to DB+ES in the background.
-"""
 import asyncio
 import logging
 import re
+import io
+import base64
 from urllib.parse import urlparse, urljoin
-from typing import Optional
+from typing import Optional, Tuple, List
 
 import httpx
+from PIL import Image
 
-logger = logging.getLogger("favicon")
+_cache = {}
+_color_cache = {}
 
-# In-memory cache to avoid redundant fetches within the same process lifetime
-_cache: dict[str, str] = {}
-
-# Icon quality ranking (higher = better)
 _ICON_PRIORITY = {
+    "manifest": 6,
     "apple-touch-icon": 5,
     "apple-touch-icon-precomposed": 4,
     "icon": 3,
     "shortcut icon": 2,
 }
 
-# Preferred sizes (descending quality)
-_PREFERRED_SIZES = [180, 192, 144, 128, 96, 64, 48, 32]
-
-
 def _parse_size(sizes_attr: str) -> int:
-    """Extract max pixel dimension from sizes attribute like '64x64' or '128x128 64x64'."""
+    if not sizes_attr: return 0
+    attr_low = sizes_attr.lower()
+    if "any" in attr_low: return 512
     best = 0
-    for part in sizes_attr.lower().split():
+    for part in attr_low.split():
         if "x" in part:
             try:
                 w, h = part.split("x", 1)
                 best = max(best, int(w), int(h))
-            except (ValueError, IndexError):
-                continue
+            except: continue
     return best
 
-
-def _pick_best_icon(icons: list[dict]) -> Optional[str]:
-    """Pick the highest quality icon from parsed candidates."""
-    if not icons:
-        return None
-
+def _pick_best_icon(icons: List[dict], perfect_size: int = 128) -> Optional[str]:
+    if not icons: return None
     def score(icon: dict) -> tuple:
+        href = icon.get("href", "")
+        is_svg = 1 if href.endswith(".svg") or icon.get("format") == "svg" else 0
         rel = icon.get("rel", "icon").lower()
         priority = _ICON_PRIORITY.get(rel, 1)
         size = icon.get("size", 0)
-        href = icon.get("href", "")
-        # Prefer SVG > PNG > ICO
-        ext_score = 3 if ".svg" in href else (2 if ".png" in href else 1)
-        return (priority, size, ext_score)
-
+        size_score = -abs(size - perfect_size) if size > 0 else -perfect_size
+        return (is_svg, size_score, priority)
+    
     icons.sort(key=score, reverse=True)
     return icons[0].get("href")
 
+class ColorFinder:
+    @staticmethod
+    def get_main_color(image_bytes: bytes) -> Optional[str]:
+        try:
+            with Image.open(io.BytesIO(image_bytes)) as img:
+                img = img.convert("RGBA")
+                w, h = img.size
+                step = 2 if (w * h) > 160*160 else 1
+                weights = {}
+                for y in range(0, h, step):
+                    for x in range(0, w, step):
+                        r, g, b, a = img.getpixel((x, y))
+                        if a < 128: continue
+                        weight = ((abs(r-g)**2 + abs(r-b)**2 + abs(g-b)**2) / 65535.0 * 1000.0) + 1
+                        rgb = (r >> 3, g >> 3, b >> 3)
+                        weights[rgb] = weights.get(rgb, 0) + weight
+                if not weights: return None
+                best = max(weights, key=weights.get)
+                return "#{:02x}{:02x}{:02x}".format(best[0] << 3, best[1] << 3, best[2] << 3)
+        except Exception: return None
 
-async def _fetch_favicon_from_site(base_url: str) -> Optional[str]:
-    """Fetch a page's HTML and extract the best favicon URL from link tags."""
+class LetterIcon:
+    @staticmethod
+    def generate_svg(name: str, bg_color: str = "#3b82f6") -> str:
+        letter = (name or "?")[0].upper()
+        bg_color = bg_color.lstrip('#')
+        r, g, b = int(bg_color[0:2], 16), int(bg_color[2:4], 16), int(bg_color[4:6], 16)
+        lum = (0.2126*r + 0.7152*g + 0.0722*b) / 255
+        fg = "#ffffff" if lum < 0.5 else "#333333"
+        svg = f'<svg width="128" height="128" xmlns="http://www.w3.org/2000/svg"><rect width="128" height="128" fill="#{bg_color}"/><text x="50%" y="54%" font-family="Arial,sans-serif" font-size="80" font-weight="bold" fill="{fg}" text-anchor="middle" dominant-baseline="middle">{letter}</text></svg>'
+        return f"data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}"
+
+async def _fetch_favicon_from_site(base_url: str) -> Tuple[Optional[str], Optional[str]]:
     parsed = urlparse(base_url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
-
+    best_url = None
+    main_color = None
+    
+    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+    
     try:
-        async with httpx.AsyncClient(
-            timeout=5.0,
-            follow_redirects=True,
-            headers={"User-Agent": "RoverBot/1.0"},
-            verify=False,
-        ) as client:
-            # Fetch only the homepage head for speed
-            resp = await client.get(origin, headers={"Range": "bytes=0-16384"})
-            if resp.status_code >= 400:
-                resp = await client.get(origin)
-
-            html = resp.text[:32768]  # Only parse first 32KB
-
-            # Parse link tags
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, headers={"User-Agent": ua}, verify=False) as client:
+            resp = await client.get(origin)
+            final_url = str(resp.url)
+            html = resp.text
             icons = []
-            pattern = re.compile(
-                r'<link\s+[^>]*rel=["\']([^"\']*icon[^"\']*)["\'][^>]*>',
-                re.IGNORECASE
-            )
-            for match in pattern.finditer(html):
-                tag = match.group(0)
-                rel = match.group(1).lower().strip()
+            
+            # --- Link tags ---
+            tags = re.findall(r'<link[^>]+>', html, re.I | re.DOTALL)
+            for tag in tags:
+                r_m = re.search(r'rel=["\']([^"\']+)["\']', tag, re.I)
+                if r_m and any(x in r_m.group(1).lower() for x in ['icon', 'manifest', 'apple-touch-icon']):
+                    rel = r_m.group(1).lower()
+                    h_m = re.search(r'href=["\']([^"\']+)["\']', tag, re.I)
+                    if h_m:
+                        href = urljoin(final_url, h_m.group(1))
+                        s_m = re.search(r'sizes=["\']([^"\']+)["\']', tag, re.I)
+                        size = _parse_size(s_m.group(1)) if s_m else 0
+                        icons.append({"rel": rel, "href": href, "size": size})
 
-                href_match = re.search(r'href=["\']([^"\']+)["\']', tag, re.IGNORECASE)
-                if not href_match:
-                    continue
+            # --- Manifest parsing ---
+            for icon in [i for i in icons if "manifest" in i["rel"]]:
+                try:
+                    m_resp = await client.get(icon["href"])
+                    if m_resp.status_code == 200:
+                        m_data = m_resp.json()
+                        for m_icon in m_data.get("icons", []):
+                            m_href = urljoin(icon["href"], m_icon["src"])
+                            m_size = _parse_size(m_icon.get("sizes", ""))
+                            icons.append({"rel": "manifest", "href": m_href, "size": m_size})
+                except Exception: 
+                    pass
 
-                href = href_match.group(1).strip()
-                if not href or href.startswith("data:"):
-                    continue
+            best_url = _pick_best_icon(icons)
+            
+            # --- Hard Fallback ---
+            # Cloudflare or Akamai protected sites (ChatGPT, StackOverflow) might block our HTML fetch 
+            # and give us a CAPTCHA page with no icons. We forcefully fallback to /favicon.ico
+            # without checking status, because the USER's browser might be able to load it!
+            if not best_url:
+                best_url = f"{origin}/favicon.ico"
+            
+            if best_url:
+                try:
+                    # Add image Accept headers to look less like a bot
+                    img_headers = {"User-Agent": ua, "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"}
+                    img_r = await client.get(best_url, headers=img_headers)
+                    if img_r.status_code == 200:
+                        main_color = ColorFinder.get_main_color(img_r.content)
+                except Exception: 
+                    pass
+                
+    except Exception:
+        # If the entire fetch fails (timeout/SSL error), assume standard favicon
+        if not best_url and origin:
+            best_url = f"{origin}/favicon.ico"
+        
+    return best_url, main_color
 
-                # Resolve relative URLs
-                href = urljoin(origin + "/", href)
-
-                sizes_match = re.search(r'sizes=["\']([^"\']+)["\']', tag, re.IGNORECASE)
-                size = _parse_size(sizes_match.group(1)) if sizes_match else 0
-
-                icons.append({"rel": rel, "href": href, "size": size})
-
-            best = _pick_best_icon(icons)
-            if best:
-                return best
-
-            # Fallback: check /favicon.ico exists via HEAD request
-            try:
-                ico_resp = await client.head(f"{origin}/favicon.ico")
-                if ico_resp.status_code < 400:
-                    return f"{origin}/favicon.ico"
-            except Exception:
-                pass
-
-    except Exception as e:
-        logger.debug(f"Favicon fetch failed for {origin}: {e}")
-
-    return None
-
-
-async def _save_to_db(url: str, favicon_url: str):
-    """Fire-and-forget: persist favicon_url to pages table."""
+async def _save_to_db_and_es(original_url: str, favicon_url: str):
     try:
         from lib.db import Database
         pool = await Database.get_pool()
+        u1 = original_url.rstrip('/')
+        u2 = u1 + '/'
         async with pool.acquire() as conn:
-            await conn.execute(
-                "UPDATE pages SET favicon_url = $1 WHERE url = $2 AND (favicon_url IS NULL OR favicon_url = '')",
-                favicon_url, url
-            )
-    except Exception:
-        pass
-
-
-async def _save_to_es(url: str, favicon_url: str):
-    """Fire-and-forget: persist favicon_url to ES document."""
-    try:
+            await conn.execute("UPDATE pages SET favicon_url = $1 WHERE url IN ($2, $3)", favicon_url, u1, u2)
+            
         from lib.search_engine import get_es_client, INDEX_NAME
         es = get_es_client()
         await es.update_by_query(
             index=INDEX_NAME,
             body={
-                "query": {"term": {"url.keyword": url}},
+                "query": {"terms": {"url.keyword": [u1, u2]}},
                 "script": {"source": "ctx._source.favicon_url = params.fav", "params": {"fav": favicon_url}}
-            },
-            conflicts="proceed",
+            }
         )
     except Exception:
         pass
 
-
-def ensure_favicon(hit: dict) -> Optional[str]:
-    """
-    Return a favicon_url for a search hit.
-    If already cached/stored, return immediately.
-    If missing, fetch from real site in background, cache, and save.
-    For the FIRST request, returns a constructed /favicon.ico URL instantly
-    while the real fetch happens in the background.
-    """
-    existing = hit.get("favicon_url")
-    if existing:
-        return existing
-
-    url = hit.get("url", "")
-    if not url:
-        return None
-
+async def get_highres_favicon(url: str) -> Optional[str]:
     try:
         parsed = urlparse(url)
-        domain_key = parsed.netloc
+        domain = parsed.netloc
+        if domain in _cache: return _cache[domain]
+        
+        # Limit blocking time
+        best, color = await asyncio.wait_for(_fetch_favicon_from_site(url), timeout=15.0)
+        if best:
+            _cache[domain] = best
+            if color: _color_cache[domain] = color
+            return best
     except Exception:
-        return None
+        pass
+    
+    p = urlparse(url)
+    return f"{p.scheme}://{p.netloc}/favicon.ico"
 
-    # Check in-memory cache
-    if domain_key in _cache:
-        return _cache[domain_key]
-
-    # Construct immediate fallback from domain
-    origin = f"{parsed.scheme}://{parsed.netloc}"
-    fallback = f"{origin}/favicon.ico"
-
-    # Fire off real fetch in background — will update cache, DB, and ES
+def ensure_favicon(hit: dict) -> Optional[str]:
+    existing = hit.get("favicon_url")
+    if existing: return existing
+    url = hit.get("url", "")
+    if not url: return None
+    domain = urlparse(url).netloc
+    if domain in _cache: return _cache[domain]
+    
     try:
         loop = asyncio.get_running_loop()
-        loop.create_task(_bg_fetch_and_save(url, domain_key, origin))
-    except RuntimeError:
-        pass
+        loop.create_task(_bg_worker(url, domain))
+    except Exception: pass
+    
+    return f"{urlparse(url).scheme}://{domain}/favicon.ico"
 
-    # Return fallback instantly (next request will get the real one from cache)
-    _cache[domain_key] = fallback
-    return fallback
-
-
-async def _bg_fetch_and_save(url: str, domain_key: str, origin: str):
-    """Background: fetch real favicon, update cache + DB + ES."""
-    try:
-        real = await _fetch_favicon_from_site(origin)
-        if real:
-            _cache[domain_key] = real
-            await _save_to_db(url, real)
-            await _save_to_es(url, real)
-    except Exception:
-        pass
+async def _bg_worker(url: str, domain: str):
+    best, color = await _fetch_favicon_from_site(url)
+    if best:
+        _cache[domain] = best
+        if color: _color_cache[domain] = color
+        await _save_to_db_and_es(url, best)

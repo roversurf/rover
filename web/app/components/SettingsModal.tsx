@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Moon, Sun, Shield, Globe, Languages, Check } from "lucide-react";
+import { X, Moon, Sun, Shield, Globe, Languages, Check, Zap } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -12,6 +12,7 @@ export interface UserSettings {
     safeSearch: boolean;
     region: string;
     language: string;
+    advancedFeatures: boolean;
     darkMode?: boolean; // legacy
 }
 
@@ -20,6 +21,7 @@ const DEFAULT_SETTINGS: UserSettings = {
     safeSearch: true,
     region: "global",
     language: "en",
+    advancedFeatures: false,
 };
 
 export function loadSettings(): UserSettings {
@@ -274,6 +276,21 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                         <span className="text-gray-200">{t("interface_lang")}</span>
                                     </div>
                                     <Selector value={settings.language} options={LANGUAGES} onChange={(id) => update({ language: id })} />
+                                </div>
+                            </div>
+
+                            {/* Advanced Features */}
+                            <div className="space-y-4">
+                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("advanced_features")}</h3>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Zap className={`w-5 h-5 ${settings.advancedFeatures ? "text-yellow-400" : "text-gray-500"}`} />
+                                        <div>
+                                            <span className="text-gray-200">{t("advanced_features")}</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("advanced_features_desc")}</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.advancedFeatures} onChange={(v) => update({ advancedFeatures: v })} />
                                 </div>
                             </div>
                         </div>

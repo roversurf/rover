@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import SettingsListener from "./components/SettingsListener";
+import BetaBanner from "./components/BetaBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,6 +50,7 @@ export default function RootLayout({
       </head>
       <body suppressHydrationWarning>
         <div className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+          <BetaBanner />
           <SettingsListener />
           {children}
           <style dangerouslySetInnerHTML={{ __html: `nextjs-portal, [data-nextjs-toast] { display: none !important; }` }} />

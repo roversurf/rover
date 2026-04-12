@@ -3,14 +3,14 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
-  ShieldCheck, 
   Zap, 
   Key, 
   Copy, 
   Check, 
   Code2, 
   ArrowLeft,
-  Github
+  PackageOpen,
+  GitFork
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -53,14 +53,17 @@ export default function DevelopersPage() {
            style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 1px)', backgroundSize: '32px 32px' }} />
 
       {/* Hero Section */}
-      <nav className="relative z-10 p-6 flex justify-between items-center max-w-7xl mx-auto">
-        <Link href="/" className="group flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
-          <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-          <span>{t("all")}</span>
-        </Link>
-        <div className="flex items-center gap-2 font-black text-2xl tracking-tighter uppercase">
-          <span className="text-blue-500">ROVER</span>
-          <span className="text-gray-600">DEV</span>
+      <nav className="sticky top-0 z-30 bg-[#0a0a0a]/80 backdrop-blur-xl border-b border-white/[0.05] p-4">
+        <div className="max-w-6xl mx-auto flex justify-between items-center">
+          <Link href="/" className="group flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
+            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+            <span>{t("home_label")}</span>
+          </Link>
+          <div className="flex items-center gap-2 font-black text-xl tracking-tighter uppercase">
+            <Code2 className="w-5 h-5 text-blue-500" />
+            <span className="text-blue-500">ROVER</span>
+            <span className="text-gray-600">DEV</span>
+          </div>
         </div>
       </nav>
 
@@ -98,7 +101,7 @@ export default function DevelopersPage() {
         <div className="grid md:grid-cols-3 gap-6 mb-24">
           {[
             { 
-              icon: <Github className="w-6 h-6 text-gray-400" />, 
+              icon: <PackageOpen className="w-6 h-6 text-blue-400" />, 
               title: t("open_source_title"), 
               desc: t("open_source_desc") 
             },
@@ -108,9 +111,9 @@ export default function DevelopersPage() {
               desc: t("cortex_desc") 
             },
             { 
-              icon: <ShieldCheck className="w-6 h-6 text-emerald-400" />, 
-              title: "Privacy First", 
-              desc: t("privacy_desc") 
+              icon: <GitFork className="w-6 h-6 text-emerald-400" />, 
+              title: t("forkability"), 
+              desc: t("forkability_desc") 
             }
           ].map((feature, i) => (
             <motion.div
@@ -182,28 +185,55 @@ export default function DevelopersPage() {
                 <div className="p-4 rounded-full bg-white/[0.02] w-fit mx-auto mb-4">
                   <Key className="w-8 h-8 text-gray-600" />
                 </div>
-                <p className="text-gray-500 font-medium">No API keys generated yet.</p>
+                <p className="text-gray-500 font-medium">{t("no_api_keys_yet")}</p>
               </div>
             )}
           </AnimatePresence>
         </section>
 
-        <section className="p-20 rounded-[2rem] bg-white/[0.02] border border-white/5 flex flex-col items-center justify-center text-center relative overflow-hidden group">
+        <section className="p-10 md:p-12 rounded-[2rem] bg-white/[0.02] border border-white/5 flex flex-col md:flex-row items-center justify-between text-left relative overflow-hidden group gap-12">
           <div className="absolute inset-0 bg-gradient-to-br from-blue-600/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-          <Code2 className="w-16 h-16 text-gray-700 mb-6" />
-          <h2 className="text-3xl font-bold mb-3">Quick Integration</h2>
-          <p className="text-gray-500 font-medium tracking-widest uppercase text-sm">
-            {t("docs_coming_soon")}
-          </p>
+          <div className="flex-1 relative z-10 w-full">
+            <div className="mb-4 p-3 rounded-2xl bg-white/[0.05] w-fit">
+              <Code2 className="w-8 h-8 text-blue-400" />
+            </div>
+            <h2 className="text-3xl font-bold mb-4">{t("quick_integration_title")}</h2>
+            <p className="text-gray-400 max-w-md text-lg leading-relaxed">
+              {t("quick_integration_desc")}
+            </p>
+          </div>
+          
+          <div className="w-full md:w-[500px] relative z-10 shrink-0">
+            <div className="rounded-xl overflow-hidden bg-[#1e1e1e] border border-white/10 shadow-2xl">
+              <div className="bg-[#2d2d2d] px-4 py-3 flex items-center gap-2 border-b border-white/10">
+                <div className="w-3 h-3 rounded-full bg-red-500" />
+                <div className="w-3 h-3 rounded-full bg-yellow-500" />
+                <div className="w-3 h-3 rounded-full bg-green-500" />
+                <span className="ml-4 text-xs font-mono text-gray-400 select-none">terminal</span>
+              </div>
+              <div className="p-5 font-mono text-sm overflow-x-auto text-gray-300">
+                <div className="text-blue-400 mb-2"># {t("api_example_comment") || "Get search results"}</div>
+                <div className="flex">
+                  <span className="text-pink-400 mr-2">curl</span>
+                  <span>-X GET &quot;http://127.0.0.1:8000/api/search?q=vertex&quot; \</span>
+                </div>
+                <div className="pl-6 mt-1 text-gray-400">
+                  -H &quot;Authorization: Bearer YOUR_API_KEY&quot;
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
       </main>
 
       <footer className="mt-24 py-12 border-t border-white/[0.05] text-center text-gray-500 text-sm">
-        <p>{APP.copyright}</p>
+        <p lang="en">{APP.copyright}</p>
         <div className="flex justify-center gap-6 mt-4">
-          <Link href="/privacy" className="hover:text-white transition-colors">Privacy</Link>
-          <Link href="/terms" className="hover:text-white transition-colors">Terms</Link>
-          <a href="https://x.com/roversurf0" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">X</a>
+          <Link href="/privacy" className="hover:text-white transition-colors">{t("privacy_label")}</Link>
+          <Link href="/terms" className="hover:text-white transition-colors">{t("terms_label")}</Link>
+          <Link href="/developers" className="text-blue-400">{t("developers")}</Link>
+          <Link href="/docs" className="hover:text-white transition-colors">{t("docs_nav_title")}</Link>
+          <a href="https://x.com/roversearch0" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">X</a>
           <a href="https://github.com/roversurf" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">GitHub</a>
         </div>
       </footer>

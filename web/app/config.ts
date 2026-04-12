@@ -33,7 +33,7 @@ export const APP = {
     aiName: "Cortex",
     aiTagline: "Powered by Vertex",
     version: "1.0.0",
-    copyright: `© ${new Date().getFullYear()} Vertex Corporation LTD`,
+    copyright: `© 2023 - ${new Date().getFullYear()} Vertex Corporation LTD`,
 };
 
 export const SUPPORTED_LANGUAGES = [

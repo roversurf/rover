@@ -20,8 +20,8 @@ export default function SearchHeader() {
     const activeTab = searchParams.get("tab") || "all";
 
     const tabs = [
-        { id: "all", label: t("tab_all"), icon: Globe, path: `/search?q=${encodeURIComponent(q)}` },
         { id: "ai", label: t("ai"), icon: Sparkles, path: `/search?q=${encodeURIComponent(q)}&tab=ai` },
+        { id: "all", label: t("tab_all"), icon: Globe, path: `/search?q=${encodeURIComponent(q)}` },
         { id: "images", label: t("images"), icon: ImageIcon, path: `/search?q=${encodeURIComponent(q)}&tab=images` },
         { id: "videos", label: t("videos"), icon: Film, path: `/search?q=${encodeURIComponent(q)}&tab=videos` },
         { id: "news", label: t("news"), icon: BookOpen, path: `/search?q=${encodeURIComponent(q)}&tab=news` },
@@ -47,14 +47,58 @@ export default function SearchHeader() {
                             Rover
                         </Link>
 
-                        {/* Mobile: Settings button */}
-                        <div className="flex sm:hidden items-center gap-2">
+                        {/* Mobile: Settings + Apps buttons */}
+                        <div className="flex sm:hidden items-center gap-1">
                             <button
                                 className="p-2 hover:bg-white/10 rounded-full transition-colors text-gray-400 shrink-0"
                                 onClick={() => setIsSettingsOpen(true)}
                             >
                                 <Settings className="w-5 h-5" />
                             </button>
+                            <div className="relative shrink-0">
+                                <button
+                                    className="p-2 hover:bg-white/10 rounded-full transition-colors flex items-center justify-center text-gray-400 shrink-0"
+                                    onClick={(e) => { e.stopPropagation(); setIsAppsOpen(!isAppsOpen); }}
+                                >
+                                    <Grid className="w-5 h-5 pointer-events-none" />
+                                </button>
+                                <AnimatePresence>
+                                    {isAppsOpen && (
+                                        <>
+                                            <div className="fixed inset-0 z-40" onClick={() => setIsAppsOpen(false)} />
+                                            <motion.div
+                                                initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                                                transition={{ duration: 0.15 }}
+                                                className="absolute top-12 right-0 w-[240px] bg-[#202124] border border-white/10 rounded-2xl shadow-2xl p-4 grid grid-cols-3 gap-2 z-50 origin-top-right"
+                                            >
+                                                <a href="https://vertexishere.com" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
+                                                    <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img src="/vertex-logo.png" alt="Vertex" className="w-full h-full object-cover" />
+                                                    </div>
+                                                    <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Vertex</span>
+                                                </a>
+                                                <a href="https://cortexishere.com" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
+                                                    <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img src="/cortex-logo.png" alt="Cortex" className="w-full h-full object-cover" />
+                                                    </div>
+                                                    <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Cortex</span>
+                                                </a>
+                                                <a href="https://allyishere.com" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
+                                                    <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img src="/ally-logo.png" alt="Ally" className="w-full h-full object-cover" />
+                                                    </div>
+                                                    <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Ally</span>
+                                                </a>
+                                            </motion.div>
+                                        </>
+                                    )}
+                                </AnimatePresence>
+                            </div>
                         </div>
                     </div>
 
@@ -111,9 +155,6 @@ export default function SearchHeader() {
                                 )}
                             </AnimatePresence>
                         </div>
-                        <button className="p-2 hover:bg-white/10 rounded-full transition-colors" onClick={() => setIsSettingsOpen(true)}>
-                            <Settings className="w-5 h-5" />
-                        </button>
                     </div>
                 </div>
 

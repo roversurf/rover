@@ -297,7 +297,7 @@ function ResultCard({ result, index, query }: { result: Result, index: number, q
                     <div className="flex items-center gap-3 mb-2">
                         <div className="h-7 w-7 rounded-lg bg-[#1a1a1a] border border-white/5 flex items-center justify-center overflow-hidden">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={faviconUrl} alt="" className="w-4 h-4" />
+                            <img src={faviconUrl} alt="" className="w-4 h-4" referrerPolicy="no-referrer" />
                         </div>
                         <div className="flex flex-col">
                             <span className="text-sm font-medium text-[#dadce0] leading-none mb-1">{hostname}</span>
