@@ -242,16 +242,27 @@ function HighlightedText({ text, highlight }: { text: string; highlight: string 
 }
 
 // Favicon component to leverage the robust backend /favicon API
-function SearchFavicon({ url }: { url: string }) {
-    const origin = new URL(url).origin;
+function SearchFavicon({ pageUrl, dbFaviconUrl }: { pageUrl: string, dbFaviconUrl: string }) {
+    const [failed, setFailed] = useState(false);
+    const origin = new URL(pageUrl).origin;
+    const hostname = new URL(pageUrl).hostname;
+
+    if (failed) {
+        return (
+            <span className="text-[10px] font-bold text-gray-400 uppercase flex items-center justify-center w-4 h-4">
+                {hostname.charAt(0)}
+            </span>
+        );
+    }
 
     return (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-            src={`${API_BASE_URL}/favicon?url=${encodeURIComponent(origin)}`}
+            src={dbFaviconUrl}
             alt=""
             className="w-4 h-4 object-contain"
             referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
         />
     );
 }
@@ -311,8 +322,7 @@ function ResultCard({ result, index, query }: { result: Result, index: number, q
                 <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
                     <div className="flex items-center gap-3 mb-2">
                         <div className="h-7 w-7 rounded-lg bg-[#1a1a1a] border border-white/5 flex items-center justify-center overflow-hidden">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={faviconUrl} alt="" className="w-4 h-4" referrerPolicy="no-referrer" />
+                            <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} />
                         </div>
                         <div className="flex flex-col">
                             <span className="text-sm font-medium text-[#dadce0] leading-none mb-1">{hostname}</span>
