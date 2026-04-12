@@ -54,6 +54,8 @@ pnpm-debug.log*
 .env.production.local
 secret*.json
 key*.json
+server.crt
+server.key
 
 # Logs & Databases
 logs/
