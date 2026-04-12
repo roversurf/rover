@@ -9,7 +9,7 @@ import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { aiSharedMemory } from "./components/AiSharedMemory";
-import { API, APP, SUPPORTED_LANGUAGES, LANG_NAME_MAP } from "../config";
+import { API, APP, SUPPORTED_LANGUAGES, LANG_NAME_MAP, API_BASE_URL } from "../config";
 
 // Tab components
 import ImageSearch from "./components/ImageSearch";
@@ -238,6 +238,21 @@ function HighlightedText({ text, highlight }: { text: string; highlight: string 
                 )
             )}
         </>
+    );
+}
+
+// Favicon component to leverage the robust backend /favicon API
+function SearchFavicon({ url }: { url: string }) {
+    const origin = new URL(url).origin;
+
+    return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+            src={`${API_BASE_URL}/favicon?url=${encodeURIComponent(origin)}`}
+            alt=""
+            className="w-4 h-4 object-contain"
+            referrerPolicy="no-referrer"
+        />
     );
 }
 
