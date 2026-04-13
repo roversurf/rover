@@ -11,6 +11,7 @@ from PIL import Image
 
 _cache = {}
 _color_cache = {}
+_image_bytes_cache = {}  # domain -> (bytes, content_type_str)
 
 _ICON_PRIORITY = {
     "manifest": 6,
@@ -136,6 +137,9 @@ async def _fetch_favicon_from_site(base_url: str) -> Tuple[Optional[str], Option
                     img_r = await client.get(best_url, headers=img_headers)
                     if img_r.status_code == 200:
                         main_color = ColorFinder.get_main_color(img_r.content)
+                        # Cache raw bytes so API can serve directly (avoids ORB/CORS)
+                        ct = img_r.headers.get("content-type", "image/x-icon").split(";")[0].strip()
+                        _image_bytes_cache[parsed.netloc] = (img_r.content, ct)
                 except Exception: 
                     pass
                 
@@ -184,6 +188,29 @@ async def get_highres_favicon(url: str) -> Optional[str]:
     
     p = urlparse(url)
     return f"{p.scheme}://{p.netloc}/favicon.ico"
+
+async def get_favicon_info(url: str) -> dict:
+    """Returns both the high-res favicon URL and its dominant color."""
+    try:
+        parsed = urlparse(url)
+        domain = parsed.netloc
+        
+        # Check cache first
+        if domain in _cache and domain in _color_cache:
+            return {"url": _cache[domain], "color": _color_cache[domain]}
+            
+        best, color = await asyncio.wait_for(_fetch_favicon_from_site(url), timeout=10.0)
+        
+        if best:
+            _cache[domain] = best
+            if color: _color_cache[domain] = color
+            return {"url": best, "color": color or "#3b82f6"}
+    except Exception:
+        pass
+        
+    p = urlparse(url)
+    origin = f"{p.scheme}://{p.netloc}"
+    return {"url": f"{origin}/favicon.ico", "color": "#3b82f6"}
 
 def ensure_favicon(hit: dict) -> Optional[str]:
     existing = hit.get("favicon_url")

@@ -48,13 +48,12 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body suppressHydrationWarning>
-        <div className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-          <BetaBanner />
-          <SettingsListener />
-          {children}
-          <style dangerouslySetInnerHTML={{ __html: `nextjs-portal, [data-nextjs-toast] { display: none !important; }` }} />
-        </div>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`} suppressHydrationWarning>
+        <div style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0 }} aria-hidden="true" className="font-sans font-mono text-transparent">fonts_preload_fix</div>
+        <BetaBanner />
+        <SettingsListener />
+        {children}
+        <style dangerouslySetInnerHTML={{ __html: `nextjs-portal, [data-nextjs-toast] { display: none !important; }` }} />
       </body>
     </html>
   );

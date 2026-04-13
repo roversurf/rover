@@ -242,10 +242,37 @@ function HighlightedText({ text, highlight }: { text: string; highlight: string 
 }
 
 // Favicon component to leverage the robust backend /favicon API
-function SearchFavicon({ pageUrl, dbFaviconUrl }: { pageUrl: string, dbFaviconUrl: string }) {
+function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound }: { pageUrl: string, dbFaviconUrl: string, onColorFound?: (color: string | null) => void }) {
     const [failed, setFailed] = useState(false);
-    const origin = new URL(pageUrl).origin;
+    
+    // Ensure we avoid mixed content console warnings safely by upgrading to https
+    const initialSrc = dbFaviconUrl 
+        ? (dbFaviconUrl.startsWith('http://') ? dbFaviconUrl.replace('http://', 'https://') : dbFaviconUrl)
+        : `${API_BASE_URL}/favicon?url=${encodeURIComponent(pageUrl)}`;
+
+    const [src, setSrc] = useState(initialSrc);
     const hostname = new URL(pageUrl).hostname;
+
+    useEffect(() => {
+        if (!dbFaviconUrl || dbFaviconUrl.endsWith('/favicon.ico')) {
+            fetch(`${API.faviconColor}?url=${encodeURIComponent(pageUrl)}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.color) onColorFound?.(data.color);
+                    if (data.url) setSrc(data.url);
+                })
+                .catch(() => {});
+        }
+    }, [pageUrl, dbFaviconUrl, onColorFound]);
+
+    const handleError = () => {
+        if (src !== `${API_BASE_URL}/favicon?url=${encodeURIComponent(pageUrl)}`) {
+            setSrc(`${API_BASE_URL}/favicon?url=${encodeURIComponent(pageUrl)}`);
+        } else {
+            setFailed(true);
+            onColorFound?.(null);
+        }
+    };
 
     if (failed) {
         return (
@@ -258,11 +285,11 @@ function SearchFavicon({ pageUrl, dbFaviconUrl }: { pageUrl: string, dbFaviconUr
     return (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-            src={dbFaviconUrl}
+            src={src}
             alt=""
             className="w-4 h-4 object-contain"
             referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
+            onError={handleError}
         />
     );
 }
@@ -270,10 +297,14 @@ function SearchFavicon({ pageUrl, dbFaviconUrl }: { pageUrl: string, dbFaviconUr
 // Result card component
 function ResultCard({ result, index, query }: { result: Result, index: number, query: string }) {
     const { t, isRtl } = useTranslation();
-    const faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
+    let faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
+    if (faviconUrl.startsWith('http://')) {
+        faviconUrl = faviconUrl.replace('http://', 'https://');
+    }
     const hostname = new URL(result.url).hostname.replace('www.', '');
 
     const [visitCount, setVisitCount] = useState(0);
+    const [cardColor, setCardColor] = useState<string | null>(null);
 
     useEffect(() => {
         try {
@@ -321,8 +352,14 @@ function ResultCard({ result, index, query }: { result: Result, index: number, q
             <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
                 <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
                     <div className="flex items-center gap-3 mb-2">
-                        <div className="h-7 w-7 rounded-lg bg-[#1a1a1a] border border-white/5 flex items-center justify-center overflow-hidden">
-                            <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} />
+                        <div 
+                            className="h-7 w-7 rounded-lg flex items-center justify-center overflow-hidden border border-white/5 transition-colors duration-500"
+                            style={{ 
+                                backgroundColor: cardColor ? `${cardColor}26` : 'rgba(26,26,26,0.4)',
+                                borderColor: cardColor ? `${cardColor}4d` : undefined
+                            }}
+                        >
+                            <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} />
                         </div>
                         <div className="flex flex-col">
                             <span className="text-sm font-medium text-[#dadce0] leading-none mb-1">{hostname}</span>

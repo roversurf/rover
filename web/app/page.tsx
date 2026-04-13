@@ -13,25 +13,42 @@ import { API, API_BASE_URL, APP } from "./config";
 import { useTranslation } from "./lib/i18n";
 import { loadSettings } from "./components/SettingsModal";
 
-// Favicon with fallback chain: API favicon → domain /favicon.ico → initial letter
-function ShortcutFavicon({ sc }: { sc: { logo?: string; url?: string; name?: string } }) {
+interface Shortcut {
+  id: string;
+  name?: string;
+  url?: string;
+  icon?: string;
+  logo?: string;
+  color?: string;
+  isAddButton?: boolean;
+}
+
+// Favicon with fallback chain: API favicon → initial letter
+// Favicon with fallback chain: API favicon → initial letter
+function ShortcutFavicon({ sc, onColorFound }: { sc: Shortcut; onColorFound?: (color: string | null) => void }) {
   const [src, setSrc] = React.useState<string>(
-    `${API_BASE_URL}/favicon?url=${encodeURIComponent(sc.url || '')}`
+    sc.logo || `${API_BASE_URL}/favicon?url=${encodeURIComponent(sc.url || '')}&_v=2`
   );
   const [failed, setFailed] = React.useState(false);
 
-  const handleError = () => {
-    if (src.includes('/favicon?url=')) {
-      // API favicon failed → try direct /favicon.ico
-      try {
-        const origin = new URL(sc.url || '').origin;
-        setSrc(`${origin}/favicon.ico`);
-      } catch {
-        setFailed(true);
-      }
-    } else {
-      setFailed(true);
+  useEffect(() => {
+    if (sc.id === 'vertex') { onColorFound?.("#3b82f6"); return; }
+    if (sc.id === 'cortex') { onColorFound?.("#a855f7"); return; }
+
+    if (sc.url && !sc.logo) {
+      fetch(`${API.faviconColor}?url=${encodeURIComponent(sc.url)}`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.color) onColorFound?.(data.color);
+          if (data.url) setSrc(data.url);
+        })
+        .catch(() => {});
     }
+  }, [sc.url, sc.logo, sc.id, onColorFound]);
+
+  const handleError = () => {
+    setFailed(true);
+    onColorFound?.(null);
   };
 
   if (failed) {
@@ -79,15 +96,6 @@ export default function Home() {
     { id: "vertex", name: "Vertex", url: "https://vertexishere.com", logo: "/vertex-logo.png" },
     { id: "cortex", name: "Cortex", url: "https://cortexishere.com", logo: "/cortex-logo.png" },
   ], []);
-  interface Shortcut {
-    id: string;
-    name?: string;
-    url?: string;
-    icon?: string;
-    logo?: string;
-    color?: string;
-    isAddButton?: boolean;
-  }
   const [shortcuts, setShortcuts] = useState<Shortcut[]>(defaultShortcuts);
   const [isAddingShortcut, setIsAddingShortcut] = useState(false);
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(null);
@@ -348,93 +356,108 @@ export default function Home() {
                       const IconComponent = sc.icon ? IconMapping[sc.icon] : ExternalLink;
                       const isOpen = menuOpenId === sc.id;
 
-                      return (
-                        <motion.div
-                          layout
-                          key={sc.id}
-                          initial={{ opacity: 0, scale: 0.9 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.9 }}
-                          transition={{ layout: { duration: 0.2 }, opacity: { duration: 0.1 }, scale: { duration: 0.1 } }}
-                          className="relative group flex flex-col items-center gap-2 w-11 sm:w-16"
-                        >
-                          <a
-                            href={sc.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex flex-col items-center gap-2 w-full"
+                      // Component for individual shortcut to manage its own color
+                      const ShortcutItem = ({ item }: { item: Shortcut }) => {
+                        const [cardColor, setCardColor] = useState<string | null>(null);
+                        
+                        return (
+                          <motion.div
+                            layout
+                            key={item.id}
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.9 }}
+                            transition={{ layout: { duration: 0.2 }, opacity: { duration: 0.1 }, scale: { duration: 0.1 } }}
+                            className="relative group flex flex-col items-center gap-2 w-11 sm:w-16"
                           >
-                            <div className={clsx(
-                              "w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg group-hover:scale-110 transition-all duration-300 overflow-hidden bg-white/5 border border-white/10"
-                            )}>
-                              {(sc.id === 'vertex' || sc.id === 'cortex') ? (
-                                <Image 
-                                  src={sc.id === 'vertex' ? '/vertex-logo.png' : '/cortex-logo.png'} 
-                                  alt={sc.name || ""} 
-                                  width={48} 
-                                  height={48} 
-                                  className="w-full h-full object-cover" 
-                                  unoptimized
-                                />
-                              ) : (sc.logo || sc.url) ? (
-                                <ShortcutFavicon sc={sc} />
-                              ) : sc.icon && IconMapping[sc.icon] ? (
-                                React.createElement(IconMapping[sc.icon], { className: "w-4 h-4 sm:w-5 sm:h-5 text-white" })
-                              ) : sc.url && !sc.name ? (
-                                <IconComponent className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                              ) : sc.name ? (
-                                <span className="text-sm sm:text-base font-bold text-gray-400 group-hover:text-white transition-colors">
-                                  {sc.name.charAt(0).toUpperCase()}
-                                </span>
-                              ) : (
-                                <ExternalLink className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                              )}
-                            </div>
-                            <span className="text-[10px] font-medium text-gray-400 group-hover:text-white transition-colors truncate w-full text-center">
-                              {sc.name}
-                            </span>
-                          </a>
-
-                          <button
-                            onClick={(e: React.MouseEvent) => {
-                              e.stopPropagation();
-                              e.preventDefault();
-                              setMenuOpenId(isOpen ? null : sc.id);
-                            }}
-                            className={clsx(
-                              "absolute -top-1 -right-1 p-1.5 rounded-full bg-[#202124] border border-white/10 text-gray-400 hover:text-white shadow-xl transition-all z-20",
-                              isOpen ? "opacity-100 scale-100" : "opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100"
-                            )}
-                          >
-                            <MoreVertical className="w-3 h-3" />
-                          </button>
-
-                          <AnimatePresence>
-                            {isOpen && (
-                              <motion.div
-                                initial={{ opacity: 0, scale: 0.9, y: 5 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.9, y: 5 }}
-                                className="absolute top-10 right-0 min-w-[140px] bg-[#202124] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30 overflow-hidden"
-                                onClick={(e) => e.stopPropagation()}
+                            <a
+                              href={item.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex flex-col items-center gap-2 w-full"
+                            >
+                              <div 
+                                className={clsx(
+                                  "w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg group-hover/card:scale-110 transition-all duration-300 overflow-hidden border border-white/10"
+                                )}
+                                style={{ 
+                                  backgroundColor: cardColor ? `${cardColor}26` : 'rgba(255,255,255,0.05)',
+                                  borderColor: cardColor ? `${cardColor}4d` : undefined
+                                }}
                               >
-                                <button
-                                  onClick={() => openEditModal(sc)}
-                                  className="w-full px-4 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-white hover:bg-white/5 flex items-center gap-2 transition-colors"
+                                {(item.id === 'vertex' || item.id === 'cortex') ? (
+                                  <div className="w-full h-full p-2">
+                                    <Image 
+                                      src={item.id === 'vertex' ? '/vertex-logo.png' : '/cortex-logo.png'} 
+                                      alt={item.name || ""} 
+                                      width={48} 
+                                      height={48} 
+                                      className="w-full h-full object-contain" 
+                                      unoptimized
+                                    />
+                                  </div>
+                                ) : (item.logo || item.url) ? (
+                                  <ShortcutFavicon sc={item} onColorFound={setCardColor} />
+                                ) : item.icon && IconMapping[item.icon] ? (
+                                  React.createElement(IconMapping[item.icon], { className: "w-4 h-4 sm:w-5 sm:h-5 text-white" })
+                                ) : item.url && !item.name ? (
+                                  <IconComponent className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                                ) : item.name ? (
+                                  <span className="text-sm sm:text-base font-bold text-gray-400 group-hover:text-white transition-colors">
+                                    {item.name.charAt(0).toUpperCase()}
+                                  </span>
+                                ) : (
+                                  <ExternalLink className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                                )}
+                              </div>
+                              <span className="text-[10px] font-medium text-gray-400 group-hover:text-white transition-colors truncate w-full text-center">
+                                {item.name}
+                              </span>
+                            </a>
+
+                            <button
+                              onClick={(e: React.MouseEvent) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setMenuOpenId(isOpen ? null : item.id);
+                              }}
+                              className={clsx(
+                                "absolute -top-1 -right-1 p-1.5 rounded-full bg-[#202124] border border-white/10 text-gray-400 hover:text-white shadow-xl transition-all z-20",
+                                isOpen ? "opacity-100 scale-100" : "opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100"
+                              )}
+                            >
+                              <MoreVertical className="w-3 h-3" />
+                            </button>
+
+                            <AnimatePresence>
+                              {isOpen && (
+                                <motion.div
+                                  initial={{ opacity: 0, scale: 0.9, y: 5 }}
+                                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                                  exit={{ opacity: 0, scale: 0.9, y: 5 }}
+                                  className="absolute top-10 right-0 min-w-[140px] bg-[#202124] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30 overflow-hidden"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  <Edit2 className="w-3 h-3" /> {t("edit_shortcut")}
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteShortcut(sc.id)}
-                                  className="w-full px-4 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-red-400 hover:text-red-300 hover:bg-red-500/10 flex items-center gap-2 transition-colors"
-                                >
-                                  <Trash2 className="w-3 h-3" /> {t("delete_label")}
-                                </button>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </motion.div>
-                      );
+                                  <button
+                                    onClick={() => openEditModal(item)}
+                                    className="w-full px-4 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-gray-400 hover:text-white hover:bg-white/5 flex items-center gap-2 transition-colors"
+                                  >
+                                    <Edit2 className="w-3 h-3" /> {t("edit_shortcut")}
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteShortcut(item.id)}
+                                    className="w-full px-4 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-red-400 hover:text-red-300 hover:bg-red-500/10 flex items-center gap-2 transition-colors"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> {t("delete_label")}
+                                  </button>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </motion.div>
+                        );
+                      };
+
+                      return <ShortcutItem key={sc.id} item={sc} />;
                     });
                   })()}
                 </AnimatePresence>

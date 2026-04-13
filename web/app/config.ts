@@ -25,6 +25,7 @@ export const API = {
     shopping: `${API_BASE_URL}/search/shopping`,
     history: `${API_BASE_URL}/history`,
     developers: `${API_BASE_URL}/developers`,
+    faviconColor: `${API_BASE_URL}/favicon/color`,
 };
 
 // App Branding
