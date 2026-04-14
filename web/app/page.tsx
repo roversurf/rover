@@ -125,12 +125,12 @@ const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMen
             "w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg group-hover:scale-110 transition-all duration-300 overflow-hidden border border-white/10"
           )}
           style={{ 
-            backgroundColor: cardColor ? `${cardColor}26` : 'rgba(255,255,255,0.05)',
-            borderColor: cardColor ? `${cardColor}4d` : undefined
+            backgroundColor: cardColor ? `${cardColor}3D` : 'rgba(255,255,255,0.08)',
+            borderColor: cardColor ? `${cardColor}7A` : undefined
           }}
         >
           {(item.id === 'vertex' || item.id === 'cortex') ? (
-            <div className="w-full h-full p-2">
+            <div className="w-full h-full p-0">
               <Image 
                 src={item.id === 'vertex' ? '/vertex-logo.png' : '/cortex-logo.png'} 
                 alt={item.name || ""} 

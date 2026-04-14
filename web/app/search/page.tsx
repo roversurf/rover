@@ -242,7 +242,12 @@ function HighlightedText({ text, highlight }: { text: string; highlight: string 
 }
 
 // Favicon component to leverage the robust backend /favicon API
-function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound }: { pageUrl: string, dbFaviconUrl: string, onColorFound?: (color: string | null) => void }) {
+function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: { 
+    pageUrl: string, 
+    dbFaviconUrl: string, 
+    onColorFound?: (color: string | null) => void,
+    onStatusChange?: (failed: boolean) => void
+}) {
     const [failed, setFailed] = useState(false);
     
     // Ensure we avoid mixed content console warnings safely by upgrading to https
@@ -270,9 +275,14 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound }: { pageUrl: strin
             setSrc(`${API_BASE_URL}/favicon?url=${encodeURIComponent(pageUrl)}`);
         } else {
             setFailed(true);
+            onStatusChange?.(true);
             onColorFound?.(null);
         }
     };
+
+    useEffect(() => {
+        if (!failed) onStatusChange?.(false);
+    }, [failed, onStatusChange]);
 
     if (failed) {
         return (
@@ -305,6 +315,7 @@ function ResultCard({ result, index, query }: { result: Result, index: number, q
 
     const [visitCount, setVisitCount] = useState(0);
     const [cardColor, setCardColor] = useState<string | null>(null);
+    const [isIconFailed, setIsIconFailed] = useState(false);
 
     useEffect(() => {
         try {
@@ -355,11 +366,11 @@ function ResultCard({ result, index, query }: { result: Result, index: number, q
                         <div 
                             className="h-7 w-7 rounded-lg flex items-center justify-center overflow-hidden border border-white/5 transition-colors duration-500"
                             style={{ 
-                                backgroundColor: cardColor ? `${cardColor}26` : 'rgba(26,26,26,0.4)',
-                                borderColor: cardColor ? `${cardColor}4d` : undefined
+                                backgroundColor: (cardColor && isIconFailed) ? `${cardColor}3D` : 'rgba(26,26,26,0.64)',
+                                borderColor: (cardColor && isIconFailed) ? `${cardColor}7A` : undefined
                             }}
                         >
-                            <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} />
+                            <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
                         </div>
                         <div className="flex flex-col">
                             <span className="text-sm font-medium text-[#dadce0] leading-none mb-1">{hostname}</span>
