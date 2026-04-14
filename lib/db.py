@@ -54,15 +54,15 @@ class Database:
                             id SERIAL PRIMARY KEY,
                             endpoint TEXT NOT NULL,
                             target_url TEXT,
-                            utm_source TEXT,
-                            utm_medium TEXT,
-                            utm_campaign TEXT,
+                            r_src TEXT,
+                            r_ua TEXT,
+                            r_cli TEXT,
                             rsv_v TEXT,
                             r_csrf TEXT,
                             ip_address TEXT,
                             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         );
-                        CREATE INDEX IF NOT EXISTS idx_api_analytics_utm_source ON api_analytics(utm_source);
+                        CREATE INDEX IF NOT EXISTS idx_api_analytics_r_src ON api_analytics(r_src);
                         CREATE INDEX IF NOT EXISTS idx_api_analytics_created ON api_analytics(created_at);
                         CREATE INDEX IF NOT EXISTS idx_api_keys_key ON api_keys(key);
                     """)

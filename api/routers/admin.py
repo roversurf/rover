@@ -115,19 +115,19 @@ async def get_system_stats():
             )
             
             top_sources = await conn.fetch("""
-                SELECT utm_source, COUNT(*) as count 
+                SELECT r_src, COUNT(*) as count 
                 FROM api_analytics 
-                WHERE utm_source IS NOT NULL 
-                GROUP BY utm_source 
+                WHERE r_src IS NOT NULL 
+                GROUP BY r_src 
                 ORDER BY count DESC 
                 LIMIT 5
             """)
             
-            top_mediums = await conn.fetch("""
-                SELECT utm_medium, COUNT(*) as count 
+            top_clients = await conn.fetch("""
+                SELECT r_cli, COUNT(*) as count 
                 FROM api_analytics 
-                WHERE utm_medium IS NOT NULL 
-                GROUP BY utm_medium 
+                WHERE r_cli IS NOT NULL 
+                GROUP BY r_cli 
                 ORDER BY count DESC 
                 LIMIT 5
             """)
@@ -136,10 +136,10 @@ async def get_system_stats():
                 "total_requests": total_api,
                 "requests_last_24h": last_24h_api,
                 "top_sources": [
-                    {"source": r["utm_source"], "count": r["count"]} for r in top_sources
+                    {"r_src": r["r_src"], "count": r["count"]} for r in top_sources
                 ],
-                "top_mediums": [
-                    {"medium": r["utm_medium"], "count": r["count"]} for r in top_mediums
+                "top_clients": [
+                    {"r_cli": r["r_cli"], "count": r["count"]} for r in top_clients
                 ]
             }
     except Exception as e:

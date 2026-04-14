@@ -53,7 +53,7 @@ export function generateRoverParams(q: string) {
     const r_sig = `R${randStr(22)}`;
     const r_vid = `2ahRKEwj${randStr(10)}`;
     const r_lp = Math.random().toString(36).substring(2, 10);
-    return `&rsv_v=${randStr(16)}&r_csrf=${r_csrf}&r_src=hp&r_ei=${r_ei}&r_sig=${r_sig}&r_vid=${r_vid}&r_ua=5&r_oq=${encodeURIComponent(q)}&r_lp=${r_lp}&r_cli=rws-wiz`;
+    return `&rsv_v=${randStr(16)}&r_csrf=${r_csrf}&r_src=hp&r_ei=${r_ei}&r_sig=${r_sig}&r_vid=${r_vid}&r_ua=5&r_oq=${encodeURIComponent(q)}&r_lp=${r_lp}&r_cli=r_sapifw`;
 }
 
 export default function SearchBox({ initialValue = "", className, autoFocus = false, onChange }: SearchBoxProps) {

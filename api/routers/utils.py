@@ -337,16 +337,16 @@ async def history_intelligence(q: str = Query(None)):
 from fastapi.responses import RedirectResponse
 from urllib.parse import urlparse
 
-async def _log_api_analytics(endpoint: str, target_url: str, utm_source: str, utm_medium: str, utm_campaign: str, rsv_v: str, r_csrf: str, ip: str):
+async def _log_api_analytics(endpoint: str, target_url: str, r_src: str, r_ua: str, r_cli: str, rsv_v: str, r_csrf: str, ip: str):
     """Internal helper to log analytics in the background."""
     try:
         async with get_db_connection() as conn:
             await conn.execute(
                 """
-                INSERT INTO api_analytics (endpoint, target_url, utm_source, utm_medium, utm_campaign, rsv_v, r_csrf, ip_address)
+                INSERT INTO api_analytics (endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, ip_address)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                 """,
-                endpoint, target_url, utm_source, utm_medium, utm_campaign, rsv_v, r_csrf, ip
+                endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, ip
             )
     except Exception as e:
         print(f"[ANALYTICS ERROR] {e}")
@@ -356,9 +356,9 @@ async def favicon_resolver(
     request: Request,
     url: str = Query(..., description="Target URL to fetch favicon for"),
     metadata: Optional[str] = Query(None, description="Return metadata JSON instead of image"),
-    utm_source: Optional[str] = Query(None),
-    utm_medium: Optional[str] = Query(None),
-    utm_campaign: Optional[str] = Query(None),
+    r_src: Optional[str] = Query(None, description="Rover source identifier (e.g. hp, srp)"),
+    r_ua: Optional[str] = Query(None, description="Rover user action / platform type"),
+    r_cli: Optional[str] = Query(None, description="Rover client identifier (e.g. r_sapifw)"),
     rsv_v: Optional[str] = Query(None, description="Rover Search Validation token"),
     r_csrf: Optional[str] = Query(None, description="Rover CSRF protection token")
 ):
@@ -369,7 +369,7 @@ async def favicon_resolver(
     # Background log the request
     client_ip = request.client.host if request.client else "unknown"
     asyncio.create_task(_log_api_analytics(
-        "/api/favicon", url, utm_source, utm_medium, utm_campaign, rsv_v, r_csrf, client_ip
+        "/api/favicon", url, r_src, r_ua, r_cli, rsv_v, r_csrf, client_ip
     ))
 
     if not url.startswith("http"):
@@ -400,10 +400,10 @@ async def favicon_resolver(
             "domain": domain,
             "best_favicon_url": best_url,
             "extracted_color": color,
-            "utm_info": {
-                "source": utm_source,
-                "medium": utm_medium,
-                "campaign": utm_campaign,
+            "rover_params": {
+                "r_src": r_src,
+                "r_ua": r_ua,
+                "r_cli": r_cli,
                 "rsv_v": rsv_v,
                 "r_csrf": r_csrf
             }
