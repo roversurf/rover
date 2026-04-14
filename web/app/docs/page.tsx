@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Book, Terminal, Globe, Key, Code2, Zap, Server, Copy, Check, PackageOpen } from "lucide-react";
+import { ArrowLeft, Book, Terminal, Globe, Key, Code2, Zap, Server, Copy, Check, PackageOpen, Settings2, Palette, ShieldCheck } from "lucide-react";
 import { motion } from "framer-motion";
 import { useState } from "react";
 import { APP } from "../config";
@@ -25,6 +25,24 @@ function CodeBlock({ code, lang = "bash" }: { code: string; lang?: string }) {
             <pre className="p-4 text-sm font-mono text-gray-300 overflow-x-auto leading-relaxed">
                 <code>{code}</code>
             </pre>
+        </div>
+    );
+}
+function SimpleCode({ code }: { code: string }) {
+    const [copied, setCopied] = useState(false);
+    const copy = () => {
+        navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    };
+    return (
+        <div className="flex items-start gap-2 bg-white/[0.03] p-2 rounded-lg border border-white/[0.05] group">
+            <code className="text-[13px] font-mono text-blue-400/90 break-all leading-relaxed flex-1">
+                {code}
+            </code>
+            <button onClick={copy} className="shrink-0 text-gray-500 hover:text-white transition-colors pt-0.5">
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />}
+            </button>
         </div>
     );
 }
@@ -248,11 +266,160 @@ python rover_search.py "weather" --region tr`} />
                         </p>
 
                         <h4 className="text-white font-semibold text-sm">{t("docs_usage")}</h4>
-                        <CodeBlock code={`# Get favicon for a domain (returns a redirect to the favicon URL)
-curl -L "https://roversurf.com/api/favicon?url=github.com"
+                        <CodeBlock code={`# Get high-res favicon (returns redirect or direct bytes)
+curl -L "https://roversurf.com/api/favicon?url=vertexishere.com"
 
-# Use in HTML
-<img src="https://roversurf.com/api/favicon?url=github.com" alt="favicon" />`} />
+# Get metadata with all tracking parameters
+curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=true&rsv_v=12345&r_csrf=abcde&utm_source=rover_app&utm_medium=api"
+
+# Get only color & URL info
+curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />
+
+                        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06] space-y-4">
+                            <h4 className="text-white font-semibold text-sm flex items-center gap-2">
+                                <Palette className="w-4 h-4 text-blue-400" />
+                                {t("api_favicon_color_endpoint_title")}
+                            </h4>
+                            <p className="text-sm text-white/60">
+                                {t("api_favicon_color_endpoint_desc")}
+                            </p>
+                            <CodeBlock lang="json" code={`{
+  "status": "success",
+  "url": "https://github.com",
+  "best_favicon_url": "https://github.githubassets.com/favicons/favicon.svg",
+  "color": "#24292e"
+}`} />
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06] space-y-3">
+                                <h4 className="text-white font-semibold text-sm flex items-center gap-2">
+                                    <Settings2 className="w-4 h-4 text-blue-400" />
+                                    {t("api_favicon_logic_title")}
+                                </h4>
+                                <ul className="space-y-2 text-sm text-white/60 list-disc list-inside">
+                                    <li>{t("api_favicon_priority_desc")}</li>
+                                    <li>{t("api_favicon_svg_desc")}</li>
+                                </ul>
+                            </div>
+
+                            <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06] space-y-3">
+                                <h4 className="text-white font-semibold text-sm flex items-center gap-2">
+                                    <Palette className="w-4 h-4 text-amber-400" />
+                                    {t("api_favicon_color_title")}
+                                </h4>
+                                <p className="text-sm text-white/60">
+                                    {t("api_favicon_color_desc")}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06] space-y-3">
+                             <h4 className="text-white font-semibold text-sm flex items-center gap-2">
+                                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                                {t("api_favicon_cors_title")}
+                            </h4>
+                            <p className="text-sm text-white/60">
+                                {t("api_favicon_cors_desc")}
+                            </p>
+                        </div>
+
+                        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                            <h4 className="text-white font-semibold text-sm mb-3">{t("api_search_params")}</h4>
+                            <div className="space-y-4 text-sm">
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">url</code>
+                                        <span className="text-[10px] text-emerald-400/80 uppercase tracking-wider font-medium">{t("api_param_required")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_url_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl -L "https://roversurf.com/api/favicon?url=${t("api_favicon_param_url_example")}"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">metadata</code>
+                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_metadata_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=${t("api_favicon_param_metadata_example")}"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">utm_source</code>
+                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_utm_source_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&utm_source=${t("api_favicon_param_utm_source_example")}"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">utm_medium</code>
+                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_utm_medium_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&utm_medium=${t("api_favicon_param_utm_medium_example")}"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">utm_campaign</code>
+                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_utm_campaign_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&utm_campaign=${t("api_favicon_param_utm_campaign_example")}"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">rsv_v</code>
+                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_rsv_v_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&rsv_v=${t("api_favicon_param_rsv_v_example")}"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">r_csrf</code>
+                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_r_csrf_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&r_csrf=${t("api_favicon_param_r_csrf_example")}"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
 
                         <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/15 text-amber-300/80 text-sm">
                             <strong>{t("note")}</strong> {t("api_favicon_note_desc")}

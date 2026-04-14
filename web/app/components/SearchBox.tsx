@@ -42,18 +42,18 @@ function clearSearchHistory(): void {
     localStorage.removeItem(HISTORY_KEY);
 }
 
-export function generateGoogleParams(q: string) {
+export function generateRoverParams(q: string) {
     const randStr = (len: number) => {
         let str = "";
         while (str.length < len) str += Math.random().toString(36).substring(2);
         return str.substring(0, len);
     };
-    const sxsrf = `A${randStr(10)}_${randStr(10)}:${Date.now()}`;
-    const ei = randStr(22);
-    const iflsig = `A${randStr(22)}`;
-    const ved = `2ahUKEwj${randStr(10)}`;
-    const gs_lp = Math.random().toString(36).substring(2, 10);
-    return `&sca_esv=${randStr(16)}&sxsrf=${sxsrf}&source=hp&ei=${ei}&iflsig=${iflsig}&ved=${ved}&uact=5&oq=${encodeURIComponent(q)}&gs_lp=${gs_lp}&sclient=gws-wiz`;
+    const r_csrf = `R${randStr(10)}_${randStr(10)}:${Date.now()}`;
+    const r_ei = randStr(22);
+    const r_sig = `R${randStr(22)}`;
+    const r_vid = `2ahRKEwj${randStr(10)}`;
+    const r_lp = Math.random().toString(36).substring(2, 10);
+    return `&rsv_v=${randStr(16)}&r_csrf=${r_csrf}&r_src=hp&r_ei=${r_ei}&r_sig=${r_sig}&r_vid=${r_vid}&r_ua=5&r_oq=${encodeURIComponent(q)}&r_lp=${r_lp}&r_cli=rws-wiz`;
 }
 
 export default function SearchBox({ initialValue = "", className, autoFocus = false, onChange }: SearchBoxProps) {
@@ -181,7 +181,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
         if (q.trim()) {
             addToHistory(q.trim());
             setHistory(getSearchHistory());
-            const params = generateGoogleParams(q.trim());
+            const params = generateRoverParams(q.trim());
             const url = currentTab
                 ? `/search?q=${encodeURIComponent(q.trim())}&tab=${currentTab}${params}`
                 : `/search?q=${encodeURIComponent(q.trim())}${params}`;
@@ -363,7 +363,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                             if (!q) return;
                             addToHistory(q);
                             setHistory(getSearchHistory());
-                            const params = generateGoogleParams(q);
+                            const params = generateRoverParams(q);
                             router.push(`/search?q=${encodeURIComponent(q)}&tab=ai${params}`);
                             setShowDropdown(false);
                         }}

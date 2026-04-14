@@ -106,6 +106,45 @@ async def get_system_stats():
     except Exception as e:
         stats["elasticsearch"] = {"error": str(e)}
 
+    # ── API Analytics Stats ──
+    try:
+        async with get_db_connection() as conn:
+            total_api = await conn.fetchval("SELECT COUNT(*) FROM api_analytics")
+            last_24h_api = await conn.fetchval(
+                "SELECT COUNT(*) FROM api_analytics WHERE created_at >= NOW() - INTERVAL '24 hours'"
+            )
+            
+            top_sources = await conn.fetch("""
+                SELECT utm_source, COUNT(*) as count 
+                FROM api_analytics 
+                WHERE utm_source IS NOT NULL 
+                GROUP BY utm_source 
+                ORDER BY count DESC 
+                LIMIT 5
+            """)
+            
+            top_mediums = await conn.fetch("""
+                SELECT utm_medium, COUNT(*) as count 
+                FROM api_analytics 
+                WHERE utm_medium IS NOT NULL 
+                GROUP BY utm_medium 
+                ORDER BY count DESC 
+                LIMIT 5
+            """)
+
+            stats["api_analytics"] = {
+                "total_requests": total_api,
+                "requests_last_24h": last_24h_api,
+                "top_sources": [
+                    {"source": r["utm_source"], "count": r["count"]} for r in top_sources
+                ],
+                "top_mediums": [
+                    {"medium": r["utm_medium"], "count": r["count"]} for r in top_mediums
+                ]
+            }
+    except Exception as e:
+        stats["api_analytics"] = {"error": str(e)}
+
     elapsed = (time.time() - start) * 1000
     stats["took_ms"] = round(elapsed, 2)
 

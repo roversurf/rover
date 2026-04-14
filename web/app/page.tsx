@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import SearchBox, { generateGoogleParams } from "./components/SearchBox";
+import SearchBox, { generateRoverParams } from "./components/SearchBox";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import SettingsModal from "./components/SettingsModal";
@@ -24,49 +24,62 @@ interface Shortcut {
 }
 
 // Favicon with fallback chain: API favicon → initial letter
-function ShortcutFavicon({ sc, onColorFound }: { sc: Shortcut; onColorFound?: (color: string | null) => void }) {
+function ShortcutFavicon({ sc, onInfoFound }: { sc: Shortcut; onInfoFound?: (color: string | null, logo: string | null) => void }) {
   const [src, setSrc] = React.useState<string>(
     sc.logo || `${API_BASE_URL}/favicon?url=${encodeURIComponent(sc.url || '')}&_v=2`
   );
   const [failed, setFailed] = React.useState(false);
+  const [isLoaded, setIsLoaded] = React.useState(false);
 
   useEffect(() => {
-    if (sc.id === 'vertex') { onColorFound?.("#3b82f6"); return; }
-    if (sc.id === 'cortex') { onColorFound?.("#a855f7"); return; }
+    if (sc.id === 'vertex') { onInfoFound?.("#3b82f6", "/vertex-logo.png"); return; }
+    if (sc.id === 'cortex') { onInfoFound?.("#a855f7", "/cortex-logo.png"); return; }
 
-    if (sc.url && !sc.logo) {
+    if (sc.url) {
       fetch(`${API.faviconColor}?url=${encodeURIComponent(sc.url)}`)
         .then(res => res.json())
         .then(data => {
-          if (data.color) onColorFound?.(data.color);
-          if (data.url) setSrc(data.url);
+          if (data.color || data.url) {
+            onInfoFound?.(data.color || null, data.url || null);
+          }
+          if (data.url && data.url !== src) {
+             setSrc(data.url);
+             setIsLoaded(false); // Reset for new source
+          }
         })
         .catch(() => {});
     }
-  }, [sc.url, sc.logo, sc.id, onColorFound]);
+  }, [sc.url, sc.logo, sc.color, sc.id, onInfoFound, src]);
 
   const handleError = () => {
     setFailed(true);
-    onColorFound?.(null);
+    onInfoFound?.(null, null);
   };
 
-  if (failed) {
-    return (
-      <span className="text-sm sm:text-base font-bold text-gray-400">
-        {(sc.name || '?').charAt(0).toUpperCase()}
-      </span>
-    );
-  }
-
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={sc.name || ''}
-      className="w-full h-full object-contain p-2"
-      referrerPolicy="no-referrer"
-      onError={handleError}
-    />
+    <div className="relative w-full h-full flex items-center justify-center">
+      {/* Always show the letter as a base layer until the image is fully loaded or if failed */}
+      {(!isLoaded || failed) && (
+        <span className="absolute text-sm sm:text-base font-bold text-gray-400">
+          {(sc.name || '?').charAt(0).toUpperCase()}
+        </span>
+      )}
+      
+      {!failed && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          className={clsx(
+            "relative z-10 w-full h-full object-contain p-2 transition-opacity duration-200",
+            isLoaded ? "opacity-100" : "opacity-0"
+          )}
+          referrerPolicy="no-referrer"
+          onLoad={() => setIsLoaded(true)}
+          onError={handleError}
+        />
+      )}
+    </div>
   );
 }
 
@@ -75,32 +88,33 @@ const IconMapping: Record<string, React.ElementType> = {
   Brain
 };
 
-const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMenuOpenId, openEditModal, handleDeleteShortcut, t }: { 
+const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMenuOpenId, openEditModal, handleDeleteShortcut, handleUpdateShortcut, t }: { 
   item: Shortcut; 
   menuOpenId: string | null; 
   setMenuOpenId: (id: string | null) => void;
   openEditModal: (sc: Shortcut) => void;
   handleDeleteShortcut: (id: string) => void;
+  handleUpdateShortcut: (id: string, updates: Partial<Shortcut>) => void;
   t: (key: string) => string;
 }) {
   const [cardColor, setCardColor] = useState<string | null>(item.color || null);
   const isOpen = menuOpenId === item.id;
   const IconComponent = item.icon ? IconMapping[item.icon] : ExternalLink;
 
-  const handleColorFound = (color: string | null) => {
-    setCardColor(color);
-    // Persist to localStorage if it's new
-    if (color && !item.color) {
-      try {
-        const saved = localStorage.getItem("rover_shortcuts");
-        if (saved) {
-          const shortcuts: Shortcut[] = JSON.parse(saved);
-          const updated = shortcuts.map(sc => sc.id === item.id ? { ...sc, color } : sc);
-          localStorage.setItem("rover_shortcuts", JSON.stringify(updated));
-        }
-      } catch (e) {
-        console.error("Failed to save shortcut color", e);
-      }
+  const handleInfoFound = (color: string | null, logo: string | null) => {
+    if (color) {
+      setCardColor(color);
+    }
+    
+    // Persist to central state if it's new info
+    const isNewColor = color && color !== item.color;
+    const isNewLogo = logo && logo !== item.logo;
+
+    if (isNewColor || isNewLogo) {
+      handleUpdateShortcut(item.id, {
+        ...(isNewColor ? { color } : {}),
+        ...(isNewLogo ? { logo } : {})
+      });
     }
   };
 
@@ -137,7 +151,7 @@ const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMen
               />
             </div>
           ) : (item.logo || item.url) ? (
-            <ShortcutFavicon sc={item} onColorFound={handleColorFound} />
+            <ShortcutFavicon sc={item} onInfoFound={handleInfoFound} />
           ) : item.icon && IconMapping[item.icon] ? (
             React.createElement(IconMapping[item.icon], { className: "w-4 h-4 sm:w-5 sm:h-5 text-white" })
           ) : item.url && !item.name ? (
@@ -278,6 +292,14 @@ export default function Home() {
     setNewShortcutUrl("");
   };
 
+  const handleUpdateShortcut = useCallback((id: string, updates: Partial<Shortcut>) => {
+    setShortcuts(prev => {
+      const updated = prev.map(sc => sc.id === id ? { ...sc, ...updates } : sc);
+      localStorage.setItem("rover_shortcuts", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
   const handleDeleteShortcut = (id: string) => {
     const updated = shortcuts.filter(sc => sc.id !== id);
     setShortcuts(updated);
@@ -390,7 +412,7 @@ export default function Home() {
           <button
             onClick={() => {
               if (homeQuery.trim()) {
-                const params = generateGoogleParams(homeQuery.trim());
+                const params = generateRoverParams(homeQuery.trim());
                 router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}${params}`);
               }
             }}
@@ -401,7 +423,7 @@ export default function Home() {
           <button
             onClick={() => {
               if (homeQuery.trim()) {
-                const params = generateGoogleParams(homeQuery.trim());
+                const params = generateRoverParams(homeQuery.trim());
                 router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}&tab=ai${params}`);
               }
             }}
@@ -412,7 +434,7 @@ export default function Home() {
           <button
             onClick={async () => {
               if (!homeQuery.trim()) return;
-              const params = generateGoogleParams(homeQuery.trim());
+              const params = generateRoverParams(homeQuery.trim());
               try {
                 const res = await fetch(`${API.search}?q=${encodeURIComponent(homeQuery.trim())}`);
                 const data = await res.json();
@@ -478,6 +500,7 @@ export default function Home() {
                           setMenuOpenId={setMenuOpenId}
                           openEditModal={openEditModal}
                           handleDeleteShortcut={handleDeleteShortcut}
+                          handleUpdateShortcut={handleUpdateShortcut}
                           t={t}
                         />
                       );

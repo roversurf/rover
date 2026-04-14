@@ -50,6 +50,20 @@ class Database:
                             last_used_at TIMESTAMP
                         );
                         CREATE INDEX IF NOT EXISTS idx_click_logs_query ON click_logs(query);
+                        CREATE TABLE IF NOT EXISTS api_analytics (
+                            id SERIAL PRIMARY KEY,
+                            endpoint TEXT NOT NULL,
+                            target_url TEXT,
+                            utm_source TEXT,
+                            utm_medium TEXT,
+                            utm_campaign TEXT,
+                            rsv_v TEXT,
+                            r_csrf TEXT,
+                            ip_address TEXT,
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_api_analytics_utm_source ON api_analytics(utm_source);
+                        CREATE INDEX IF NOT EXISTS idx_api_analytics_created ON api_analytics(created_at);
                         CREATE INDEX IF NOT EXISTS idx_api_keys_key ON api_keys(key);
                     """)
                     print("[DB DEBUG] CREATE TABLE execution finished successfully.", flush=True)
