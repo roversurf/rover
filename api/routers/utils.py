@@ -5,6 +5,7 @@ import aiohttp
 import os
 from dotenv import load_dotenv
 from fastapi import APIRouter, Query
+from typing import Optional
 from lib.db import get_db_connection
 from lib.search_engine import get_es_client, INDEX_NAME
 
@@ -337,116 +338,70 @@ from fastapi.responses import RedirectResponse
 from urllib.parse import urlparse
 
 @router.get("/favicon")
-async def favicon_resolver(url: str = Query(..., description="Target URL to fetch favicon for")):
+async def favicon_resolver(
+    url: str = Query(..., description="Target URL to fetch favicon for"),
+    metadata: Optional[str] = Query(None, description="Return metadata JSON instead of image"),
+    utm_source: Optional[str] = Query(None),
+    utm_medium: Optional[str] = Query(None),
+    utm_campaign: Optional[str] = Query(None),
+    sca_esv: Optional[str] = Query(None),
+    sxsrf: Optional[str] = Query(None)
+):
     """
-    Non-blocking favicon resolver. Returns INSTANTLY always.
+    High-quality favicon resolver matching shortcut functionality.
+    Waits to find the highest-res icon (like apple-touch-icon) rather than instantly returning /favicon.ico.
     """
     if not url.startswith("http"):
         url = "https://" + url
 
+    from urllib.parse import urlparse
+    from fastapi.responses import RedirectResponse, Response
+    
     try:
         parsed = urlparse(url)
         domain = parsed.netloc
-        origin = f"{parsed.scheme}://{domain}"
         if not domain:
-            print(f"[Favicon] NO DOMAIN for url={url} → fallback redirect")
             return RedirectResponse(f"{url}/favicon.ico")
     except Exception:
-        print(f"[Favicon] PARSE ERROR for url={url} → fallback redirect")
         return RedirectResponse(f"{url}/favicon.ico")
 
-    from lib.favicon import _cache, _color_cache, _image_bytes_cache, _bg_worker, LetterIcon
-    from fastapi.responses import Response
+    from lib.favicon import get_favicon_info, _image_bytes_cache
 
-    in_bytes = domain in _image_bytes_cache
-    in_cache = domain in _cache
-    in_color = domain in _color_cache
-    cached_url = _cache.get(domain, "N/A")
-    print(f"[Favicon] REQUEST domain={domain} | in_bytes={in_bytes} | in_cache={in_cache} (url={cached_url}) | in_color={in_color}")
+    # Wait for the high quality info (takes up to 10s if not cached, just like shortcuts)
+    info = await get_favicon_info(url)
+    best_url = info.get("url")
+    color = info.get("color")
+
+    if metadata in ["1", "true", "True"]:
+        return {
+            "status": "success",
+            "url": url,
+            "domain": domain,
+            "best_favicon_url": best_url,
+            "extracted_color": color,
+            "utm_info": {
+                "source": utm_source,
+                "medium": utm_medium,
+                "campaign": utm_campaign,
+                "sca_esv": sca_esv,
+                "sxsrf": sxsrf
+            }
+        }
 
     # 0. DIRECT BYTES — always preferred (zero CORS/ORB, same-origin response)
     if domain in _image_bytes_cache:
         img_bytes, img_ct = _image_bytes_cache[domain]
-        print(f"[Favicon] → STEP 0: SERVING BYTES DIRECTLY | domain={domain} | content_type={img_ct} | size={len(img_bytes)} bytes")
         response = Response(content=img_bytes, media_type=img_ct)
         response.headers["Cache-Control"] = "public, max-age=86400"
         return response
 
-    # 1. High-res URL Cache Hit (no bytes yet — redirect + trigger bg_worker for bytes)
-    if domain in _cache:
-        cached = _cache[domain]
-        if not cached.endswith("/favicon.ico"):
-            print(f"[Favicon] → STEP 1: REDIRECT to high-res URL | domain={domain} | url={cached} | triggering bg_worker")
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(_bg_worker(url, domain))
-            except Exception:
-                pass
-            response = RedirectResponse(cached)
-            response.headers["Cache-Control"] = "public, max-age=86400"
-            return response
-        else:
-            print(f"[Favicon] → STEP 1: SKIP (cached URL ends with /favicon.ico) | domain={domain} | cached={cached}")
+    if best_url:
+        resp = RedirectResponse(best_url)
+        resp.headers["Cache-Control"] = "public, max-age=86400"
+        return resp
 
-    # 1.5. Database fast-path (Restore cache from previous runs if API restarted)
-    try:
-        from lib.db import Database
-        pool = await Database.get_pool()
-        if pool:
-            async with pool.acquire() as conn:
-                row = await conn.fetchrow("SELECT favicon_url FROM pages WHERE url LIKE $1 AND favicon_url IS NOT NULL LIMIT 1", f"{origin}%")
-                if row and row["favicon_url"]:
-                    fav = row["favicon_url"]
-                    _cache[domain] = fav
-                    print(f"[Favicon] → STEP 1.5: DB HIT | domain={domain} | db_favicon={fav} | triggering bg_worker")
-                    # Always trigger bg_worker to populate _image_bytes_cache
-                    try:
-                        loop = asyncio.get_running_loop()
-                        loop.create_task(_bg_worker(url, domain))
-                    except Exception:
-                        pass
-                    if not fav.endswith("/favicon.ico"):
-                        print(f"[Favicon] → STEP 1.5: REDIRECT to DB favicon | domain={domain} | url={fav}")
-                        response = RedirectResponse(fav)
-                        response.headers["Cache-Control"] = "public, max-age=86400"
-                        return response
-                    else:
-                        print(f"[Favicon] → STEP 1.5: DB favicon ends with /favicon.ico, continuing | domain={domain}")
-                else:
-                    print(f"[Favicon] → STEP 1.5: DB MISS | domain={domain}")
-    except Exception as e:
-        print(f"[Favicon] → STEP 1.5: DB ERROR | domain={domain} | error={e}")
-
-    # 2. LetterIcon Fallback if we have color but no icon bytes (yet)
-    if domain in _color_cache:
-        div_name = domain.split('.')[0]
-        color = _color_cache[domain]
-        print(f"[Favicon] → STEP 2: LETTERICON SVG | domain={domain} | letter={div_name[0].upper()} | color={color}")
-        svg_data = LetterIcon.generate_svg(div_name, color)
-        try:
-            import base64
-            b64_str = svg_data.split(",", 1)[-1]
-            decoded = base64.b64decode(b64_str)
-            response = Response(content=decoded, media_type="image/svg+xml")
-            response.headers["Cache-Control"] = "public, max-age=3600"
-            return response
-        except Exception:
-            response = RedirectResponse(f"{origin}/favicon.ico")
-            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-            return response
-
-    # 3. Default Fallback + Background Fetch
-    print(f"[Favicon] → STEP 3: FULL FALLBACK | domain={domain} | redirect to {origin}/favicon.ico | triggering bg_worker")
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_bg_worker(url, domain))
-    except Exception:
-        pass
-
-    resp = RedirectResponse(f"{origin}/favicon.ico")
+    resp = RedirectResponse(f"https://{domain}/favicon.ico")
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    resp.headers["Pragma"] = "no-cache"
-    resp.headers["Expires"] = "0"
     return resp
 
 @router.get("/favicon/color")

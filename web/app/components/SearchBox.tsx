@@ -42,6 +42,20 @@ function clearSearchHistory(): void {
     localStorage.removeItem(HISTORY_KEY);
 }
 
+export function generateGoogleParams(q: string) {
+    const randStr = (len: number) => {
+        let str = "";
+        while (str.length < len) str += Math.random().toString(36).substring(2);
+        return str.substring(0, len);
+    };
+    const sxsrf = `A${randStr(10)}_${randStr(10)}:${Date.now()}`;
+    const ei = randStr(22);
+    const iflsig = `A${randStr(22)}`;
+    const ved = `2ahUKEwj${randStr(10)}`;
+    const gs_lp = Math.random().toString(36).substring(2, 10);
+    return `&sca_esv=${randStr(16)}&sxsrf=${sxsrf}&source=hp&ei=${ei}&iflsig=${iflsig}&ved=${ved}&uact=5&oq=${encodeURIComponent(q)}&gs_lp=${gs_lp}&sclient=gws-wiz`;
+}
+
 export default function SearchBox({ initialValue = "", className, autoFocus = false, onChange }: SearchBoxProps) {
     const [query, setQuery] = useState(initialValue);
     const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -167,9 +181,10 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
         if (q.trim()) {
             addToHistory(q.trim());
             setHistory(getSearchHistory());
+            const params = generateGoogleParams(q.trim());
             const url = currentTab
-                ? `/search?q=${encodeURIComponent(q.trim())}&tab=${currentTab}`
-                : `/search?q=${encodeURIComponent(q.trim())}`;
+                ? `/search?q=${encodeURIComponent(q.trim())}&tab=${currentTab}${params}`
+                : `/search?q=${encodeURIComponent(q.trim())}${params}`;
             router.push(url);
             setShowDropdown(false);
         }
@@ -342,13 +357,14 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                         <Camera className="h-5 w-5" />
                     </button>
                     <button
-                    onClick={(e: React.MouseEvent) => {
-                        e.preventDefault();
+                        onClick={(e: React.MouseEvent) => {
+                            e.preventDefault();
                             const q = query.trim();
                             if (!q) return;
                             addToHistory(q);
                             setHistory(getSearchHistory());
-                            router.push(`/search?q=${encodeURIComponent(q)}&tab=ai`);
+                            const params = generateGoogleParams(q);
+                            router.push(`/search?q=${encodeURIComponent(q)}&tab=ai${params}`);
                             setShowDropdown(false);
                         }}
                         title={t("ai_search")}

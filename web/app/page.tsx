@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import SearchBox from "./components/SearchBox";
+import SearchBox, { generateGoogleParams } from "./components/SearchBox";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import SettingsModal from "./components/SettingsModal";
@@ -390,7 +390,8 @@ export default function Home() {
           <button
             onClick={() => {
               if (homeQuery.trim()) {
-                router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}`);
+                const params = generateGoogleParams(homeQuery.trim());
+                router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}${params}`);
               }
             }}
             className="group px-3 sm:px-8 py-3 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all text-[10px] sm:text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white whitespace-nowrap"
@@ -400,7 +401,8 @@ export default function Home() {
           <button
             onClick={() => {
               if (homeQuery.trim()) {
-                router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}&tab=ai`);
+                const params = generateGoogleParams(homeQuery.trim());
+                router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}&tab=ai${params}`);
               }
             }}
             className="group flex items-center justify-center gap-2 px-3 sm:px-8 py-3 rounded-2xl bg-purple-600/10 border border-purple-500/20 hover:bg-purple-600/20 hover:border-purple-500/30 transition-all text-[10px] sm:text-xs font-bold uppercase tracking-widest text-purple-400 hover:text-purple-300 whitespace-nowrap"
@@ -410,13 +412,14 @@ export default function Home() {
           <button
             onClick={async () => {
               if (!homeQuery.trim()) return;
+              const params = generateGoogleParams(homeQuery.trim());
               try {
                 const res = await fetch(`${API.search}?q=${encodeURIComponent(homeQuery.trim())}`);
                 const data = await res.json();
                 if (data.results?.[0]?.url) window.location.href = data.results[0].url;
-                else router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}`);
+                else router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}${params}`);
               } catch {
-                router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}`);
+                router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}${params}`);
               }
             }}
             className="group px-3 sm:px-8 py-3 rounded-2xl bg-blue-600/10 border border-blue-500/20 hover:bg-blue-600/20 hover:border-blue-500/30 transition-all text-[10px] sm:text-xs font-bold uppercase tracking-widest text-blue-500 hover:text-blue-400 whitespace-nowrap"
