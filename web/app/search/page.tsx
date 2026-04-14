@@ -305,7 +305,7 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
 }
 
 // Result card component
-function ResultCard({ result, index, query }: { result: Result, index: number, query: string }) {
+function ResultCard({ result, query }: { result: Result, query: string }) {
     const { t, isRtl } = useTranslation();
     let faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
     if (faviconUrl.startsWith('http://')) {
@@ -355,20 +355,16 @@ function ResultCard({ result, index, query }: { result: Result, index: number, q
 
     return (
         <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: Math.min(index * 0.05, 0.5) }}
             className="group mb-12 max-w-2xl px-4 sm:px-0"
         >
             <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
                 <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
                     <div className="flex items-center gap-3 mb-2">
                         <div 
-                            className="h-7 w-7 rounded-lg flex items-center justify-center overflow-hidden border border-white/5 transition-colors duration-500"
+                            className="shortcut-container h-7 w-7 rounded-lg flex items-center justify-center overflow-hidden border border-white/5"
                             style={{ 
-                                backgroundColor: (cardColor && isIconFailed) ? `${cardColor}3D` : 'rgba(26,26,26,0.64)',
-                                borderColor: (cardColor && isIconFailed) ? `${cardColor}7A` : undefined
-                            }}
+                                backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
+                            } as React.CSSProperties}
                         >
                             <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
                         </div>
@@ -896,14 +892,14 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                             {/* Search results */}
                             {results.length > 0 ? (
                                 <div className="space-y-16 max-w-2xl">
-                                    {results.slice(0, 2).map((result, index) => (
-                                        <ResultCard key={index} result={result} index={index} query={q} />
+                                    {results.slice(0, 2).map((result, idx) => (
+                                        <ResultCard key={idx} result={result} query={q} />
                                     ))}
 
                                     {results.length > 0 && <PeopleAlsoAsk query={q} />}
 
-                                    {results.slice(2).map((result, index) => (
-                                        <ResultCard key={index + 2} result={result} index={index + 2} query={q} />
+                                    {results.slice(2).map((result, idx) => (
+                                        <ResultCard key={idx + 2} result={result} query={q} />
                                     ))}
                                     <RelatedSearches query={q} />
                                     <Pagination total={stats.total} query={q} currentPage={pageParam} />

@@ -106,12 +106,7 @@ const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMen
 
   return (
     <motion.div
-      layout
       key={item.id}
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      transition={{ layout: { duration: 0.2 }, opacity: { duration: 0.1 }, scale: { duration: 0.1 } }}
       className="relative group flex flex-col items-center gap-2 w-11 sm:w-16"
     >
       <a
@@ -122,12 +117,13 @@ const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMen
       >
         <div 
           className={clsx(
-            "w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg group-hover:scale-110 transition-all duration-300 overflow-hidden border border-white/10"
+            "shortcut-container w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-lg group-hover:scale-110 overflow-hidden border border-white/10"
           )}
           style={{ 
-            backgroundColor: cardColor ? `${cardColor}3D` : 'rgba(255,255,255,0.08)',
-            borderColor: cardColor ? `${cardColor}7A` : undefined
-          }}
+            backgroundColor: cardColor 
+                ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` 
+                : 'rgba(128, 128, 128, 0.05)'
+          } as React.CSSProperties}
         >
           {(item.id === 'vertex' || item.id === 'cortex') ? (
             <div className="w-full h-full p-0">
@@ -436,10 +432,6 @@ export default function Home() {
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentPage}
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.15 }}
                 className="w-full flex flex-wrap justify-center gap-4 sm:gap-6"
               >
                 <AnimatePresence mode="popLayout">
@@ -461,11 +453,7 @@ export default function Home() {
                       if (sc.isAddButton) {
                         return (
                           <motion.button
-                            layout
                             key="add-button"
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ layout: { duration: 0.2 }, opacity: { duration: 0.15 }, scale: { duration: 0.15 } }}
                             onClick={(e: React.MouseEvent) => { e.stopPropagation(); setIsAddingShortcut(true); }}
                             className="flex flex-col items-center gap-2 group w-11 sm:w-16"
                           >
