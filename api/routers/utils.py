@@ -337,16 +337,16 @@ async def history_intelligence(q: str = Query(None)):
 from fastapi.responses import RedirectResponse
 from urllib.parse import urlparse
 
-async def _log_api_analytics(endpoint: str, target_url: str, r_src: str, r_ua: str, r_cli: str, rsv_v: str, r_csrf: str, ip: str):
+async def _log_api_analytics(endpoint: str, target_url: str, r_src: str, r_ua: str, r_cli: str, rsv_v: str, r_csrf: str, ip: str, r_ei: str = None, r_sig: str = None, r_vid: str = None, r_oq: str = None, r_lp: str = None):
     """Internal helper to log analytics in the background."""
     try:
         async with get_db_connection() as conn:
             await conn.execute(
                 """
-                INSERT INTO api_analytics (endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, ip_address)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                INSERT INTO api_analytics (endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip_address)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                 """,
-                endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, ip
+                endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip
             )
     except Exception as e:
         print(f"[ANALYTICS ERROR] {e}")

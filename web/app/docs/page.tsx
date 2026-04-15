@@ -270,7 +270,7 @@ python rover_search.py "weather" --region tr`} />
 curl -L "https://roversurf.com/api/favicon?url=vertexishere.com"
 
 # Get metadata with all Rover tracking parameters
-curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=true&rsv_v=12345&r_csrf=abcde&r_src=hp&r_ua=5"
+curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=true&rsv_v=12345&r_csrf=abcde&r_src=hp&r_ua=windows_web"
 
 # Get only color & URL info
 curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />

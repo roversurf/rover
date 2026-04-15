@@ -42,6 +42,24 @@ function clearSearchHistory(): void {
     localStorage.removeItem(HISTORY_KEY);
 }
 
+export function getDevicePlatform(): string {
+    if (typeof window === "undefined" || !window.navigator) return "server";
+    
+    const ua = window.navigator.userAgent.toLowerCase();
+    
+    if (ua.includes("android")) return "android_web";
+    if (ua.includes("iphone") || ua.includes("ipad") || ua.includes("ipod")) return "ios_web";
+    if (ua.includes("windows")) return "windows_web";
+    if (ua.includes("mac os") || ua.includes("macos") || ua.includes("macintosh")) return "macos_web";
+    if (ua.includes("cros")) return "chrome_os_web";
+    if (ua.includes("freebsd") || ua.includes("openbsd") || ua.includes("netbsd")) return "bsd_web";
+    if (ua.includes("hurd")) return "hurd_web";
+    if (ua.includes("qnx")) return "qnx_web";
+    if (ua.includes("linux")) return "linux_web";
+    
+    return "unknown_web";
+}
+
 export function generateRoverParams(q: string) {
     const randStr = (len: number) => {
         let str = "";
@@ -53,7 +71,8 @@ export function generateRoverParams(q: string) {
     const r_sig = `R${randStr(22)}`;
     const r_vid = `2ahRKEwj${randStr(10)}`;
     const r_lp = Math.random().toString(36).substring(2, 10);
-    return `&rsv_v=${randStr(16)}&r_csrf=${r_csrf}&r_src=hp&r_ei=${r_ei}&r_sig=${r_sig}&r_vid=${r_vid}&r_ua=5&r_oq=${encodeURIComponent(q)}&r_lp=${r_lp}&r_cli=r_sapifw`;
+    const r_ua = getDevicePlatform();
+    return `&rsv_v=${randStr(16)}&r_csrf=${r_csrf}&r_src=hp&r_ei=${r_ei}&r_sig=${r_sig}&r_vid=${r_vid}&r_ua=${r_ua}&r_oq=${encodeURIComponent(q)}&r_lp=${r_lp}&r_cli=r_sapifw`;
 }
 
 export default function SearchBox({ initialValue = "", className, autoFocus = false, onChange }: SearchBoxProps) {

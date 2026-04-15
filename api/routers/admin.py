@@ -132,6 +132,15 @@ async def get_system_stats():
                 LIMIT 5
             """)
 
+            top_platforms = await conn.fetch("""
+                SELECT r_ua, COUNT(*) as count
+                FROM api_analytics
+                WHERE r_ua IS NOT NULL
+                GROUP BY r_ua
+                ORDER BY count DESC
+                LIMIT 5
+            """)
+
             stats["api_analytics"] = {
                 "total_requests": total_api,
                 "requests_last_24h": last_24h_api,
@@ -140,6 +149,9 @@ async def get_system_stats():
                 ],
                 "top_clients": [
                     {"r_cli": r["r_cli"], "count": r["count"]} for r in top_clients
+                ],
+                "top_platforms": [
+                    {"r_ua": r["r_ua"], "count": r["count"]} for r in top_platforms
                 ]
             }
     except Exception as e:

@@ -59,6 +59,11 @@ class Database:
                             r_cli TEXT,
                             rsv_v TEXT,
                             r_csrf TEXT,
+                            r_ei TEXT,
+                            r_sig TEXT,
+                            r_vid TEXT,
+                            r_oq TEXT,
+                            r_lp TEXT,
                             ip_address TEXT,
                             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         );

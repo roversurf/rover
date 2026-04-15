@@ -1020,6 +1020,13 @@ function SearchController() {
                 language: language,
                 ...(historyUrlsStr ? { history_urls: historyUrlsStr } : {})
             });
+            
+            // Forward Rover Analytics & Protocol tracking mechanisms
+            const rParams = ["r_src", "r_ua", "r_cli", "rsv_v", "r_csrf", "r_ei", "r_sig", "r_vid", "r_oq", "r_lp"];
+            for (const param of rParams) {
+                const val = searchParams.get(param);
+                if (val) webParams.set(param, val);
+            }
             if (dateFilter && dateFilter !== "anytime") webParams.set("date_filter", dateFilter);
             if (sortFilter && sortFilter !== "relevance") webParams.set("sort", sortFilter);
             

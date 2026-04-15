@@ -11,8 +11,12 @@ router = APIRouter()
 
 
 
+from fastapi import APIRouter, Query, Request
+import asyncio
+
 @router.get("/search", response_model=SearchResponse)
 async def search(
+    request: Request,
     q: str = Query(..., min_length=1),
     page: int = Query(1, ge=1),
     date_filter: Optional[str] = Query(None, description="anytime|day|week|month|year"),
@@ -21,8 +25,37 @@ async def search(
     region: Optional[str] = Query(None, description="Country code (e.g., tr, us, global)"),
     language: Optional[str] = Query(None, description="Language code (e.g., tr, en)"),
     history_urls: Optional[str] = Query(None, description="Comma-separated URLs from local history"),
+    r_src: Optional[str] = Query(None),
+    r_ua: Optional[str] = Query(None),
+    r_cli: Optional[str] = Query(None),
+    rsv_v: Optional[str] = Query(None),
+    r_csrf: Optional[str] = Query(None),
+    r_ei: Optional[str] = Query(None),
+    r_sig: Optional[str] = Query(None),
+    r_vid: Optional[str] = Query(None),
+    r_oq: Optional[str] = Query(None),
+    r_lp: Optional[str] = Query(None),
 ):
     start_time = time.time()
+
+    from api.routers.utils import _log_api_analytics
+    
+    client_ip = request.client.host if request.client else "unknown"
+    asyncio.create_task(_log_api_analytics(
+        endpoint="/api/search",
+        target_url=q,
+        r_src=r_src,
+        r_ua=r_ua,
+        r_cli=r_cli,
+        rsv_v=rsv_v,
+        r_csrf=r_csrf,
+        r_ei=r_ei,
+        r_sig=r_sig,
+        r_vid=r_vid,
+        r_oq=r_oq,
+        r_lp=r_lp,
+        ip=client_ip
+    ))
 
     prewarm(q)
 
