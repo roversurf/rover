@@ -75,6 +75,7 @@ export default function DocsPage() {
         { id: "rover", label: "Rover", icon: <PackageOpen className="w-4 h-4" /> },
         { id: "rsec", label: t("docs_rsec_title").split("—")[0].trim(), icon: <Server className="w-4 h-4" /> },
         { id: "cli", label: "Rover-SCLI", icon: <Terminal className="w-4 h-4" /> },
+        { id: "api-common", label: "R-Protocol", icon: <ShieldCheck className="w-4 h-4" /> },
         { id: "api-search", label: t("api_search"), icon: <Globe className="w-4 h-4" /> },
         { id: "api-favicon", label: t("api_favicon_title"), icon: <Zap className="w-4 h-4" /> },
         { id: "api-keys", label: t("api_keys_title"), icon: <Key className="w-4 h-4" /> },
@@ -123,7 +124,7 @@ export default function DocsPage() {
                     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
                         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-medium mb-6">
                             <Code2 className="w-3 h-3" />
-                            MPL-2.0 Licensed
+                            {t("docs_license_badge")}
                         </div>
                         <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 bg-gradient-to-b from-white to-white/60 bg-clip-text text-transparent">
                             {t("docs_title")}
@@ -209,6 +210,35 @@ python rover_search.py "weather" --region tr`} />
                     </DocSection>
 
                     <hr className="border-white/[0.05]" />
+                    
+                    {/* Common Parameters / R-Protocol */}
+                    <DocSection id="api-common" icon={<ShieldCheck className="w-5 h-5 text-emerald-400" />} title={t("api_protocol_title")}>
+                        <p>
+                            {t("api_protocol_desc")}
+                        </p>
+                        
+                        <div className="grid grid-cols-1 gap-4">
+                            {[
+                                { name: "r_src", desc: t("api_favicon_param_r_src_desc"), example: t("api_favicon_param_r_src_example") },
+                                { name: "r_ua", desc: t("api_favicon_param_r_ua_desc"), example: t("api_favicon_param_r_ua_example") },
+                                { name: "r_cli", desc: t("api_favicon_param_r_cli_desc"), example: t("api_favicon_param_r_cli_example") },
+                                { name: "r_sv", desc: t("api_favicon_param_r_sv_desc"), example: t("api_favicon_param_r_sv_example") },
+                                { name: "r_csrf", desc: t("api_favicon_param_r_csrf_desc"), example: t("api_favicon_param_r_csrf_example") }
+                            ].map((p) => (
+                                <div key={p.name} className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.06] flex flex-col md:flex-row gap-4">
+                                    <div className="md:w-32">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">{p.name}</code>
+                                    </div>
+                                    <div className="flex-1 space-y-2">
+                                        <div className="text-sm text-white/60">{p.desc}</div>
+                                        <div className="text-[10px] text-white/30 uppercase font-semibold">{t("example_label")} {p.name}={p.example}</div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </DocSection>
+
+                    <hr className="border-white/[0.05]" />
 
                     {/* Search API */}
                     <DocSection id="api-search" icon={<Globe className="w-5 h-5 text-purple-400" />} title={t("api_search")}>
@@ -246,15 +276,33 @@ python rover_search.py "weather" --region tr`} />
                         <h4 className="text-white font-semibold text-sm">{t("api_search_ai")}</h4>
                         <CodeBlock code={`curl -X GET "https://roversurf.com/api/search/ai?q=explain+quantum+computing"`} />
 
-                        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-                            <h4 className="text-white font-semibold text-sm mb-3">{t("api_search_params")}</h4>
-                            <div className="space-y-2 text-sm">
-                                <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">q</code><span>{t("api_search_param_q")}</span></div>
-                                <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">region</code><span>{t("api_search_param_region")}</span></div>
-                                <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">lang</code><span>{t("api_search_param_lang")}</span></div>
-                                <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">safe</code><span>{t("api_search_param_safe")}</span></div>
+                        <div className="space-y-6">
+                            <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                                <h4 className="text-white font-semibold text-sm mb-3">{t("api_search_params")}</h4>
+                                <div className="space-y-2 text-sm">
+                                    <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">q</code><span>{t("api_search_param_q")}</span></div>
+                                    <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">region</code><span>{t("api_search_param_region")}</span></div>
+                                    <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">lang</code><span>{t("api_search_param_lang")}</span></div>
+                                    <div className="flex gap-3"><code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded">safe</code><span>{t("api_search_param_safe")}</span></div>
+                                </div>
+                            </div>
+
+                            <div className="p-5 rounded-2xl bg-indigo-500/5 border border-indigo-500/15">
+                                <h4 className="text-indigo-400 font-semibold text-sm mb-3 flex items-center gap-2">
+                                    <Palette className="w-4 h-4" />
+                                    {t("api_search_analytic_title")}
+                                </h4>
+                                <div className="space-y-2 text-sm text-white/50">
+                                    <p className="mb-3 text-xs italic">{t("api_search_analytic_desc")}</p>
+                                    <div className="flex gap-3"><code className="text-indigo-300 font-mono text-[10px] bg-indigo-500/10 px-1.5 py-0.5 rounded">r_ei</code><span>{t("api_param_r_ei")}</span></div>
+                                    <div className="flex gap-3"><code className="text-indigo-300 font-mono text-[10px] bg-indigo-500/10 px-1.5 py-0.5 rounded">r_sig</code><span>{t("api_param_r_sig")}</span></div>
+                                    <div className="flex gap-3"><code className="text-indigo-300 font-mono text-[10px] bg-indigo-500/10 px-1.5 py-0.5 rounded">r_vid</code><span>{t("api_param_r_vid")}</span></div>
+                                    <div className="flex gap-3"><code className="text-indigo-300 font-mono text-[10px] bg-indigo-500/10 px-1.5 py-0.5 rounded">r_oq</code><span>{t("api_param_r_oq")}</span></div>
+                                    <div className="flex gap-3"><code className="text-indigo-300 font-mono text-[10px] bg-indigo-500/10 px-1.5 py-0.5 rounded">r_lp</code><span>{t("api_param_r_lp")}</span></div>
+                                </div>
                             </div>
                         </div>
+
                     </DocSection>
 
                     <hr className="border-white/[0.05]" />
@@ -270,7 +318,7 @@ python rover_search.py "weather" --region tr`} />
 curl -L "https://roversurf.com/api/favicon?url=vertexishere.com"
 
 # Get metadata with all Rover tracking parameters
-curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=true&r_sv=12345&r_csrf=abcde&r_src=hp&r_ua=windows_web"
+curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=true&r_sv=12345&r_csrf=abcde&r_src=hp&r_ua=windows_web&r_cli=r_sapi"
 
 # Get only color & URL info
 curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />
@@ -353,73 +401,12 @@ curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />
                                         </div>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
-                                    <div className="flex flex-col gap-1">
-                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">r_src</code>
-                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
-                                    </div>
-                                    <div>
-                                        <div className="text-white/60 mb-3">{t("api_favicon_param_r_src_desc")}</div>
-                                        <div className="space-y-2">
-                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
-                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&r_src=${t("api_favicon_param_r_src_example")}"`} />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
-                                    <div className="flex flex-col gap-1">
-                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">r_ua</code>
-                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
-                                    </div>
-                                    <div>
-                                        <div className="text-white/60 mb-3">{t("api_favicon_param_r_ua_desc")}</div>
-                                        <div className="space-y-2">
-                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
-                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&r_ua=${t("api_favicon_param_r_ua_example")}"`} />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
-                                    <div className="flex flex-col gap-1">
-                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">r_cli</code>
-                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
-                                    </div>
-                                    <div>
-                                        <div className="text-white/60 mb-3">{t("api_favicon_param_r_cli_desc")}</div>
-                                        <div className="space-y-2">
-                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
-                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&r_cli=${t("api_favicon_param_r_cli_example")}"`} />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
-                                    <div className="flex flex-col gap-1">
-                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">r_sv</code>
-                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
-                                    </div>
-                                    <div>
-                                        <div className="text-white/60 mb-3">{t("api_favicon_param_r_sv_desc")}</div>
-                                        <div className="space-y-2">
-                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
-                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&r_sv=${t("api_favicon_param_r_sv_example")}"`} />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start">
-                                    <div className="flex flex-col gap-1">
-                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">r_csrf</code>
-                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
-                                    </div>
-                                    <div>
-                                        <div className="text-white/60 mb-3">{t("api_favicon_param_r_csrf_desc")}</div>
-                                        <div className="space-y-2">
-                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
-                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&r_csrf=${t("api_favicon_param_r_csrf_example")}"`} />
-                                        </div>
-                                    </div>
+                                <div className="p-3 rounded-lg bg-blue-500/5 border border-blue-500/10 text-xs text-blue-300">
+                                    {t("note")}: {t("api_favicon_common_note")}
                                 </div>
                             </div>
                         </div>
+
 
                         <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/15 text-amber-300/80 text-sm">
                             <strong>{t("note")}</strong> {t("api_favicon_note_desc")}

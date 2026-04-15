@@ -358,7 +358,7 @@ async def favicon_resolver(
     metadata: Optional[str] = Query(None, description="Return metadata JSON instead of image"),
     r_src: Optional[str] = Query(None, description="Rover source identifier (e.g. hp, srp)"),
     r_ua: Optional[str] = Query(None, description="Rover user action / platform type"),
-    r_cli: Optional[str] = Query(None, description="Rover client identifier (e.g. r_sr)"),
+    r_cli: Optional[str] = Query(None, description="Rover client identifier (e.g. r_sapi)"),
     r_sv: Optional[str] = Query(None, description="Rover Search Validation token"),
     r_csrf: Optional[str] = Query(None, description="Rover CSRF protection token")
 ):
