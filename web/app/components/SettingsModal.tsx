@@ -295,7 +295,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                             </div>
                         </div>
 
-                        <div className="p-6 bg-white/5 border-t border-white/5 flex justify-between items-center">
+                        <div className="p-6 bg-white/5 border-t border-white/5 flex justify-between items-center rounded-b-3xl">
                             <AnimatePresence>
                                 {saved && (
                                     <motion.span initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="text-sm text-green-400 font-medium flex items-center gap-1.5">
@@ -307,7 +307,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                 <button onClick={onClose} className="px-6 py-2 rounded-xl text-sm font-medium text-gray-400 hover:text-white transition-colors">
                                     {t("cancel")}
                                 </button>
-                                <button onClick={handleSave} className="px-6 py-2 rounded-xl text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 shadow-lg shadow-blue-600/20 transition-all">
+                                <button onClick={handleSave} className="keep-blue px-6 py-2 rounded-xl text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 shadow-lg shadow-blue-600/20 transition-colors transition-shadow">
                                     {t("save_changes")}
                                 </button>
                             </div>

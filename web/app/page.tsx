@@ -387,7 +387,7 @@ export default function Home() {
               }
             }}
           >
-            <h1 className="text-6xl sm:text-8xl font-black tracking-tighter text-blue-500 drop-shadow-[0_0_35px_rgba(59,130,246,0.3)] py-3">
+            <h1 className="keep-blue text-6xl sm:text-8xl font-black tracking-tighter text-blue-500 drop-shadow-[0_0_35px_rgba(59,130,246,0.3)] py-3">
               {APP.name}
             </h1>
           </Link>
@@ -444,7 +444,7 @@ export default function Home() {
                 router.push(`/search?q=${encodeURIComponent(homeQuery.trim())}${params}`);
               }
             }}
-            className="group px-3 sm:px-8 py-3 rounded-2xl bg-blue-600/10 border border-blue-500/20 hover:bg-blue-600/20 hover:border-blue-500/30 transition-all text-[10px] sm:text-xs font-bold uppercase tracking-widest text-blue-500 hover:text-blue-400 whitespace-nowrap"
+            className="keep-blue group px-3 sm:px-8 py-3 rounded-2xl bg-blue-600/10 border border-blue-500/20 hover:bg-blue-600/20 hover:border-blue-500/30 transition-colors transition-shadow text-[10px] sm:text-xs font-bold uppercase tracking-widest text-blue-500 hover:text-blue-400 whitespace-nowrap"
           >
             {t("feeling_lucky")}
           </button>
@@ -554,7 +554,7 @@ export default function Home() {
       </motion.div>
 
       {/* Footer */}
-      <footer className="absolute bottom-10 py-6 px-10 w-full flex flex-col md:flex-row justify-between items-center gap-6 border-t border-white/5 text-[10px] font-black text-gray-600 tracking-[0.3em] uppercase">
+      <footer className="absolute bottom-10 py-6 px-10 w-full flex flex-col md:flex-row justify-between items-center gap-6 border-t border-white/5 text-[10px] font-black text-gray-500 tracking-[0.3em] uppercase">
         <div className="flex flex-wrap justify-center md:justify-start gap-4 md:gap-10">
           <Link href="/privacy" className="cursor-pointer hover:text-blue-500 transition-colors flex items-center gap-2">
             <Lock className="hidden sm:block w-3 h-3" /> {t("privacy_label")}

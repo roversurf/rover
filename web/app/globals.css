@@ -48,6 +48,14 @@ html.dark {
   --shortcut-opacity: 4%;
 }
 
+html:not(.dark) .keep-blue {
+  filter: invert(1) hue-rotate(180deg) !important;
+}
+
+html:not(.dark) h1.keep-blue {
+  filter: invert(1) hue-rotate(180deg) drop-shadow(0 0 35px rgba(59, 130, 246, 0.3)) !important;
+}
+
 /* The shortcut background logic is now handled in the component style prop */
 
 html:not(.dark) img, 
