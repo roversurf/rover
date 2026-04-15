@@ -337,16 +337,16 @@ async def history_intelligence(q: str = Query(None)):
 from fastapi.responses import RedirectResponse
 from urllib.parse import urlparse
 
-async def _log_api_analytics(endpoint: str, target_url: str, r_src: str, r_ua: str, r_cli: str, rsv_v: str, r_csrf: str, ip: str, r_ei: str = None, r_sig: str = None, r_vid: str = None, r_oq: str = None, r_lp: str = None):
+async def _log_api_analytics(endpoint: str, target_url: str, r_src: str, r_ua: str, r_cli: str, r_sv: str, r_csrf: str, ip: str, r_ei: str = None, r_sig: str = None, r_vid: str = None, r_oq: str = None, r_lp: str = None):
     """Internal helper to log analytics in the background."""
     try:
         async with get_db_connection() as conn:
             await conn.execute(
                 """
-                INSERT INTO api_analytics (endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip_address)
+                INSERT INTO api_analytics (endpoint, target_url, r_src, r_ua, r_cli, r_sv, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip_address)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                 """,
-                endpoint, target_url, r_src, r_ua, r_cli, rsv_v, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip
+                endpoint, target_url, r_src, r_ua, r_cli, r_sv, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip
             )
     except Exception as e:
         print(f"[ANALYTICS ERROR] {e}")
@@ -358,8 +358,8 @@ async def favicon_resolver(
     metadata: Optional[str] = Query(None, description="Return metadata JSON instead of image"),
     r_src: Optional[str] = Query(None, description="Rover source identifier (e.g. hp, srp)"),
     r_ua: Optional[str] = Query(None, description="Rover user action / platform type"),
-    r_cli: Optional[str] = Query(None, description="Rover client identifier (e.g. r_sapifw)"),
-    rsv_v: Optional[str] = Query(None, description="Rover Search Validation token"),
+    r_cli: Optional[str] = Query(None, description="Rover client identifier (e.g. r_sr)"),
+    r_sv: Optional[str] = Query(None, description="Rover Search Validation token"),
     r_csrf: Optional[str] = Query(None, description="Rover CSRF protection token")
 ):
     """
@@ -369,7 +369,7 @@ async def favicon_resolver(
     # Background log the request
     client_ip = request.client.host if request.client else "unknown"
     asyncio.create_task(_log_api_analytics(
-        "/api/favicon", url, r_src, r_ua, r_cli, rsv_v, r_csrf, client_ip
+        "/api/favicon", url, r_src, r_ua, r_cli, r_sv, r_csrf, client_ip
     ))
 
     if not url.startswith("http"):
@@ -404,7 +404,7 @@ async def favicon_resolver(
                 "r_src": r_src,
                 "r_ua": r_ua,
                 "r_cli": r_cli,
-                "rsv_v": rsv_v,
+                "r_sv": r_sv,
                 "r_csrf": r_csrf
             }
         }

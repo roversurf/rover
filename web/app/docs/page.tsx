@@ -270,7 +270,7 @@ python rover_search.py "weather" --region tr`} />
 curl -L "https://roversurf.com/api/favicon?url=vertexishere.com"
 
 # Get metadata with all Rover tracking parameters
-curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=true&rsv_v=12345&r_csrf=abcde&r_src=hp&r_ua=windows_web"
+curl "https://roversurf.com/api/favicon?url=vertexishere.com&metadata=true&r_sv=12345&r_csrf=abcde&r_src=hp&r_ua=windows_web"
 
 # Get only color & URL info
 curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />
@@ -394,14 +394,14 @@ curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />
                                 </div>
                                 <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
                                     <div className="flex flex-col gap-1">
-                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">rsv_v</code>
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">r_sv</code>
                                         <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
                                     </div>
                                     <div>
-                                        <div className="text-white/60 mb-3">{t("api_favicon_param_rsv_v_desc")}</div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_r_sv_desc")}</div>
                                         <div className="space-y-2">
                                             <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
-                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&rsv_v=${t("api_favicon_param_rsv_v_example")}"`} />
+                                            <SimpleCode code={`curl "https://roversurf.com/api/favicon?url=vertexishere.com&r_sv=${t("api_favicon_param_r_sv_example")}"`} />
                                         </div>
                                     </div>
                                 </div>

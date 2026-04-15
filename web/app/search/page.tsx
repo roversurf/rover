@@ -1022,7 +1022,7 @@ function SearchController() {
             });
             
             // Forward Rover Analytics & Protocol tracking mechanisms
-            const rParams = ["r_src", "r_ua", "r_cli", "rsv_v", "r_csrf", "r_ei", "r_sig", "r_vid", "r_oq", "r_lp"];
+            const rParams = ["r_src", "r_ua", "r_cli", "r_sv", "r_csrf", "r_ei", "r_sig", "r_vid", "r_oq", "r_lp"];
             for (const param of rParams) {
                 const val = searchParams.get(param);
                 if (val) webParams.set(param, val);
@@ -1087,7 +1087,7 @@ function SearchController() {
         };
 
         fetchAll();
-    }, [q, pageParam, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter]);
+    }, [q, pageParam, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter, searchParams]);
 
     if (!q && activeTab !== "reverse-image") {
         return (

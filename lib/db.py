@@ -57,7 +57,7 @@ class Database:
                             r_src TEXT,
                             r_ua TEXT,
                             r_cli TEXT,
-                            rsv_v TEXT,
+                            r_sv TEXT,
                             r_csrf TEXT,
                             r_ei TEXT,
                             r_sig TEXT,
