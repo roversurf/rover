@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { Settings, Grid, Globe, Sparkles, Image as ImageIcon, Film, BookOpen, ShoppingBag } from "lucide-react";
 import { clsx } from "clsx";
@@ -36,7 +37,7 @@ export default function SearchHeader() {
                     <div className="flex items-center justify-between w-full sm:w-auto">
                         <Link
                             href="/"
-                            className="text-3xl sm:text-[40px] font-black tracking-tighter text-blue-500 shrink-0 hover:scale-105 transition-transform sm:mr-4"
+                            className="flex items-center gap-3 text-3xl sm:text-[40px] font-black tracking-tighter rover-text shrink-0 hover:scale-105 transition-transform sm:mr-4"
                             onClick={() => {
                                 // Ensure the search box focus doesn't interfere with navigation
                                 if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
@@ -44,6 +45,7 @@ export default function SearchHeader() {
                                 }
                             }}
                         >
+                            <Image src="/rover-logo.png" alt="" width={40} height={40} className="w-8 h-8 sm:w-10 sm:h-10 object-contain" unoptimized />
                             Rover
                         </Link>
 

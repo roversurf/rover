@@ -387,7 +387,8 @@ export default function Home() {
               }
             }}
           >
-            <h1 className="keep-blue text-6xl sm:text-8xl font-black tracking-tighter text-blue-500 drop-shadow-[0_0_35px_rgba(59,130,246,0.3)] py-3">
+            <h1 className="rover-text text-6xl sm:text-8xl font-black tracking-tighter drop-shadow-[0_0_35px_rgba(59,130,246,0.3)] py-3 flex items-center gap-5">
+              <Image src="/rover-logo.png" alt="" width={96} height={96} className="w-16 h-16 sm:w-24 sm:h-24 object-contain" unoptimized />
               {APP.name}
             </h1>
           </Link>
@@ -569,7 +570,7 @@ export default function Home() {
             {t("settings")}
           </span>
         </div>
-        <div className="flex items-center gap-6">
+        <div className="hidden md:flex items-center gap-6">
           <span className="opacity-50" lang="en">{APP.copyright}</span>
           <div className="h-0.5 w-4 bg-blue-500/20 rounded-full" />
           <span className="text-gray-700 font-bold" lang="en">{APP.name.toUpperCase()}</span>

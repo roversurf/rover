@@ -45,20 +45,30 @@ html:not(.dark) {
 }
 
 html:not(.dark) .desktop-glow-1 {
-  background-color: rgba(37, 99, 235, 0.138) !important;
+  background-color: rgba(37, 99, 235, 0.14) !important;
 }
 
 html:not(.dark) .desktop-glow-2 {
-  background-color: rgba(8, 145, 178, 0.13) !important;
+  background-color: rgba(8, 145, 178, 0.133) !important;
 }
 
 html.dark {
   --shortcut-opacity: 4%;
 }
 
-html:not(.dark) .keep-blue {
+html:not(.dark) .keep-blue,
+html:not(.dark) .rover-text {
   filter: invert(1) hue-rotate(180deg) !important;
 }
+
+html:not(.dark) .rover-text {
+  color: #17181A !important;
+}
+
+html.dark .rover-text {
+  color: #DCE3ED !important;
+}
+
 
 html:not(.dark) h1.keep-blue {
   filter: invert(1) hue-rotate(180deg) drop-shadow(0 0 35px rgba(59, 130, 246, 0.3)) !important;
@@ -69,8 +79,9 @@ html:not(.dark) h1.keep-blue {
 html:not(.dark) img,
 html:not(.dark) video,
 html:not(.dark) svg,
-html:not(.dark) .shortcut-container {
-  filter: invert(1) hue-rotate(180deg);
+html:not(.dark) .shortcut-container,
+html:not(.dark) [style*="background-image"] {
+  filter: invert(1) hue-rotate(180deg) !important;
 }
 
 html:not(.dark) .shortcut-container img {
