@@ -40,8 +40,16 @@ html:not(.dark) {
   color-scheme: light;
   filter: invert(1) hue-rotate(180deg);
   background-color: #fff;
-  
+
   --shortcut-opacity: 15%;
+}
+
+html:not(.dark) .desktop-glow-1 {
+  background-color: rgba(37, 99, 235, 0.138) !important;
+}
+
+html:not(.dark) .desktop-glow-2 {
+  background-color: rgba(8, 145, 178, 0.13) !important;
 }
 
 html.dark {
@@ -58,7 +66,7 @@ html:not(.dark) h1.keep-blue {
 
 /* The shortcut background logic is now handled in the component style prop */
 
-html:not(.dark) img, 
+html:not(.dark) img,
 html:not(.dark) video,
 html:not(.dark) svg,
 html:not(.dark) .shortcut-container {
@@ -82,13 +90,16 @@ body {
 ::-webkit-scrollbar {
   width: 8px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #3c4043;
   border-radius: 4px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #5f6368;
 }

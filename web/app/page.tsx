@@ -319,8 +319,8 @@ export default function Home() {
   return (
     <main className="flex min-h-[100dvh] flex-col items-center justify-center p-4 bg-[#171717] text-white relative overflow-hidden font-sans">
       {/* Premium Glow Background */}
-      <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-blue-600/5 blur-[120px] rounded-full" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-cyan-600/5 blur-[120px] rounded-full" />
+      <div className="desktop-glow-1 absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-blue-600/5 blur-[120px] rounded-full transition-colors duration-700" />
+      <div className="desktop-glow-2 absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-cyan-600/5 blur-[120px] rounded-full transition-colors duration-700" />
 
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
 
