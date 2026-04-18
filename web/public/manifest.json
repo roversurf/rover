@@ -1,0 +1,27 @@
+{
+  "name": "Rover Search Engine",
+  "short_name": "Rover",
+  "description": "Privacy-first search engine with AI-powered results",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#171717",
+  "theme_color": "#8ab4f8",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/rover-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/rover-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "utilities"],
+  "lang": "en",
+  "dir": "ltr"
+}

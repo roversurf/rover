@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import SettingsListener from "./components/SettingsListener";
 import BetaBanner from "./components/BetaBanner";
+import ErrorBoundary from "./components/ErrorBoundary";
+import ServiceWorkerRegistration from "./components/ServiceWorkerRegistration";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -46,13 +48,20 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#8ab4f8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+        <link rel="preload" href="/rover-logo.png" as="image" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`} suppressHydrationWarning>
         <div style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0 }} aria-hidden="true" className="font-sans font-mono text-transparent">fonts_preload_fix</div>
-        <BetaBanner />
-        <SettingsListener />
-        {children}
+        <ErrorBoundary>
+          <ServiceWorkerRegistration />
+          <BetaBanner />
+          <SettingsListener />
+          {children}
+        </ErrorBoundary>
         <style dangerouslySetInnerHTML={{ __html: `nextjs-portal, [data-nextjs-toast] { display: none !important; }` }} />
       </body>
     </html>

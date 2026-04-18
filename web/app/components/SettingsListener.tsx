@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useCallback, useRef } from "react";
 
 export default function SettingsListener() {
-    useEffect(() => {
+    const isApplyingRef = useRef(false);
 
-        const applySettings = (settings: { theme?: string; darkMode?: boolean; language?: string }) => {
+    const applySettings = useCallback((settings: { theme?: string; darkMode?: boolean; language?: string }) => {
+        if (isApplyingRef.current) return;
+        isApplyingRef.current = true;
+
+        try {
             let isDark = true; // default
             
             // Handle legacy settings
@@ -19,18 +23,24 @@ export default function SettingsListener() {
                 isDark = true;
             }
 
+            const htmlElement = document.documentElement;
             if (isDark) {
-                document.documentElement.classList.add("dark");
+                htmlElement.classList.add("dark");
             } else {
-                document.documentElement.classList.remove("dark");
+                htmlElement.classList.remove("dark");
             }
 
             // Update language attribute
             if (settings?.language) {
-                document.documentElement.lang = settings.language;
+                htmlElement.lang = settings.language;
             }
-        };
+        } finally {
+            isApplyingRef.current = false;
+        }
+    }, []);
 
+    useEffect(() => {
+        // Initial settings apply
         try {
             const raw = localStorage.getItem("rover_settings");
             if (raw) {
@@ -42,13 +52,15 @@ export default function SettingsListener() {
             applySettings({ theme: "system" });
         }
 
+        // Settings change listener
         const listener = (event: Event | CustomEvent) => {
             const detail = (event as CustomEvent).detail;
-            applySettings(detail);
+            if (detail) {
+                applySettings(detail);
+            }
         };
-        window.addEventListener("rover-settings-changed", listener);
-        
-        // Listen to system theme changes specifically
+
+        // System theme change listener
         const mq = window.matchMedia("(prefers-color-scheme: dark)");
         const mqListener = () => {
             try {
@@ -61,13 +73,17 @@ export default function SettingsListener() {
                 }
             } catch {}
         };
+
+        // Add listeners
+        window.addEventListener("rover-settings-changed", listener);
         mq.addEventListener("change", mqListener);
         
+        // Cleanup
         return () => {
             window.removeEventListener("rover-settings-changed", listener);
             mq.removeEventListener("change", mqListener);
         };
-    }, []);
+    }, [applySettings]);
 
     return null;
 }
