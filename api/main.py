@@ -38,7 +38,7 @@ from lib.db import Database
 from lib.search_engine import ensure_index, close_es_client
 from api.wiki import close_wiki_session
 
-from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track
+from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track, submit
 
 # ─── Configuration ──────────────────────────────────────────
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "configs", "api.config")
@@ -296,3 +296,6 @@ app.include_router(track.router,         prefix="/api", tags=["Tracking"])
 
 # ─── Admin/Monitoring Endpoints ────────────────────────────
 app.include_router(admin.router,         prefix="/api", tags=["Admin"])
+
+# ─── URL Submission Endpoint ───────────────────────────────
+app.include_router(submit.router,        prefix="/api", tags=["Submission"])

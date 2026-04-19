@@ -73,3 +73,7 @@ class ShoppingSearchResponse(BaseModel):
     results: List[ShoppingResult]
     total_results: int
     took_ms: float
+
+class SpellCheckResponse(BaseModel):
+    original_query: str
+    correction: Optional[str] = None

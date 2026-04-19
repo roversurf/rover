@@ -320,7 +320,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Örnek:",
         api_favicon_color_endpoint_title: "Renk Bilgisi Servisi (/color)",
-        api_favicon_color_endpoint_desc: "Sadece hedef URL'in yüksek çözünürlüklü ikon adresini ve ana renk kodunu almak için kullanılır. Sadece 1 adet (url) parametresi vardır."
+        api_favicon_color_endpoint_desc: "Sadece hedef URL'in yüksek çözünürlüklü ikon adresini ve ana renk kodunu almak için kullanılır. Sadece 1 adet (url) parametresi vardır.",
+        did_you_mean: "Bunu mu demek istediniz?",
+        showing_results_for: "Şunlarla ilgili sonuçlar gösteriliyor:",
+        search_instead_for: "Yine de şunu ara:",
+        add_site: "Site Ekle",
+        add_site_title: "Yeni Site Ekle",
+        add_site_desc: "Siteyi footer'a eklemek için URL girin",
+        site_url_placeholder: "örn. https://example.com",
+        add_site_button: "Ekle"
     },
     en: {
         settings: "Settings",
@@ -635,7 +643,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Example:",
         api_favicon_color_endpoint_title: "Color Information Service (/color)",
-        api_favicon_color_endpoint_desc: "Exclusively used to retrieve the high-resolution icon URL and main color code of the target URL. Has only 1 parameter (url)."
+        api_favicon_color_endpoint_desc: "Exclusively used to retrieve the high-resolution icon URL and main color code of the target URL. Has only 1 parameter (url).",
+        did_you_mean: "Did you mean?",
+        showing_results_for: "Showing results for:",
+        search_instead_for: "Search instead for:",
+        add_site: "Add Site",
+        add_site_title: "Add New Site",
+        add_site_desc: "Enter URL to add site to footer",
+        site_url_placeholder: "e.g. https://example.com",
+        add_site_button: "Add"
     },
     it: {
         settings: "Impostazioni",
@@ -949,7 +965,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Esempio:",
         api_favicon_color_endpoint_title: "Servizio Informazioni Colore (/color)",
-        api_favicon_color_endpoint_desc: "Utilizzato esclusivamente per recuperare l'URL dell'icona ad alta risoluzione e il codice colore principale dell'URL di destinazione. Ha solo 1 parametro (url)."
+        api_favicon_color_endpoint_desc: "Utilizzato esclusivamente per recuperare l'URL dell'icona ad alta risoluzione e il codice colore principale dell'URL di destinazione. Ha solo 1 parametro (url).",
+        did_you_mean: "Forse cercavi:",
+        showing_results_for: "Risultati per:",
+        search_instead_for: "Cerca invece:",
+        add_site: "Aggiungi Sito",
+        add_site_title: "Aggiungi Nuovo Sito",
+        add_site_desc: "Inserisci l'URL per aggiungere il sito al footer",
+        site_url_placeholder: "es. https://example.com",
+        add_site_button: "Aggiungi"
     },
     es: {
         settings: "Ajustes",
@@ -1214,7 +1238,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Ejemplo:",
         api_favicon_color_endpoint_title: "Servicio de Información de Color (/color)",
-        api_favicon_color_endpoint_desc: "Se utiliza exclusivamente para recuperar la URL del icono de alta resolución y el código de color principal de la URL de destino. Solo tiene 1 parámetro (url)."
+        api_favicon_color_endpoint_desc: "Se utiliza exclusivamente para recuperar la URL del icono de alta resolución y el código de color principal de la URL de destino. Solo tiene 1 parámetro (url).",
+        did_you_mean: "¿Quiso decir?",
+        showing_results_for: "Mostrando resultados de:",
+        search_instead_for: "Buscar en su lugar:",
+        add_site: "Añadir Sitio",
+        add_site_title: "Añadir Nuevo Sitio",
+        add_site_desc: "Ingrese la URL para agregar el sitio al pie de página",
+        site_url_placeholder: "ej. https://example.com",
+        add_site_button: "Añadir"
     },
     nl: {
         settings: "Instellingen",
@@ -1529,7 +1561,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Voorbeeld:",
         api_favicon_color_endpoint_title: "Kleureninformatie Service (/color)",
-        api_favicon_color_endpoint_desc: "Uitsluitend gebruikt om de hoge resolutie icoon-URL en de hoofdkleurcode van de doel-URL op te halen. Heeft slechts 1 parameter (url)."
+        api_favicon_color_endpoint_desc: "Uitsluitend gebruikt om de hoge resolutie icoon-URL en de hoofdkleurcode van de doel-URL op te halen. Heeft slechts 1 parameter (url).",
+        did_you_mean: "Bedoelde u:",
+        showing_results_for: "Resultaten voor:",
+        search_instead_for: "Zoeken in plaats daarvan naar:",
+        add_site: "Site Toevoegen",
+        add_site_title: "Nieuwe Site Toevoegen",
+        add_site_desc: "Voer URL in om site toe te voegen aan footer",
+        site_url_placeholder: "bijv. https://example.com",
+        add_site_button: "Toevoegen"
     },
     de: {
         settings: "Einstellungen",
@@ -1838,7 +1878,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Beispiel:",
         api_favicon_color_endpoint_title: "Farbinformationsdienst (/color)",
-        api_favicon_color_endpoint_desc: "Wird ausschließlich verwendet, um die hochauflösende Icon-URL und den Hauptfarbcode der Ziel-URL abzurufen. Hat nur 1 Parameter (url)."
+        api_favicon_color_endpoint_desc: "Wird ausschließlich verwendet, um die hochauflösende Icon-URL und den Hauptfarbcode der Ziel-URL abzurufen. Hat nur 1 Parameter (url).",
+        did_you_mean: "Meinten Sie:",
+        showing_results_for: "Ergebnisse für:",
+        search_instead_for: "Stattdessen suchen nach:",
+        add_site: "Website Hinzufügen",
+        add_site_title: "Neue Website Hinzufügen",
+        add_site_desc: "URL eingeben, um Website zur Fußzeile hinzuzufügen",
+        site_url_placeholder: "z.B. https://example.com",
+        add_site_button: "Hinzufügen"
     },
     fr: {
         settings: "Paramètres",
@@ -2112,7 +2160,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Exemple:",
         api_favicon_color_endpoint_title: "Service d'Informations de Couleur (/color)",
-        api_favicon_color_endpoint_desc: "Utilisé exclusivement pour récupérer l'URL de l'icône haute résolution et le code de couleur principal de l'URL cible. Ne possède qu'un seul paramètre (url)."
+        api_favicon_color_endpoint_desc: "Utilisé exclusivement pour récupérer l'URL de l'icône haute résolution et le code de couleur principal de l'URL cible. Ne possède qu'un seul paramètre (url).",
+        did_you_mean: "Essayez avec cette orthographe :",
+        showing_results_for: "Résultats pour :",
+        search_instead_for: "Rechercher plutôt :",
+        add_site: "Ajouter un Site",
+        add_site_title: "Ajouter un Nouveau Site",
+        add_site_desc: "Entrez l'URL pour ajouter le site au pied de page",
+        site_url_placeholder: "ex. https://example.com",
+        add_site_button: "Ajouter"
     },
     pt: {
         settings: "Configurações",
@@ -2387,7 +2443,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Exemplo:",
         api_favicon_color_endpoint_title: "Serviço de Informações de Cor (/color)",
-        api_favicon_color_endpoint_desc: "Usado exclusivamente para recuperar o URL do ícone de alta resolução e o código de cor principal do URL de destino. Possui apenas 1 parâmetro (url)."
+        api_favicon_color_endpoint_desc: "Usado exclusivamente para recuperar o URL do ícone de alta resolução e o código de cor principal do URL de destino. Possui apenas 1 parâmetro (url).",
+        did_you_mean: "Você quis dizer:",
+        showing_results_for: "Exibindo resultados para:",
+        search_instead_for: "Em vez disso, pesquisar por:",
+        add_site: "Adicionar Site",
+        add_site_title: "Adicionar Novo Site",
+        add_site_desc: "Digite a URL para adicionar o site ao rodapé",
+        site_url_placeholder: "ex. https://example.com",
+        add_site_button: "Adicionar"
     },
     ru: {
         settings: "Настройки",
@@ -2695,7 +2759,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Пример:",
         api_favicon_color_endpoint_title: "Сервис информации о цвете (/color)",
-        api_favicon_color_endpoint_desc: "Используется исключительно для получения URL-адреса иконки высокого разрешения и кода основного цвета целевого URL-адреса. Имеет только 1 параметр (url)."
+        api_favicon_color_endpoint_desc: "Используется исключительно для получения URL-адреса иконки высокого разрешения и кода основного цвета целевого URL-адреса. Имеет только 1 параметр (url).",
+        did_you_mean: "Возможно, вы имели в виду:",
+        showing_results_for: "Результаты по запросу:",
+        search_instead_for: "Искать вместо этого:",
+        add_site: "Добавить Сайт",
+        add_site_title: "Добавить Новый Сайт",
+        add_site_desc: "Введите URL для добавления сайта в нижний колонтитул",
+        site_url_placeholder: "напр. https://example.com",
+        add_site_button: "Добавить"
     },
     ar: {
         settings: "الإعدادات",
@@ -3003,7 +3075,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "مثال:",
         api_favicon_color_endpoint_title: "خدمة معلومات الألوان (/color)",
-        api_favicon_color_endpoint_desc: "يستخدم حصرياً لاسترجاع عنوان URL للأيقونة عالية الدقة ورمز اللون الرئيسي لعنوان URL المستهدف. يحتوي على معلمة واحدة فقط (url)."
+        api_favicon_color_endpoint_desc: "يستخدم حصرياً لاسترجاع عنوان URL للأيقونة عالية الدقة ورمز اللون الرئيسي لعنوان URL المستهدف. يحتوي على معلمة واحدة فقط (url).",
+        did_you_mean: "هل تقصد:",
+        showing_results_for: "عرض النتائج عن:",
+        search_instead_for: "البحث بدلاً من ذلك عن:",
+        add_site: "إضافة موقع",
+        add_site_title: "إضافة موقع جديد",
+        add_site_desc: "أدخل عنوان URL لإضافة الموقع إلى التذييل",
+        site_url_placeholder: "مثال https://example.com",
+        add_site_button: "إضافة"
     },
     ko: {
         settings: "설정",
@@ -3311,7 +3391,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "예시:",
         api_favicon_color_endpoint_title: "색상 정보 서비스 (/color)",
-        api_favicon_color_endpoint_desc: "대상 URL의 고해상도 아이콘 URL과 기본 색상 코드를 검색하는 데만 사용됩니다. 1개의 매개변수(url)만 있습니다."
+        api_favicon_color_endpoint_desc: "대상 URL의 고해상도 아이콘 URL과 기본 색상 코드를 검색하는 데만 사용됩니다. 1개의 매개변수(url)만 있습니다.",
+        did_you_mean: "이것을 찾으셨나요?",
+        showing_results_for: "다음 검색 결과 보기:",
+        search_instead_for: "대신 검색:",
+        add_site: "사이트 추가",
+        add_site_title: "새 사이트 추가",
+        add_site_desc: "바닥글에 사이트를 추가하려면 URL을 입력하세요",
+        site_url_placeholder: "예: https://example.com",
+        add_site_button: "추가"
     },
     ja: {
         settings: "設定",
@@ -3619,7 +3707,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "例:",
         api_favicon_color_endpoint_title: "色情報サービス (/color)",
-        api_favicon_color_endpoint_desc: "ターゲットURLの高解像度アイコンURLとメインカラーコードを取得するためだけに使用されます。パラメーターは1つ (url) のみです。"
+        api_favicon_color_endpoint_desc: "ターゲットURLの高解像度アイコンURLとメインカラーコードを取得するためだけに使用されます。パラメーターは1つ (url) のみです。",
+        did_you_mean: "もしかして:",
+        showing_results_for: "次の検索結果を表示しています:",
+        search_instead_for: "元の検索キーワードで検索:",
+        add_site: "サイトを追加",
+        add_site_title: "新しいサイトを追加",
+        add_site_desc: "フッターにサイトを追加するにはURLを入力してください",
+        site_url_placeholder: "例: https://example.com",
+        add_site_button: "追加"
     },
     zh: {
         settings: "设置",
@@ -3927,7 +4023,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "示例:",
         api_favicon_color_endpoint_title: "颜色信息服务 (/color)",
-        api_favicon_color_endpoint_desc: "专门用于获取目标 URL 的高分辨率图标 URL 和主要颜色代码。仅有 1 个参数 (url)。"
+        api_favicon_color_endpoint_desc: "专门用于获取目标 URL 的高分辨率图标 URL 和主要颜色代码。仅有 1 个参数 (url)。",
+        did_you_mean: "您是不是要找：",
+        showing_results_for: "正在显示以下查询的结果：",
+        search_instead_for: "仍然搜索：",
+        add_site: "添加网站",
+        add_site_title: "添加新网站",
+        add_site_desc: "输入URL以将网站添加到页脚",
+        site_url_placeholder: "例如 https://example.com",
+        add_site_button: "添加"
     },
     az: {
         settings: "Tənzimləmələr",
@@ -4234,7 +4338,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Nümunə:",
         api_favicon_color_endpoint_title: "Rəng Məlumat Xidməti (/color)",
-        api_favicon_color_endpoint_desc: "Yalnız hədəf URL-in yüksək keyfiyyətli ikon ünvanını və əsas rəng kodunu əldə etmək üçün istifadə olunur. Yalnız 1 parametr (url) var."
+        api_favicon_color_endpoint_desc: "Yalnız hədəf URL-in yüksək keyfiyyətli ikon ünvanını və əsas rəng kodunu əldə etmək üçün istifadə olunur. Yalnız 1 parametr (url) var.",
+        did_you_mean: "Bunu mu demək istədiniz?",
+        showing_results_for: "Nəticələr göstərilir:",
+        search_instead_for: "Yenə də bunu axtar:",
+        add_site: "Sayt Əlavə Et",
+        add_site_title: "Yeni Sayt Əlavə Et",
+        add_site_desc: "Alt hissəyə sayt əlavə etmək üçün URL daxil edin",
+        site_url_placeholder: "məs. https://example.com",
+        add_site_button: "Əlavə Et"
     },
     ku: {
         settings: "Mîhengan",
@@ -4540,7 +4652,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Mînak:",
         api_favicon_color_endpoint_title: "Xizmeta Agahdariya Reng (/color)",
-        api_favicon_color_endpoint_desc: "Bi taybetî ji bo girtina URL-ya îkonek bi rezolûsyona bilind û koda rengê sereke ya URL-ya armanc tê bikar anîn. Tenê 1 parametre (url) heye."
+        api_favicon_color_endpoint_desc: "Bi taybetî ji bo girtina URL-ya îkonek bi rezolûsyona bilind û koda rengê sereke ya URL-ya armanc tê bikar anîn. Tenê 1 parametre (url) heye.",
+        did_you_mean: "Ma te ev xwest?",
+        showing_results_for: "Encam ji bo vî tên nîşandan:",
+        search_instead_for: "Dîsa jî li vî bigere:",
+        add_site: "Malper Zêde Bike",
+        add_site_title: "Malpera Nû Zêde Bike",
+        add_site_desc: "URL binivîse da ku malper li binê rûpelê zêde bike",
+        site_url_placeholder: "mînak https://example.com",
+        add_site_button: "Zêde Bike"
     },
     hi: {
         settings: "सेटिंग्स",
@@ -4855,7 +4975,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "उदाहरण:",
         api_favicon_color_endpoint_title: "रंग सूचना सेवा (/color)",
-        api_favicon_color_endpoint_desc: "विशेष रूप से लक्ष्य URL के उच्च-रिज़ॉल्यूशन आइकन URL और मुख्य रंग कोड प्राप्त करने के लिए उपयोग किया जाता है। इसमें केवल 1 पैरामीटर (url) है।"
+        api_favicon_color_endpoint_desc: "विशेष रूप से लक्ष्य URL के उच्च-रिज़ॉल्यूशन आइकन URL और मुख्य रंग कोड प्राप्त करने के लिए उपयोग किया जाता है। इसमें केवल 1 पैरामीटर (url) है।",
+        did_you_mean: "क्या आपका मतलब था:",
+        showing_results_for: "इसके लिए परिणाम दिखाए जा रहे हैं:",
+        search_instead_for: "इसके बजाय इसे खोजें:",
+        add_site: "साइट जोड़ें",
+        add_site_title: "नई साइट जोड़ें",
+        add_site_desc: "फ़ुटर में साइट जोड़ने के लिए URL दर्ज करें",
+        site_url_placeholder: "उदा. https://example.com",
+        add_site_button: "जोड़ें"
     },
     id: {
         settings: "Pengaturan",
@@ -5170,7 +5298,15 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
         example_label: "Contoh:",
         api_favicon_color_endpoint_title: "Layanan Informasi Warna (/color)",
-        api_favicon_color_endpoint_desc: "Digunakan secara eksklusif untuk mengambil URL ikon beresolusi tinggi dan kode warna utama dari URL target. Hanya memiliki 1 parameter (url)."
+        api_favicon_color_endpoint_desc: "Digunakan secara eksklusif untuk mengambil URL ikon beresolusi tinggi dan kode warna utama dari URL target. Hanya memiliki 1 parameter (url).",
+        did_you_mean: "Mungkin maksud Anda adalah:",
+        showing_results_for: "Menampilkan hasil untuk:",
+        search_instead_for: "Tetap cari:",
+        add_site: "Tambah Situs",
+        add_site_title: "Tambah Situs Baru",
+        add_site_desc: "Masukkan URL untuk menambahkan situs ke footer",
+        site_url_placeholder: "mis. https://example.com",
+        add_site_button: "Tambah"
     },
 };
 

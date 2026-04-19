@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import SettingsModal from "./components/SettingsModal";
 import { Shield, Lock, Plus, Cpu, Brain, Sparkles, ExternalLink, Settings, Grid, MoreVertical, Edit2, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
-import { API, API_BASE_URL, APP } from "./config";
+import { API, APP } from "./config";
 import { useTranslation } from "./lib/i18n";
 import { loadSettings } from "./components/SettingsModal";
 
@@ -23,49 +23,114 @@ interface Shortcut {
   isAddButton?: boolean;
 }
 
-// Favicon with fallback chain: API favicon → initial letter
+// Normalize URL for consistent cache key
+function normalizeUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.origin.replace(/\/$/, '').toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
+// Favicon with instant localStorage cache + background update
 function ShortcutFavicon({ sc, onInfoFound }: { sc: Shortcut; onInfoFound?: (color: string | null, logo: string | null) => void }) {
-  const [src, setSrc] = React.useState<string>(
-    sc.logo || `${API_BASE_URL}/favicon?url=${encodeURIComponent(sc.url || '')}&_v=2`
-  );
+  const [src, setSrc] = React.useState<string>("");
   const [failed, setFailed] = React.useState(false);
   const [isLoaded, setIsLoaded] = React.useState(false);
 
   useEffect(() => {
-    if (sc.id === 'vertex') { onInfoFound?.("#3b82f6", "/vertex-logo.png"); return; }
-    if (sc.id === 'cortex') { onInfoFound?.("#a855f7", "/cortex-logo.png"); return; }
-
-    if (sc.url) {
-      fetch(`${API.faviconColor}?url=${encodeURIComponent(sc.url)}`)
-        .then(res => res.json())
-        .then(data => {
-          if (data.color || data.url) {
-            onInfoFound?.(data.color || null, data.url || null);
-          }
-          if (data.url && data.url !== src) {
-             setSrc(data.url);
-             setIsLoaded(false); // Reset for new source
-          }
-        })
-        .catch(() => {});
+    if (sc.id === 'vertex') { 
+      setSrc("/vertex-logo.png");
+      onInfoFound?.("#3b82f6", "/vertex-logo.png"); 
+      return; 
     }
-  }, [sc.url, sc.logo, sc.color, sc.id, onInfoFound, src]);
+    if (sc.id === 'cortex') { 
+      setSrc("/cortex-logo.png");
+      onInfoFound?.("#a855f7", "/cortex-logo.png"); 
+      return; 
+    }
+
+    if (!sc.url) return;
+
+    // Normalize URL for cache key (same as SearchFavicon)
+    const normalizedUrl = normalizeUrl(sc.url);
+    const cacheKey = `favicon_${normalizedUrl}`;
+    const colorKey = `favicon_color_${normalizedUrl}`;
+    
+    console.log(`[FAVICON] cacheKey: ${cacheKey}`);
+
+    // 1. INSTANT: Load from localStorage
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      const cachedColor = localStorage.getItem(colorKey);
+      if (cached) {
+        console.log(`[FAVICON] Cache hit: ${normalizedUrl}`);
+        setSrc(cached);
+        if (cachedColor) onInfoFound?.(cachedColor, cached);
+      }
+    } catch {}
+
+    // 2. BACKGROUND: Fetch fresh data
+    console.log(`[FAVICON] Background fetch: ${normalizedUrl}`);
+    fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        console.log(`[FAVICON] Fresh data received: ${normalizedUrl}`, data);
+        if (data.url) {
+          try {
+            localStorage.setItem(cacheKey, data.url);
+            if (data.color) localStorage.setItem(colorKey, data.color);
+          } catch {}
+          
+          // Only update src if it's not already a proxy URL
+          if (!src.includes('proxy=true')) {
+            setSrc(data.url);
+            if (data.color) onInfoFound?.(data.color, data.url);
+          }
+        }
+      })
+      .catch((err) => {
+        console.error(`[FAVICON] Fetch failed: ${normalizedUrl}:`, err.message);
+        if (!src) setFailed(true);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sc.url, sc.id, onInfoFound]);
 
   const handleError = () => {
-    setFailed(true);
-    onInfoFound?.(null, null);
+    console.error(`[FAVICON] Image load failed: ${src}`);
+    
+    // Check if already using proxy
+    if (src.includes('proxy=true')) {
+      console.error(`[FAVICON] Proxy also failed, giving up`);
+      setFailed(true);
+      return;
+    }
+    
+    // Try proxy fallback
+    console.error(`[FAVICON] Attempting proxy fallback...`);
+    const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
+    console.log(`[FAVICON] Proxy URL: ${proxySrc}`);
+    setSrc(proxySrc);
+  };
+
+  const handleLoad = () => {
+    console.log(`[FAVICON] Image loaded: ${src}`);
+    setIsLoaded(true);
   };
 
   return (
     <div className="relative w-full h-full flex items-center justify-center">
-      {/* Always show the letter as a base layer until the image is fully loaded or if failed */}
-      {(!isLoaded || failed) && (
+      {(!isLoaded || failed || !src) && (
         <span className="absolute text-sm sm:text-base font-bold text-gray-400">
           {(sc.name || '?').charAt(0).toUpperCase()}
         </span>
       )}
       
-      {!failed && (
+      {src && !failed && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
@@ -74,8 +139,8 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: Shortcut; onInfoFound?: (col
             "relative z-10 w-full h-full object-contain p-2 transition-opacity duration-200",
             isLoaded ? "opacity-100" : "opacity-0"
           )}
-          referrerPolicy="no-referrer"
-          onLoad={() => setIsLoaded(true)}
+          crossOrigin="anonymous"
+          onLoad={handleLoad}
           onError={handleError}
         />
       )}

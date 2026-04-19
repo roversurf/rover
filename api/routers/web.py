@@ -3,7 +3,8 @@ from fastapi import APIRouter, Query
 from typing import Optional
 from lib.search_engine import search_pages
 from lib.favicon import ensure_favicon
-from api.models import SearchResponse, SearchResult
+from api.models import SearchResponse, SearchResult, SpellCheckResponse
+from api.spellcheck import spell_checker
 from api.wiki import prewarm
 from lib.constants import ADULT_DOMAINS
 
@@ -126,4 +127,14 @@ async def search(
         total_results=result["total"],
         took_ms=round(took, 2),
     )
+
+@router.get("/search/spellcheck", response_model=SpellCheckResponse)
+async def get_spellcheck(
+    q: str = Query(..., min_length=1),
+    r_lp: Optional[str] = Query("tr")
+):
+    print(f"[API] Spellcheck requested for q='{q}', lang='{r_lp}'", flush=True)
+    correction = await spell_checker.check(q, r_lp or "tr")
+    print(f"[API] Spellcheck result for q='{q}': correction='{correction}'", flush=True)
+    return SpellCheckResponse(original_query=q, correction=correction)
 

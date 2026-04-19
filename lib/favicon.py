@@ -52,6 +52,21 @@ class ColorFinder:
     @staticmethod
     def get_main_color(image_bytes: bytes) -> Optional[str]:
         try:
+            # Check if SVG
+            if image_bytes.startswith(b'<svg') or image_bytes.startswith(b'<?xml'):
+                # Extract fill colors from SVG
+                svg_text = image_bytes.decode('utf-8', errors='ignore')
+                colors = re.findall(r'fill=["\']#([0-9a-fA-F]{6})["\']', svg_text)
+                if not colors:
+                    colors = re.findall(r'fill:[#]?([0-9a-fA-F]{6})', svg_text)
+                if colors:
+                    # Return first non-white color
+                    for c in colors:
+                        if c.lower() not in ['ffffff', 'fff', '000000', '000']:
+                            return f"#{c.lower()}"
+                return None
+            
+            # PNG/JPG/WebP processing
             with Image.open(io.BytesIO(image_bytes)) as img:
                 img = img.convert("RGBA")
                 w, h = img.size
@@ -136,11 +151,18 @@ async def _fetch_favicon_from_site(base_url: str) -> Tuple[Optional[str], Option
                     img_headers = {"User-Agent": ua, "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"}
                     img_r = await client.get(best_url, headers=img_headers)
                     if img_r.status_code == 200:
-                        main_color = ColorFinder.get_main_color(img_r.content)
+                        try:
+                            main_color = ColorFinder.get_main_color(img_r.content)
+                            print(f"[FAVICON] Color extracted for {best_url}: {main_color}")
+                        except Exception as color_err:
+                            print(f"[FAVICON] Color extraction failed for {best_url}: {color_err}")
+                            main_color = None
+                        
                         # Cache raw bytes so API can serve directly (avoids ORB/CORS)
                         ct = img_r.headers.get("content-type", "image/x-icon").split(";")[0].strip()
                         _image_bytes_cache[parsed.netloc] = (img_r.content, ct)
-                except Exception: 
+                except Exception as e:
+                    print(f"[FAVICON] Image fetch failed for {best_url}: {e}")
                     pass
                 
     except Exception:
@@ -150,25 +172,42 @@ async def _fetch_favicon_from_site(base_url: str) -> Tuple[Optional[str], Option
         
     return best_url, main_color
 
-async def _save_to_db_and_es(original_url: str, favicon_url: str):
+async def _save_to_db_and_es(original_url: str, favicon_url: str, main_color: str = None):
     try:
         from lib.db import Database
         pool = await Database.get_pool()
         u1 = original_url.rstrip('/')
         u2 = u1 + '/'
+        
         async with pool.acquire() as conn:
-            await conn.execute("UPDATE pages SET favicon_url = $1 WHERE url IN ($2, $3)", favicon_url, u1, u2)
+            # Try UPDATE first
+            if main_color:
+                result = await conn.execute("UPDATE pages SET favicon_url = $1, main_color = $2 WHERE url IN ($3, $4)", favicon_url, main_color, u1, u2)
+            else:
+                result = await conn.execute("UPDATE pages SET favicon_url = $1 WHERE url IN ($2, $3)", favicon_url, u1, u2)
+            
+            # If no rows updated, INSERT new row
+            if result == "UPDATE 0":
+                await conn.execute(
+                    "INSERT INTO pages (url, favicon_url, main_color, crawled_at, created_at) VALUES ($1, $2, $3, NOW(), NOW()) ON CONFLICT (url) DO UPDATE SET favicon_url = $2, main_color = $3",
+                    u1, favicon_url, main_color
+                )
             
         from lib.search_engine import get_es_client, INDEX_NAME
         es = get_es_client()
+        update_body = {"favicon_url": favicon_url}
+        if main_color:
+            update_body["main_color"] = main_color
+            
         await es.update_by_query(
             index=INDEX_NAME,
             body={
                 "query": {"terms": {"url.keyword": [u1, u2]}},
-                "script": {"source": "ctx._source.favicon_url = params.fav", "params": {"fav": favicon_url}}
+                "script": {"source": "ctx._source.favicon_url = params.fav; if (params.color != null) ctx._source.main_color = params.color", "params": {"fav": favicon_url, "color": main_color}}
             }
         )
-    except Exception:
+    except Exception as e:
+        print(f"[FAVICON] DB save error: {e}")
         pass
 
 async def get_highres_favicon(url: str) -> Optional[str]:
@@ -232,4 +271,4 @@ async def _bg_worker(url: str, domain: str):
     if best:
         _cache[domain] = best
         if color: _color_cache[domain] = color
-        await _save_to_db_and_es(url, best)
+        await _save_to_db_and_es(url, best, color)

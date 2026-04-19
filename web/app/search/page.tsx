@@ -9,7 +9,7 @@ import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { aiSharedMemory } from "./components/AiSharedMemory";
-import { API, APP, SUPPORTED_LANGUAGES, LANG_NAME_MAP, API_BASE_URL } from "../config";
+import { API, APP, SUPPORTED_LANGUAGES, LANG_NAME_MAP } from "../config";
 
 // Tab components
 import ImageSearch from "./components/ImageSearch";
@@ -241,7 +241,17 @@ function HighlightedText({ text, highlight }: { text: string; highlight: string 
     );
 }
 
-// Favicon component to leverage the robust backend /favicon API
+// Normalize URL for consistent cache key
+function normalizeUrl(url: string): string {
+    try {
+        const u = new URL(url);
+        return u.origin.replace(/\/$/, '').toLowerCase();
+    } catch {
+        return url.toLowerCase();
+    }
+}
+
+// Favicon component with instant localStorage cache + background update
 function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: { 
     pageUrl: string, 
     dbFaviconUrl: string, 
@@ -249,42 +259,92 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
     onStatusChange?: (failed: boolean) => void
 }) {
     const [failed, setFailed] = useState(false);
-    
-    // Ensure we avoid mixed content console warnings safely by upgrading to https
-    const initialSrc = dbFaviconUrl 
-        ? (dbFaviconUrl.startsWith('http://') ? dbFaviconUrl.replace('http://', 'https://') : dbFaviconUrl)
-        : `${API_BASE_URL}/favicon?url=${encodeURIComponent(pageUrl)}`;
-
-    const [src, setSrc] = useState(initialSrc);
+    const [src, setSrc] = useState("");
     const hostname = new URL(pageUrl).hostname;
 
     useEffect(() => {
-        if (!dbFaviconUrl || dbFaviconUrl.endsWith('/favicon.ico')) {
-            fetch(`${API.faviconColor}?url=${encodeURIComponent(pageUrl)}`)
-                .then(res => res.json())
-                .then(data => {
-                    if (data.color) onColorFound?.(data.color);
-                    if (data.url) setSrc(data.url);
-                })
-                .catch(() => {});
+        // Normalize URL for cache key (same as ShortcutFavicon)
+        const normalizedUrl = normalizeUrl(pageUrl);
+        const cacheKey = `favicon_${normalizedUrl}`;
+        const colorKey = `favicon_color_${normalizedUrl}`;
+        
+        console.log(`[SEARCH-FAVICON] cacheKey: ${cacheKey}`);
+
+        // 1. INSTANT: Load from localStorage FIRST
+        let hasCache = false;
+        try {
+            const cached = localStorage.getItem(cacheKey);
+            const cachedColor = localStorage.getItem(colorKey);
+            if (cached) {
+                console.log(`[SEARCH-FAVICON] Cache hit: ${normalizedUrl}`);
+                setSrc(cached);
+                hasCache = true;
+                if (cachedColor) onColorFound?.(cachedColor);
+            }
+        } catch {}
+
+        // 2. If no cache, use dbFaviconUrl as fallback
+        if (!hasCache && dbFaviconUrl) {
+            const initial = dbFaviconUrl.startsWith('http://') 
+                ? dbFaviconUrl.replace('http://', 'https://') 
+                : dbFaviconUrl;
+            console.log(`[SEARCH-FAVICON] Using DB favicon: ${normalizedUrl}`);
+            setSrc(initial);
         }
+
+        // 3. BACKGROUND: Always fetch fresh data with proxy fallback
+        console.log(`[SEARCH-FAVICON] Background fetch: ${normalizedUrl}`);
+        fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
+            .then(data => {
+                console.log(`[SEARCH-FAVICON] Fresh data received: ${normalizedUrl}`, data);
+                if (data.url) {
+                    try {
+                        localStorage.setItem(cacheKey, data.url);
+                        if (data.color) localStorage.setItem(colorKey, data.color);
+                    } catch {}
+                    
+                    // Only update src if it's not already a proxy URL
+                    if (!src.includes('proxy=true')) {
+                        setSrc(data.url);
+                    }
+                }
+                if (data.color) onColorFound?.(data.color);
+            })
+            .catch((err) => {
+                console.error(`[SEARCH-FAVICON] Fetch failed: ${normalizedUrl}:`, err.message);
+                if (!src) setFailed(true);
+            });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pageUrl, dbFaviconUrl, onColorFound]);
 
     const handleError = () => {
-        if (src !== `${API_BASE_URL}/favicon?url=${encodeURIComponent(pageUrl)}`) {
-            setSrc(`${API_BASE_URL}/favicon?url=${encodeURIComponent(pageUrl)}`);
-        } else {
+        console.error(`[SEARCH-FAVICON] Image load failed: ${src}`);
+        
+        // Check if already using proxy
+        if (src.includes('proxy=true')) {
+            console.error(`[SEARCH-FAVICON] Proxy also failed, giving up`);
             setFailed(true);
             onStatusChange?.(true);
             onColorFound?.(null);
+            return;
         }
+        
+        // Try proxy fallback (use /api/favicon, not /api/favicon/color)
+        console.error(`[SEARCH-FAVICON] Attempting proxy fallback...`);
+        const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
+        console.log(`[SEARCH-FAVICON] Proxy URL: ${proxySrc}`);
+        setSrc(proxySrc);
     };
 
     useEffect(() => {
         if (!failed) onStatusChange?.(false);
     }, [failed, onStatusChange]);
 
-    if (failed) {
+    if (failed || !src) {
         return (
             <span className="text-[10px] font-bold text-gray-400 uppercase flex items-center justify-center w-4 h-4">
                 {hostname.charAt(0)}
@@ -298,7 +358,7 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
             src={src}
             alt=""
             className="w-4 h-4 object-contain"
-            referrerPolicy="no-referrer"
+            crossOrigin="anonymous"
             onError={handleError}
         />
     );
@@ -529,7 +589,7 @@ interface AllResultsProps {
 
 // All Results (web search)
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent }: AllResultsProps) {
+function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
     const { t } = useTranslation();
     const [aiResponse, setAiResponse] = useState<string | null>(null);
     const [aiLoading, setAiLoading] = useState(false);
@@ -674,6 +734,41 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                 total={stats.total}
                 timeSecs={stats.time / 1000}
             />
+
+            {spellcheckData && spellcheckData.correction && (
+                <div className="mb-8 px-4 sm:px-0">
+                    {spellcheckData.isAutoCorrected ? (
+                        <div className="text-[15px] leading-relaxed">
+                            <span className="text-[#bdc1c6]">{t("showing_results_for")} </span>
+                            <Link 
+                                href={`/search?q=${encodeURIComponent(spellcheckData.correction)}&spell_check=0`}
+                                className="text-blue-400 font-medium italic hover:underline"
+                            >
+                                &quot;{spellcheckData.correction}&quot;
+                            </Link>
+                            <div className="text-[13px] mt-1">
+                                <span className="text-gray-500">{t("search_instead_for")} </span>
+                                <Link 
+                                    href={`/search?q=${encodeURIComponent(spellcheckData.originalQuery)}&spell_check=0`}
+                                    className="text-blue-400 hover:underline"
+                                >
+                                    {spellcheckData.originalQuery}
+                                </Link>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="text-[15px]">
+                            <span className="text-[#bdc1c6]">{t("did_you_mean")} </span>
+                            <Link 
+                                href={`/search?q=${encodeURIComponent(spellcheckData.correction)}`}
+                                className="text-blue-400 font-medium italic hover:underline"
+                            >
+                                &quot;{spellcheckData.correction}&quot;
+                            </Link>
+                        </div>
+                    )}
+                </div>
+            )}
 
             <div className="flex flex-col lg:flex-row items-start lg:gap-12">
                 {/* Knowledge Panel - Moved up in DOM for selection order and mobile top placement */}
@@ -947,6 +1042,7 @@ function SearchController() {
     const [videoStats, setVideoStats] = useState({ total: 0, time: 0 });
     const [newsStats, setNewsStats] = useState({ total: 0, time: 0 });
     const [hasFetched, setHasFetched] = useState(false);
+    const [spellcheckData, setSpellcheckData] = useState<{ correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null>(null);
     const [, setTriggerRefetch] = useState(0);
 
     const prevQRef = useRef<string | null>(null);
@@ -1030,6 +1126,36 @@ function SearchController() {
             if (dateFilter && dateFilter !== "anytime") webParams.set("date_filter", dateFilter);
             if (sortFilter && sortFilter !== "relevance") webParams.set("sort", sortFilter);
             
+            // Spellcheck check
+            const spellCheckParam = searchParams.get("spell_check");
+            let effectiveQuery = q;
+
+            try {
+                console.log(`[FRONTEND] Requesting spellcheck for: ${q} (lang: ${language})`);
+                const spellRes = await fetch(`${API.spellcheck}?q=${encodeURIComponent(q)}&r_lp=${language}`);
+                if (spellRes.ok) {
+                    const sData = await spellRes.json();
+                    console.log(`[FRONTEND] Spellcheck response:`, sData);
+                    if (sData.correction && sData.correction.toLowerCase() !== q.toLowerCase()) {
+                        if (spellCheckParam !== "0") {
+                            effectiveQuery = sData.correction;
+                            webParams.set("q", effectiveQuery);
+                            console.log(`[FRONTEND] AUTO-CORRECTING to: ${effectiveQuery}`);
+                            setSpellcheckData({ correction: sData.correction, originalQuery: q, isAutoCorrected: true });
+                        } else {
+                            console.log(`[FRONTEND] Correction available but SKIPPED (spell_check=0): ${sData.correction}`);
+                            setSpellcheckData({ correction: sData.correction, originalQuery: q, isAutoCorrected: false });
+                        }
+                    } else {
+                        console.log(`[FRONTEND] No correction needed.`);
+                        setSpellcheckData(null);
+                    }
+                }
+            } catch (e) {
+                console.error("[FRONTEND] Spellcheck fetch failed:", e);
+            }
+
+            console.log(`[FRONTEND] Final Search Query: ${effectiveQuery}`);
             fetch(`${API.search}?${webParams.toString()}`).then(r => r.json()).then(data => {
                 setResults(data.results || []);
                 setStats({ total: data.total_results, time: data.took_ms });
@@ -1103,7 +1229,7 @@ function SearchController() {
         <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
             {/* Zero Flicker: Render all components, only show active one */}
             <div style={{ display: activeTab === "all" ? "block" : "none" }}>
-                <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} />
+                <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} />
             </div>
             
             <div style={{ display: activeTab === "images" ? "block" : "none" }}>

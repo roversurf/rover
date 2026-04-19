@@ -8,6 +8,7 @@ export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://roversur
 // API Endpoints
 export const API = {
     search: `${API_BASE_URL}/search`,
+    spellcheck: `${API_BASE_URL}/search/spellcheck`,
     images: `${API_BASE_URL}/search/images`,
     reverseImage: `${API_BASE_URL}/search/reverse-image`,
     videos: `${API_BASE_URL}/search/videos`,
@@ -25,7 +26,9 @@ export const API = {
     shopping: `${API_BASE_URL}/search/shopping`,
     history: `${API_BASE_URL}/history`,
     developers: `${API_BASE_URL}/developers`,
+    favicon: `${API_BASE_URL}/favicon`,
     faviconColor: `${API_BASE_URL}/favicon/color`,
+    submitUrl: `${API_BASE_URL}/submit-url`,
 };
 
 // App Branding

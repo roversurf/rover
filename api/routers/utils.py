@@ -356,6 +356,7 @@ async def favicon_resolver(
     request: Request,
     url: str = Query(..., description="Target URL to fetch favicon for"),
     metadata: Optional[str] = Query(None, description="Return metadata JSON instead of image"),
+    proxy: Optional[bool] = Query(False, description="Proxy the image through server to bypass CORS"),
     r_src: Optional[str] = Query(None, description="Rover source identifier (e.g. hp, srp)"),
     r_ua: Optional[str] = Query(None, description="Rover user action / platform type"),
     r_cli: Optional[str] = Query(None, description="Rover client identifier (e.g. r_sapi)"),
@@ -365,6 +366,8 @@ async def favicon_resolver(
     """
     High-quality favicon resolver matching shortcut functionality.
     Waits to find the highest-res icon (like apple-touch-icon) rather than instantly returning /favicon.ico.
+    
+    If proxy=true, fetches the image and serves it directly (bypasses CORS).
     """
     # Background log the request
     client_ip = request.client.host if request.client else "unknown"
@@ -387,6 +390,25 @@ async def favicon_resolver(
         return RedirectResponse(f"{url}/favicon.ico")
 
     from lib.favicon import get_favicon_info, _image_bytes_cache
+
+    # PROXY MODE: Direct image fetch (URL is already a favicon URL)
+    if proxy:
+        try:
+            import httpx
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                img_resp = await client.get(url)
+                if img_resp.status_code == 200:
+                    ct = img_resp.headers.get("content-type", "image/x-icon").split(";")[0].strip()
+                    response = Response(content=img_resp.content, media_type=ct)
+                    response.headers["Cache-Control"] = "public, max-age=86400"
+                    response.headers["Access-Control-Allow-Origin"] = "*"
+                    return response
+        except Exception as e:
+            print(f"[FAVICON PROXY] Failed to proxy {url}: {e}")
+            # Fallback to letter icon
+            from lib.favicon import LetterIcon
+            svg = LetterIcon.generate_svg(domain)
+            return Response(content=svg, media_type="image/svg+xml")
 
     # Wait for the high quality info (takes up to 10s if not cached, just like shortcuts)
     info = await get_favicon_info(url)
@@ -414,8 +436,10 @@ async def favicon_resolver(
         img_bytes, img_ct = _image_bytes_cache[domain]
         response = Response(content=img_bytes, media_type=img_ct)
         response.headers["Cache-Control"] = "public, max-age=86400"
+        response.headers["Access-Control-Allow-Origin"] = "*"
         return response
 
+    # 2. REDIRECT (default)
     if best_url:
         resp = RedirectResponse(best_url)
         resp.headers["Cache-Control"] = "public, max-age=86400"
@@ -429,7 +453,41 @@ async def favicon_resolver(
 async def favicon_color(url: str = Query(..., description="Target URL to fetch favicon info for")):
     """
     Returns high-res favicon URL and its dominant color.
+    First checks DB, then crawls if not found.
     """
-    from lib.favicon import get_favicon_info
+    from lib.favicon import get_favicon_info, _save_to_db_and_es, _cache, _color_cache
+    from lib.db import get_db_connection
+    from urllib.parse import urlparse
+    
+    # Check DB first (exact domain match)
+    try:
+        parsed = urlparse(url)
+        domain = parsed.netloc
+        origin = f"{parsed.scheme}://{domain}"
+        
+        async with get_db_connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT favicon_url, main_color FROM pages WHERE url LIKE $1 AND favicon_url IS NOT NULL LIMIT 1",
+                f"{origin}%"
+            )
+            if row and row['favicon_url']:
+                # Cache it
+                _cache[domain] = row['favicon_url']
+                if row['main_color']:
+                    _color_cache[domain] = row['main_color']
+                
+                return {
+                    "url": row['favicon_url'],
+                    "color": row['main_color'] or "#3b82f6"
+                }
+    except Exception:
+        pass
+    
+    # Not in DB, crawl it
     info = await get_favicon_info(url)
+    
+    # Save to DB in background
+    if info.get("url"):
+        asyncio.create_task(_save_to_db_and_es(url, info["url"], info.get("color")))
+    
     return info

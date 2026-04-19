@@ -10,12 +10,13 @@ import {
   Code2, 
   ArrowLeft,
   PackageOpen,
-  GitFork
+  GitFork,
+  Plus
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useTranslation } from "../lib/i18n";
-import { APP } from "../config";
+import { APP, API } from "../config";
 
 interface ApiKey {
   api_key: string;
@@ -27,6 +28,8 @@ export default function DevelopersPage() {
   const { t } = useTranslation();
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [isAddSiteOpen, setIsAddSiteOpen] = useState(false);
+  const [newSiteUrl, setNewSiteUrl] = useState("");
 
   // Load keys from localStorage on mount
   useEffect(() => {
@@ -235,8 +238,102 @@ export default function DevelopersPage() {
           <Link href="/docs" className="hover:text-white transition-colors">{t("docs_nav_title")}</Link>
           <a href="https://x.com/roversearch0" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">X</a>
           <a href="https://github.com/roversurf" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">GitHub</a>
+          <button 
+            onClick={() => setIsAddSiteOpen(true)}
+            className="hover:text-blue-400 transition-colors"
+          >
+            {t("add_site")}
+          </button>
         </div>
       </footer>
+
+      {/* Add Site Modal */}
+      <AnimatePresence>
+        {isAddSiteOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+            onClick={() => setIsAddSiteOpen(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              className="w-full max-w-md bg-[#202124] border border-blue-500/20 p-8 rounded-3xl shadow-2xl shadow-blue-500/10 flex flex-col gap-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20">
+                  <Plus className="w-6 h-6 text-blue-400" />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-bold text-white">{t("add_site_title")}</h3>
+                  <p className="text-sm text-gray-400 mt-1">{t("add_site_desc")}</p>
+                </div>
+              </div>
+              
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-400">URL</label>
+                <input
+                  type="url"
+                  value={newSiteUrl}
+                  onChange={e => setNewSiteUrl(e.target.value)}
+                  placeholder={t("site_url_placeholder")}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all select-text"
+                  autoFocus
+                />
+              </div>
+              
+              <div className="flex justify-end gap-3 mt-2">
+                <button
+                  onClick={() => {
+                    setIsAddSiteOpen(false);
+                    setNewSiteUrl("");
+                  }}
+                  className="px-6 py-2.5 rounded-xl font-medium text-sm text-gray-400 hover:text-white hover:bg-white/5 transition-all"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  onClick={async () => {
+                    if (newSiteUrl.trim()) {
+                      // Close popup immediately
+                      setIsAddSiteOpen(false);
+                      const urlToSubmit = newSiteUrl.trim();
+                      setNewSiteUrl("");
+                      
+                      try {
+                        const response = await fetch(API.submitUrl, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ url: urlToSubmit })
+                        });
+                        
+                        const data = await response.json();
+                        
+                        if (response.ok) {
+                          alert(data.message || 'Site successfully submitted for crawling!');
+                        } else {
+                          alert(data.detail || 'Failed to submit URL');
+                        }
+                      } catch (error) {
+                        console.error('Submit error:', error);
+                        alert('Network error. Please try again.');
+                      }
+                    }
+                  }}
+                  disabled={!newSiteUrl.trim()}
+                  className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:hover:bg-blue-600 text-white rounded-xl font-bold text-sm transition-all shadow-lg shadow-blue-600/30 hover:shadow-blue-500/40 disabled:shadow-none"
+                >
+                  {t("add_site_button")}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

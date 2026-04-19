@@ -50,6 +50,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // CRITICAL: Don't intercept external favicon/image requests
+  if (url.origin !== self.location.origin) {
+    return; // Let browser handle external requests directly
+  }
+
   // Special handling for Next.js chunk files
   if (url.pathname.includes('/_next/static/chunks/')) {
     event.respondWith(
@@ -97,6 +102,11 @@ self.addEventListener('fetch', (event) => {
       })
     );
     return;
+  }
+
+  // Favicon requests - bypass SW completely, let browser handle
+  if (url.pathname.includes('/favicon') || url.pathname.endsWith('.ico')) {
+    return; // Don't intercept, let browser fetch directly
   }
 
   // Normal cache strategy for other requests
