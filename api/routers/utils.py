@@ -491,3 +491,65 @@ async def favicon_color(url: str = Query(..., description="Target URL to fetch f
         asyncio.create_task(_save_to_db_and_es(url, info["url"], info.get("color")))
     
     return info
+
+
+@router.get("/fetch")
+async def universal_fetch_proxy(
+    request: Request,
+    url: str = Query(..., description="Target URL to fetch"),
+    r_src: Optional[str] = Query(None),
+    r_ua: Optional[str] = Query(None),
+    r_cli: Optional[str] = Query(None),
+    r_sv: Optional[str] = Query(None),
+    r_csrf: Optional[str] = Query(None)
+):
+    """
+    Universal CORS bypass proxy. Fetches any external resource and serves it with proper headers.
+    
+    Examples:
+    - /api/fetch?url=https://api.github.com/users/octocat
+    - /api/fetch?url=https://example.com/image.png
+    - /api/fetch?url=https://httpbin.org/json
+    
+    Supports: JSON, HTML, images, videos, any content type
+    """
+    from fastapi.responses import Response
+    import httpx
+    
+    # Log analytics
+    client_ip = request.client.host if request.client else "unknown"
+    asyncio.create_task(_log_api_analytics(
+        "/api/fetch", url, r_src, r_ua, r_cli, r_sv, r_csrf, client_ip
+    ))
+    
+    if not url.startswith("http"):
+        return Response(content="Invalid URL", status_code=400)
+    
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+            response = await client.get(url, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            })
+            
+            if response.status_code != 200:
+                return Response(
+                    content=f"Upstream returned {response.status_code}",
+                    status_code=response.status_code
+                )
+            
+            content_type = response.headers.get("content-type", "application/octet-stream")
+            
+            return Response(
+                content=response.content,
+                media_type=content_type,
+                headers={
+                    "Access-Control-Allow-Origin": "*",
+                    "Cache-Control": "public, max-age=3600",
+                    "X-Proxied-From": url
+                }
+            )
+    except Exception as e:
+        return Response(
+            content=f"Fetch failed: {str(e)}",
+            status_code=502
+        )
