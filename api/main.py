@@ -50,7 +50,7 @@ DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "yes")
 # ─── Rate Limiter ───────────────────────────────────────────
 limiter = Limiter(
     key_func=get_remote_address,
-    default_limits=["120/minute"],
+    default_limits=[CONFIG["rate_limits"].get("default", "240/minute")],
     storage_uri="memory://",
 )
 
@@ -267,7 +267,7 @@ app.add_middleware(AttackDetectionMiddleware)
 
 # ─── Health Check ───────────────────────────────────────────
 @app.get("/", tags=["Health"])
-@limiter.limit("30/minute")
+@limiter.limit(CONFIG["rate_limits"].get("health", "60/minute"))
 async def root(request: Request):
     return {
         "status": "ok",

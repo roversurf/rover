@@ -10,6 +10,23 @@ TRANSLATION_API_KEY = os.getenv("TRANSLATION_API_KEY")
 TRANSLATION_MODEL = os.getenv("TRANSLATION_MODEL", "llama-3.3-70b-versatile")
 TRANSLATION_URL = os.getenv("TRANSLATION_URL")
 
+# --- Configuration Loading ---
+_CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "configs", "api.config")
+try:
+    with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
+        _API_CONFIG = json.load(f)
+except Exception:
+    _API_CONFIG = {}
+
+AI_MAX_TOKENS_ENABLED = _API_CONFIG.get("ai", {}).get("max_tokens_enabled", False)
+AI_MAX_TOKENS_VAL = 8192
+
+def _get_auth_prefix(key: str) -> str:
+    return "Key" if (key and ":" in key and len(key) > 40) else "Bearer"
+
+def _is_prompt_style(url: str) -> bool:
+    return url and ("fal.run" in url or "/any-llm" in url)
+
 router = APIRouter()
 
 def clean_json_response(text: str):
@@ -93,18 +110,30 @@ async def translate_text(
         response_json = {}
         if TRANSLATION_API_KEY and TRANSLATION_URL:
             headers = {
-                "Authorization": f"Bearer {TRANSLATION_API_KEY}",
+                "Authorization": f"{_get_auth_prefix(TRANSLATION_API_KEY)} {TRANSLATION_API_KEY}",
                 "Content-Type": "application/json"
             }
-            payload = {
-                "model": TRANSLATION_MODEL,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.2
-            }
+            if _is_prompt_style(TRANSLATION_URL):
+                payload = {
+                    "model": TRANSLATION_MODEL,
+                    "prompt": prompt,
+                    "temperature": 0.2
+                }
+            else:
+                payload = {
+                    "model": TRANSLATION_MODEL,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.2
+                }
+            if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
+            
             async with aiohttp.ClientSession() as session:
+                print(f"[Text Translate] URL: {TRANSLATION_URL} | Payload: {json.dumps(payload)}")
                 async with session.post(TRANSLATION_URL, headers=headers, json=payload) as resp:
+                    print(f"[Text Translate] Status: {resp.status}")
                     data = await resp.json(content_type=None)
-                    raw_response = data["choices"][0]["message"]["content"].strip()
+                    print(f"[Text Translate] Response: {json.dumps(data)}")
+                    raw_response = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                     response_json = clean_json_response(raw_response)
         else:
             raw_response = await generate_ai_response(prompt)

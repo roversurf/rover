@@ -11,7 +11,16 @@ from lib.search_engine import get_es_client, INDEX_NAME
 
 load_dotenv(override=True)
 
-router = APIRouter()
+# --- Configuration Loading ---
+_CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "configs", "api.config")
+try:
+    with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
+        _API_CONFIG = json.load(f)
+except Exception:
+    _API_CONFIG = {}
+
+AI_MAX_TOKENS_ENABLED = _API_CONFIG.get("ai", {}).get("max_tokens_enabled", False)
+AI_MAX_TOKENS_VAL = 8192
 
 AI_API_KEY = os.getenv("AI_API_KEY", "")
 AI_URL     = os.getenv("AI_URL", "https://api.groq.com/openai/v1/chat/completions")
@@ -20,6 +29,12 @@ AI_MODEL   = os.getenv("AI_MODEL", "llama-3.3-70b-versatile")
 SECONDARY_AI_API_KEY = os.getenv("SECONDARY_AI_API_KEY", AI_API_KEY)
 SECONDARY_AI_URL     = os.getenv("SECONDARY_AI_URL", "https://openrouter.ai/api/v1/chat/completions")
 SECONDARY_AI_MODEL   = os.getenv("SECONDARY_AI_MODEL", "anthropic/claude-3-haiku:beta")
+
+def _get_auth_prefix(key: str) -> str:
+    return "Key" if (key and ":" in key and len(key) > 40) else "Bearer"
+
+def _is_prompt_style(url: str) -> bool:
+    return "fal.run" in url or "/any-llm" in url
 
 # ── Sticky Fallback State ─────────────────────────────────────
 _SECONDARY_AI_FALLBACK_UNTIL = 0.0  # Unix timestamp
@@ -50,6 +65,7 @@ def _normalize(s: str) -> str:
     """Ultra-strict normalization for dedup: lowercase, single space, strip."""
     return _NOISE.sub(' ', s.strip().lower()).strip()
 
+router = APIRouter()
 
 async def _call_ai_api(url: str, key: str, model: str, prompt: str, temperature: float = 0.4, max_tokens: int = 400) -> dict | None:
     """Helper to call AI APIs and return parsed JSON."""
@@ -58,33 +74,44 @@ async def _call_ai_api(url: str, key: str, model: str, prompt: str, temperature:
         return None
     try:
         async with aiohttp.ClientSession() as session:
-            payload = {
-                "model": model,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-                "stream": False,
-            }
             headers = {
-                "Authorization": f"Bearer {key}",
+                "Authorization": f"{_get_auth_prefix(key)} {key}",
                 "Content-Type": "application/json",
                 "HTTP-Referer": "https://rover.com",
                 "X-Title": "Rover Search"
             }
+            if _is_prompt_style(url):
+                payload = {
+                    "model": model,
+                    "prompt": prompt,
+                    "temperature": temperature,
+                }
+            else:
+                payload = {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": temperature,
+                    "stream": False,
+                    "response_format": {"type": "json_object"}
+                }
+            if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
+            print(f"[History AI] URL: {url} | Payload: {json.dumps(payload)}")
             async with session.post(url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=8)) as resp:
-                print(f"[History AI] API: {url} | Status: {resp.status}")
+                print(f"[History AI] API Status: {resp.status}")
                 if resp.status != 200:
-                    print(f"[History AI] Error response: {await resp.text()}")
+                    text = await resp.text()
+                    print(f"[History AI] Error response: {text}")
                     return None
                 
                 text = await resp.text()
+                print(f"[History AI] Raw Response: {text}")
                 try:
                     data = json.loads(text)
                 except:
                     print(f"[History AI] JSON Parse error. Raw text: {text}")
                     return None
 
-                ans = (data["choices"][0]["message"]["content"] or "").strip()
+                ans = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                 # Clean up markdown artifacts that AI sometimes adds
                 if "```json" in ans: ans = ans.split("```json")[1].split("```")[0]
                 elif "```" in ans: ans = ans.split("```")[1].split("```")[0]
@@ -219,26 +246,46 @@ async def suggest(q: str = Query(..., min_length=1)):
                     "Respond ONLY with a JSON list of 10 strings in the same language."
                 )
                 async with aiohttp.ClientSession() as session:
-                    payload = {
-                        "model": SECONDARY_AI_MODEL,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "temperature": 0.7,
-                        "max_tokens": 250,
-                    }
+                    if _is_prompt_style(SECONDARY_AI_URL):
+                        payload = {
+                            "model": SECONDARY_AI_MODEL,
+                            "prompt": prompt,
+                            "temperature": 0.7,
+                        }
+                    else:
+                        payload = {
+                            "model": SECONDARY_AI_MODEL,
+                            "messages": [{"role": "user", "content": prompt}],
+                            "temperature": 0.7,
+                            "response_format": {"type": "json_object"}
+                        }
+                    if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
+
                     headers = {
-                        "Authorization": f"Bearer {SECONDARY_AI_API_KEY}",
+                        "Authorization": f"{_get_auth_prefix(SECONDARY_AI_API_KEY)} {SECONDARY_AI_API_KEY}",
                         "Content-Type": "application/json",
                         "HTTP-Referer": "https://rover.com",
                         "X-Title": "Rover Search"
                     }
+                    print(f"[Suggest AI] URL: {SECONDARY_AI_URL} | Payload: {json.dumps(payload)}")
                     async with session.post(SECONDARY_AI_URL, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=3)) as resp:
+                        print(f"[Suggest AI] Status: {resp.status}")
                         if resp.status == 200:
                             data = await resp.json(content_type=None)
-                            ans = (data["choices"][0]["message"]["content"] or "").strip()
-                            if "```json" in ans: ans = ans.split("```json")[1].split("```")[0]
-                            elif "```" in ans: ans = ans.split("```")[1].split("```")[0]
+                            print(f"[Suggest AI] Response: {json.dumps(data)}")
+                            ans = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                             
-                            refined = json.loads(ans.strip())
+                            # Robust JSON extraction
+                            clean = ans
+                            if "```json" in clean: clean = clean.split("```json")[-1].split("```")[0]
+                            elif "```" in clean: clean = clean.split("```")[-1].split("```")[0]
+                            
+                            try:
+                                refined = json.loads(clean.strip())
+                            except:
+                                # Final fallback for sloppy output
+                                match = re.search(r'(\[.*\]|\{.*\})', clean, re.DOTALL)
+                                refined = json.loads(match.group(0)) if match else []
                             if isinstance(refined, list) and len(refined) >= 5:
                                 final = [_normalize(x) for x in refined[:10] if _normalize(x)]
                                 _suggestion_cache[q_lower] = final

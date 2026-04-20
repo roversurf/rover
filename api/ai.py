@@ -11,6 +11,17 @@ from lib.search_engine import search_pages
 
 load_dotenv(override=True)
 
+# --- Configuration Loading ---
+_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "configs", "api.config")
+try:
+    with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
+        _API_CONFIG = json.load(f)
+except Exception:
+    _API_CONFIG = {}
+
+AI_MAX_TOKENS_ENABLED = _API_CONFIG.get("ai", {}).get("max_tokens_enabled", False)
+AI_MAX_TOKENS_VAL = 8192
+
 AI_API_KEY = os.getenv("AI_API_KEY")
 AI_URL     = os.getenv("AI_URL", "https://api.groq.com/openai/v1/chat/completions")
 AI_MODEL   = os.getenv("AI_MODEL", "llama-3.3-70b-versatile")
@@ -20,11 +31,19 @@ SECONDARY_AI_API_KEY = os.getenv("SECONDARY_AI_API_KEY", AI_API_KEY)
 SECONDARY_AI_URL     = os.getenv("SECONDARY_AI_URL", "https://openrouter.ai/api/v1/chat/completions")
 SECONDARY_AI_MODEL   = os.getenv("SECONDARY_AI_MODEL", "anthropic/claude-3-haiku:beta")
 
+def _get_auth_prefix(key: str) -> str:
+    # Logic to support both 'Key' (Fal) and 'Bearer' (Others) without explicit naming
+    return "Key" if (key and ":" in key and len(key) > 40) else "Bearer"
+
+def _is_prompt_style(url: str) -> bool:
+    # Logic to detect if we should use 'prompt' instead of 'messages' format
+    return "fal.run" in url or "/any-llm" in url
+
 def _secondary_headers() -> dict:
     if not SECONDARY_AI_API_KEY:
         raise ValueError("SECONDARY_AI_API_KEY environment variable is not set")
     return {
-        "Authorization": f"Bearer {SECONDARY_AI_API_KEY}",
+        "Authorization": f"{_get_auth_prefix(SECONDARY_AI_API_KEY)} {SECONDARY_AI_API_KEY}",
         "Content-Type": "application/json",
         "HTTP-Referer": "https://rover.com",
         "X-Title": "Rover Search"
@@ -62,33 +81,49 @@ def _headers() -> dict:
     if not AI_API_KEY:
         raise ValueError("AI_API_KEY environment variable is not set")
     return {
-        "Authorization": f"Bearer {AI_API_KEY}",
+        "Authorization": f"{_get_auth_prefix(AI_API_KEY)} {AI_API_KEY}",
         "Content-Type": "application/json",
     }
 
 def _payload(query: str, stream: bool) -> dict:
-    return {
-        "model": AI_MODEL,
-        "messages": [
-            {"role": "system", "content": _build_system()},
-            {"role": "user",   "content": query},
-        ],
-        "temperature": 0.6,
-        "max_tokens": 4096,
-        "stream": stream,
-    }
+    if _is_prompt_style(AI_URL):
+        p = {
+            "model": AI_MODEL,
+            "prompt": f"{_build_system()}\n\nUser: {query}",
+        }
+    else:
+        p = {
+            "model": AI_MODEL,
+            "messages": [
+                {"role": "system", "content": _build_system()},
+                {"role": "user",   "content": query},
+            ],
+            "temperature": 0.6,
+            "stream": stream,
+        }
+    if AI_MAX_TOKENS_ENABLED:
+        p["max_tokens"] = AI_MAX_TOKENS_VAL
+    return p
 
 def _payload_secondary(query: str, stream: bool) -> dict:
-    return {
-        "model": SECONDARY_AI_MODEL,
-        "messages": [
-            {"role": "system", "content": _build_system()},
-            {"role": "user",   "content": query},
-        ],
-        "temperature": 0.6,
-        "max_tokens": 4096,
-        "stream": stream,
-    }
+    if _is_prompt_style(SECONDARY_AI_URL):
+        p = {
+            "model": SECONDARY_AI_MODEL,
+            "prompt": f"{_build_system()}\n\nUser: {query}",
+        }
+    else:
+        p = {
+            "model": SECONDARY_AI_MODEL,
+            "messages": [
+                {"role": "system", "content": _build_system()},
+                {"role": "user",   "content": query},
+            ],
+            "temperature": 0.6,
+            "stream": stream,
+        }
+    if AI_MAX_TOKENS_ENABLED:
+        p["max_tokens"] = AI_MAX_TOKENS_VAL
+    return p
 
 
 
@@ -97,8 +132,11 @@ def _extract_json(text: str):
         return None
     raw = text.strip()
     try:
-        # Try direct parse first
-        return json.loads(raw)
+        # Handle Fal/OpenAI markdown code blocks first
+        clean = raw
+        if "```json" in clean: clean = clean.split("```json")[-1].split("```")[0]
+        elif "```" in clean: clean = clean.split("```")[-1].split("```")[0]
+        return json.loads(clean.strip())
     except:
         try:
             # Fallback to finding object/array boundaries
@@ -183,10 +221,11 @@ async def generate_ai_response(query: str) -> str:
             if resp.status != 200:
                 return f"Error: AI API returned {resp.status}"
             data = await resp.json()
-            response_text = data["choices"][0]["message"]["content"]
+            # Support both OpenAI (choices) and Fal (output)
+            response_text = data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content")
             if response_text:
                 await _save_cache(query, response_text)
-            return response_text
+            return response_text or "No response received."
 
 async def generate_ai_response_stream(query: str):
     cached = await _get_cached_response(query)
@@ -197,43 +236,63 @@ async def generate_ai_response_stream(query: str):
     full_response = ""
     async with aiohttp.ClientSession() as session:
         try:
-            async with session.post(AI_URL, headers=_headers(), json=_payload(query, True)) as resp:
+            p = _payload(query, True)
+            is_prompt = _is_prompt_style(AI_URL)
+            print(f"[Primary AI] URL: {AI_URL} | Payload: {json.dumps(p)}")
+            async with session.post(AI_URL, headers=_headers(), json=p) as resp:
+                print(f"[Primary AI] Status: {resp.status}")
                 if resp.status != 200:
-                    # Fallback to secondary AI if primary fails
-                    async with session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=_payload_secondary(query, True)) as fallback_resp:
+                    print(f"[Fallback AI] URL: {SECONDARY_AI_URL} | Payload: {json.dumps(p_sec)}")
+                    async with session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=p_sec) as fallback_resp:
+                        print(f"[Fallback AI] Status: {fallback_resp.status}")
                         if fallback_resp.status != 200:
+                            err = await fallback_resp.text()
+                            print(f"[Fallback AI] Error Body: {err}")
                             yield f"Error: AI API returned status {fallback_resp.status}"
                             return
-                        async for line_payload in fallback_resp.content:
-                            line = line_payload.decode("utf-8").strip()
-                            if not line.startswith("data:"): continue
-                            data_str = line[5:].strip()
-                            if data_str == "[DONE]": break
-                            try:
-                                chunk = json.loads(data_str)
-                                token = chunk["choices"][0]["delta"].get("content", "")
-                                if token:
-                                    full_response += token
-                                    yield token
-                            except: continue
+                        
+                        if is_prompt_sec:
+                            data = await fallback_resp.json()
+                            print(f"[Fallback AI] Fal Response: {json.dumps(data)}")
+                            full_response = data.get("output") or ""
+                            # Simulate stream for Fal
+                            for word in full_response.split(' '):
+                                yield word + " "
+                                await asyncio.sleep(0.02)
+                        else:
+                            async for line_payload in fallback_resp.content:
+                                line = line_payload.decode("utf-8").strip()
+                                if not line.startswith("data:"): continue
+                                data_str = line[5:].strip()
+                                if data_str == "[DONE]": break
+                                try:
+                                    chunk = json.loads(data_str)
+                                    token = chunk["choices"][0]["delta"].get("content", "")
+                                    if token:
+                                        full_response += token
+                                        yield token
+                                except: continue
                     return
 
-                if resp.status != 200:
-                    yield f"Error: AI API returned status {resp.status}"
-                    return
-                
-                async for line_payload in resp.content:
-                    line = line_payload.decode("utf-8").strip()
-                    if not line.startswith("data:"): continue
-                    data_str = line[5:].strip()
-                    if data_str == "[DONE]": break
-                    try:
-                        chunk = json.loads(data_str)
-                        token = chunk["choices"][0]["delta"].get("content", "")
-                        if token:
-                            full_response += token
-                            yield token
-                    except: continue
+                if is_prompt:
+                    data = await resp.json()
+                    full_response = data.get("output") or ""
+                    for word in full_response.split(' '):
+                        yield word + " "
+                        await asyncio.sleep(0.01)
+                else:
+                    async for line_payload in resp.content:
+                        line = line_payload.decode("utf-8").strip()
+                        if not line.startswith("data:"): continue
+                        data_str = line[5:].strip()
+                        if data_str == "[DONE]": break
+                        try:
+                            chunk = json.loads(data_str)
+                            token = chunk["choices"][0]["delta"].get("content", "")
+                            if token:
+                                full_response += token
+                                yield token
+                        except: continue
         except Exception as e:
             yield f"Error: Request failed - {str(e)}"
     
@@ -294,47 +353,64 @@ async def generate_rich_paa_answer_stream(question: str):
 
     payload_overview = {
         "model": AI_MODEL,
-        "messages": [
-            {"role": "system", "content": system_overview},
-            {"role": "user", "content": f"Provide a detailed, expert-level overview (50-80 words): {question}"}
-        ],
         "temperature": 0.6,
         "stream": True,
-        "max_tokens": 500,
     }
+    if _is_prompt_style(AI_URL):
+        payload_overview["prompt"] = f"{system_overview}\n\nProvide a detailed, expert-level overview (50-80 words): {question}"
+    else:
+        payload_overview["messages"] = [
+            {"role": "system", "content": system_overview},
+            {"role": "user", "content": f"Provide a detailed, expert-level overview (50-80 words): {question}"}
+        ]
+    if AI_MAX_TOKENS_ENABLED: payload_overview["max_tokens"] = AI_MAX_TOKENS_VAL
 
     full_overview = ""
     async with aiohttp.ClientSession() as session:
         try:
+            print(f"[Rich PAA] URL: {AI_URL} | Payload: {json.dumps(payload_overview)}")
             async with session.post(AI_URL, headers=_headers(), json=payload_overview) as resp:
-                # Handle any error for Overview
                 target_resp = resp
+                print(f"[Rich PAA] Primary Status: {resp.status}")
                 if target_resp.status != 200:
                     payload_secondary = {
                         "model": SECONDARY_AI_MODEL,
-                        "messages": [
-                            {"role": "system", "content": system_overview},
-                            {"role": "user", "content": f"Provide a detailed, expert-level overview (50-80 words): {question}"}
-                        ],
                         "temperature": 0.6,
                         "stream": True,
-                        "max_tokens": 500,
                     }
+                    if _is_prompt_style(SECONDARY_AI_URL):
+                        payload_secondary["prompt"] = f"{system_overview}\n\nProvide a detailed, expert-level overview (50-80 words): {question}"
+                    else:
+                        payload_secondary["messages"] = [
+                            {"role": "system", "content": system_overview},
+                            {"role": "user", "content": f"Provide a detailed, expert-level overview (50-80 words): {question}"}
+                        ]
+                    if AI_MAX_TOKENS_ENABLED: payload_secondary["max_tokens"] = AI_MAX_TOKENS_VAL
+                    print(f"[Rich PAA] Fallback URL: {SECONDARY_AI_URL} | Payload: {json.dumps(payload_secondary)}")
                     target_resp = await session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=payload_secondary)
+                    print(f"[Rich PAA] Fallback Status: {target_resp.status}")
                 
                 if target_resp.status == 200:
-                    async for line_bytes in target_resp.content:
-                        line = line_bytes.decode("utf-8").strip()
-                        if not line.startswith("data:"): continue
-                        data_str = line[5:].strip()
-                        if data_str == "[DONE]": break
-                        try:
-                            chunk = json.loads(data_str)
-                            token = chunk["choices"][0]["delta"].get("content", "")
-                            if token:
-                                full_overview += token
-                                yield json.dumps({"type": "token", "data": token}) + "\n"
-                        except: continue
+                    if _is_prompt_style(str(target_resp.url)):
+                        data = await target_resp.json()
+                        print(f"[Rich PAA] Fal Response: {json.dumps(data)}")
+                        full_overview = data.get("output") or ""
+                        for word in full_overview.split(' '):
+                            yield json.dumps({"type": "token", "data": word + " "}) + "\n"
+                            await asyncio.sleep(0.01)
+                    else:
+                        async for line_bytes in target_resp.content:
+                            line = line_bytes.decode("utf-8").strip()
+                            if not line.startswith("data:"): continue
+                            data_str = line[5:].strip()
+                            if data_str == "[DONE]": break
+                            try:
+                                chunk = json.loads(data_str)
+                                token = chunk["choices"][0]["delta"].get("content", "")
+                                if token:
+                                    full_overview += token
+                                    yield json.dumps({"type": "token", "data": token}) + "\n"
+                            except: continue
 
             # Final check: if still empty, try one last non-stream fallback
             if not full_overview.strip():
@@ -370,29 +446,36 @@ async def generate_rich_paa_answer_stream(question: str):
         
         clean_payload = {
             "model": SECONDARY_AI_MODEL,
-            "messages": [{"role": "user", "content": clean_prompt}],
             "temperature": 0.3,
-            "response_format": {"type": "json_object"},
-            "max_tokens": 1000
         }
+        if _is_prompt_style(SECONDARY_AI_URL):
+            clean_payload["prompt"] = clean_prompt
+        else:
+            clean_payload["messages"] = [{"role": "user", "content": clean_prompt}]
+            clean_payload["response_format"] = {"type": "json_object"}
+            
+        if AI_MAX_TOKENS_ENABLED: clean_payload["max_tokens"] = AI_MAX_TOKENS_VAL
 
         cleaned_sources = initial_sources
+        print(f"[Snippet Clean] URL: {SECONDARY_AI_URL} | Payload: {json.dumps(clean_payload)}")
         async with session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=clean_payload) as resp:
+            print(f"[Snippet Clean] Status: {resp.status}")
             if resp.status == 200:
                 data = await resp.json(content_type=None)
-                raw = (data["choices"][0]["message"]["content"] or "").strip()
+                print(f"[Snippet Clean] Response: {json.dumps(data)}")
+                raw = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                 try:
-                    parsed = json.loads(raw)
+                    parsed = _extract_json(raw)
                     if isinstance(parsed, dict):
                         vals = list(parsed.values())
                         cleaned_list = vals[0] if vals and isinstance(vals[0], list) else []
-                    else: cleaned_list = parsed
+                    else: cleaned_list = parsed if isinstance(parsed, list) else []
                     
                     for i, clean_text in enumerate(cleaned_list[:3]):
                         t = clean_text.strip().strip('"').strip('.').strip()
                         if t:
                             # Step 372: Find the EXACT match in the original content to avoid AI typos
-                            source_content = docs[i]["content"]
+                            source_content = initial_sources[i]["snippet"] # Use snippet as fallback content if docs not available
                             original_idx = source_content.lower().find(t.lower())
                             if original_idx != -1:
                                 exact_match = source_content[original_idx:original_idx+len(t)]
@@ -400,7 +483,9 @@ async def generate_rich_paa_answer_stream(question: str):
                             else:
                                 # Fallback to cleaned but literal
                                 cleaned_sources[i]["snippet"] = t
-                except: pass
+                except Exception as e:
+                    print(f"[Snippet Clean Parse Error] {e}")
+                    pass
 
     yield json.dumps({"type": "final_sources", "data": cleaned_sources}) + "\n"
 
@@ -471,17 +556,12 @@ async def _clean_single_answer(session: aiohttp.ClientSession, item: dict) -> di
             "Return ONLY the pure fact/answer. NO site titles. 40-280 chars."
         )
         
-        payload = {
-            "model": SECONDARY_AI_MODEL,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.2,
-            "max_tokens": 200,
-        }
+        if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
         
         async with session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=payload, timeout=aiohttp.ClientTimeout(total=5)) as resp:
             if resp.status == 200:
                 data = await resp.json(content_type=None)
-                ans = (data["choices"][0]["message"]["content"] or "").strip()
+                ans = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                 if ans and len(ans) >= 30: 
                     return {**item, "answer": ans}
         return item
@@ -530,31 +610,43 @@ async def generate_related_questions_stream(query: str):
     
     payload = {
         "model": AI_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.4,
-        "max_tokens": 1000,
-        "response_format": {"type": "json_object"},
     }
+    if _is_prompt_style(AI_URL):
+        payload["prompt"] = prompt
+    else:
+        payload["messages"] = [{"role": "user", "content": prompt}]
+        payload["response_format"] = {"type": "json_object"}
+    if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
 
     try:
         final_qas = []
         async with aiohttp.ClientSession() as session:
             try:
+                print(f"[PAA Stream] URL: {AI_URL} | Payload: {json.dumps(payload)}")
                 async with session.post(AI_URL, headers=_headers(), json=payload) as resp:
                     target_resp = resp
+                    print(f"[PAA Stream] Status: {resp.status}")
                     if resp.status != 200:
                         payload_secondary = {
                             "model": SECONDARY_AI_MODEL,
-                            "messages": [{"role": "user", "content": prompt + " Return the data in JSON format."}],
                             "temperature": 0.4,
-                            "response_format": {"type": "json_object"},
-                            "max_tokens": 1000
                         }
+                        if _is_prompt_style(SECONDARY_AI_URL):
+                            payload_secondary["prompt"] = prompt + " Return the data in JSON format."
+                        else:
+                            payload_secondary["messages"] = [{"role": "user", "content": prompt + " Return the data in JSON format."}]
+                            payload_secondary["response_format"] = {"type": "json_object"}
+                        
+                        if AI_MAX_TOKENS_ENABLED: payload_secondary["max_tokens"] = AI_MAX_TOKENS_VAL
+                        print(f"[PAA Stream] Fallback URL: {SECONDARY_AI_URL} | Payload: {json.dumps(payload_secondary)}")
                         target_resp = await session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=payload_secondary)
+                        print(f"[PAA Stream] Fallback Status: {target_resp.status}")
 
                     if target_resp.status == 200:
                         data = await target_resp.json()
-                        raw = data["choices"][0]["message"]["content"]
+                        print(f"[PAA Stream] Response: {json.dumps(data)}")
+                        raw = data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content")
                         parsed = _extract_json(raw)
                         qas = list(parsed.values())[0] if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
                         for it in qas[:8]:
@@ -623,17 +715,24 @@ async def generate_related_searches_stream(query: str):
     prompt = f"Generate 8 short related search terms for: {query}. Return ONLY a JSON list of strings."
     payload = {
         "model": AI_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.4,
-        "response_format": {"type": "json_object"},
     }
+    if _is_prompt_style(AI_URL):
+        payload["prompt"] = prompt
+    else:
+        payload["messages"] = [{"role": "user", "content": prompt}]
+        payload["response_format"] = {"type": "json_object"}
+    if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
     try:
         async with aiohttp.ClientSession() as session:
+            print(f"[Related Searches] URL: {AI_URL} | Payload: {json.dumps(payload)}")
             async with session.post(AI_URL, headers=_headers(), json=payload) as resp:
+                print(f"[Related Searches] Status: {resp.status}")
                 if resp.status == 200:
                     data = await resp.json()
-                    raw = data["choices"][0]["message"]["content"]
-                    parsed = json.loads(raw)
+                    print(f"[Related Searches] Response: {json.dumps(data)}")
+                    raw = data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content")
+                    parsed = _extract_json(raw)
                     terms = list(parsed.values())[0] if isinstance(parsed, dict) else parsed
                     yield json.dumps({"type": "initial", "data": terms[:8]}) + "\n"
     except Exception as e:
@@ -651,28 +750,40 @@ async def generate_recursive_questions(url: str, context: str, query: str):
     
     payload = {
         "model": AI_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.7,
-        "response_format": {"type": "json_object"},
     }
+    if _is_prompt_style(AI_URL):
+        payload["prompt"] = prompt
+    else:
+        payload["messages"] = [{"role": "user", "content": prompt}]
+        payload["response_format"] = {"type": "json_object"}
+    if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
     
     try:
         async with aiohttp.ClientSession() as session:
+            print(f"[Recursive Questions] URL: {AI_URL} | Payload: {json.dumps(payload)}")
             async with session.post(AI_URL, headers=_headers(), json=payload) as resp:
                 target_resp = resp
+                print(f"[Recursive Questions] Primary Status: {resp.status}")
                 if resp.status != 200:
                     payload_secondary = {
                         "model": SECONDARY_AI_MODEL,
-                        "messages": [{"role": "user", "content": prompt + " Return the data in JSON format."}],
                         "temperature": 0.7,
-                        "response_format": {"type": "json_object"},
                     }
+                    if _is_prompt_style(SECONDARY_AI_URL):
+                        payload_secondary["prompt"] = prompt + " Return the data in JSON format."
+                    else:
+                        payload_secondary["messages"] = [{"role": "user", "content": prompt + " Return the data in JSON format."}]
+                    
+                    print(f"[Recursive Questions] Fallback URL: {SECONDARY_AI_URL} | Payload: {json.dumps(payload_secondary)}")
                     target_resp = await session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=payload_secondary)
+                    print(f"[Recursive Questions] Fallback Status: {target_resp.status}")
 
                 if target_resp.status == 200:
                     data = await target_resp.json()
-                    raw = data["choices"][0]["message"]["content"]
-                    parsed = json.loads(raw)
+                    print(f"[Recursive Questions] Response: {json.dumps(data)}")
+                    raw = data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content")
+                    parsed = _extract_json(raw)
                     items = list(parsed.values())[0] if isinstance(parsed, dict) else parsed
                     # Ensure url is injected if missing
                     for item in items:
