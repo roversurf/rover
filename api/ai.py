@@ -63,6 +63,11 @@ async def _ensure_ai_table():
                 sources jsonb NOT NULL,
                 created_at timestamp DEFAULT now()
             );
+            CREATE TABLE IF NOT EXISTS paa_questions_cache_v8 (
+                query text PRIMARY KEY,
+                data jsonb NOT NULL,
+                created_at timestamp DEFAULT now()
+            );
         """)
 
 def _build_system() -> str:
@@ -601,110 +606,141 @@ Text:
         yield json.dumps({"type": "error", "message": str(e)}) + "\n"
 
 async def generate_related_questions_stream(query: str):
-    """Generate 8 People Also Ask questions + concise answers (Dual Pass)"""
-    prompt = (
-        f"Generate 8 common 'People Also Ask' questions for: {query}\n"
-        "For each question, provide a 1-sentence concise answer without mentioning any website titles or domain names.\n"
-        "Return ONLY a JSON list of objects: [{\"question\": \"...\", \"answer\": \"...\", \"url\": \"...\"}]"
-    )
-    
-    payload = {
-        "model": AI_MODEL,
-        "temperature": 0.4,
-    }
-    if _is_prompt_style(AI_URL):
-        payload["prompt"] = prompt
-    else:
-        payload["messages"] = [{"role": "user", "content": prompt}]
-        payload["response_format"] = {"type": "json_object"}
-    if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
+    """
+    Optimized PAA stream: Stage 0 (Cache), Stage 1 (ES Heuristics), Stage 2 (Parallel AI).
+    """
+    await _ensure_ai_table()
+    cache_key = query.strip().lower()
 
     try:
-        final_qas = []
-        async with aiohttp.ClientSession() as session:
-            try:
-                print(f"[PAA Stream] URL: {AI_URL} | Payload: {json.dumps(payload)}")
-                async with session.post(AI_URL, headers=_headers(), json=payload) as resp:
-                    target_resp = resp
-                    print(f"[PAA Stream] Status: {resp.status}")
-                    if resp.status != 200:
-                        payload_secondary = {
-                            "model": SECONDARY_AI_MODEL,
-                            "temperature": 0.4,
-                        }
-                        if _is_prompt_style(SECONDARY_AI_URL):
-                            payload_secondary["prompt"] = prompt + " Return the data in JSON format."
-                        else:
-                            payload_secondary["messages"] = [{"role": "user", "content": prompt + " Return the data in JSON format."}]
-                            payload_secondary["response_format"] = {"type": "json_object"}
-                        
-                        if AI_MAX_TOKENS_ENABLED: payload_secondary["max_tokens"] = AI_MAX_TOKENS_VAL
-                        print(f"[PAA Stream] Fallback URL: {SECONDARY_AI_URL} | Payload: {json.dumps(payload_secondary)}")
-                        target_resp = await session.post(SECONDARY_AI_URL, headers=_secondary_headers(), json=payload_secondary)
-                        print(f"[PAA Stream] Fallback Status: {target_resp.status}")
-
-                    if target_resp.status == 200:
-                        data = await target_resp.json()
-                        print(f"[PAA Stream] Response: {json.dumps(data)}")
-                        raw = data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content")
-                        parsed = _extract_json(raw)
-                        qas = list(parsed.values())[0] if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
-                        for it in qas[:8]:
-                            if isinstance(it, str): final_qas.append({"question": it, "answer": ""})
-                            elif isinstance(it, dict):
-                                q = it.get("question") or it.get("q") or it.get("title") or ""
-                                a = it.get("answer") or it.get("a") or it.get("snippet") or ""
-                                u = it.get("url") or it.get("link") or it.get("href") or ""
-                                if q: final_qas.append({"question": q, "answer": a, "url": u})
-            except Exception as e:
-                print(f"[PAA Fetch Error] {e}")
-
-            if not final_qas:
-                yield json.dumps({"type": "initial", "data": []}) + "\n"
+        # Stage 0: Cache Check (Instant)
+        async with get_db_connection() as conn:
+            row = await conn.fetchrow("SELECT data FROM paa_questions_cache_v8 WHERE query = $1", cache_key)
+            if row:
+                cached_data = json.loads(row["data"])
+                yield json.dumps({"type": "initial", "data": cached_data}) + "\n"
                 return
 
-            # Yield Initial Results so UI populates instantly
-            yield json.dumps({"type": "initial", "data": final_qas}) + "\n"
+        # Stage 1: Load Search Results & Heuristics (Pre-AI)
+        from lib.search_engine import search_pages
+        search_results = await search_pages(query, size=15)
+        hits = search_results.get("hits", [])
+        
+        # Heuristic extraction of questions from snippets
+        heuristic_questions = []
+        seen_questions = set()
+        for hit in hits:
+            snippet = hit.get("snippet", "")
+            # Find sentences ending with ?
+            potential = re.findall(r'([^.!?]{10,}\?)', snippet)
+            for q in potential:
+                clean_q = q.strip()
+                if 15 < len(clean_q) < 100 and clean_q not in seen_questions:
+                    heuristic_questions.append({
+                        "question": clean_q,
+                        "answer": _normalize_snippet(snippet, limit=280),
+                        "url": hit.get("url"),
+                        "title": hit.get("title")
+                    })
+                    seen_questions.add(clean_q)
+            if len(heuristic_questions) >= 4: break
 
-            used_urls = set()
-            
-            async def _process_item(session, item: dict, do_clean: bool) -> dict:
-                try:
-                    res = await search_pages(query=item["question"], offset=0, size=5)
-                    hits = res.get("hits", [])
-                    chosen_hit = None
-                    for hit in hits:
-                        hit_url = hit.get("url", "")
-                        if hit_url and hit_url not in used_urls:
-                            chosen_hit = hit
-                            used_urls.add(hit_url)
-                            break
-                    
-                    if not chosen_hit and hits:
-                        chosen_hit = hits[0]
-                    
-                    if chosen_hit:
-                        item["url"] = chosen_hit.get("url")
-                        item["title"] = chosen_hit.get("title")
-                        
-                        # Step 203: Fetch REAL content for the answer to enable fragment URLs
-                        async with get_db_connection() as conn:
-                            content_row = await conn.fetchrow("SELECT content FROM pages WHERE url = $1 LIMIT 1", item["url"])
-                            if content_row and content_row["content"]:
-                                # Clean and set as answer (literal from site)
-                                item["answer"] = _normalize_snippet(content_row["content"], limit=280)
-                except Exception:
-                    pass
+        # If heuristics failed or too few, use Titles/Templates to fill up to 4 (Instant Start)
+        if len(heuristic_questions) < 4:
+            for hit in hits:
+                if len(heuristic_questions) >= 4: break
+                title = hit.get("title", "").split('|')[0].split('-')[0].strip()
+                if not title or len(title) < 5: continue
+                # Simple Template Questions
+                templates = [f"{title}?", f"About {title}?", f"{title} details?"]
+                for t_q in templates:
+                    if t_q not in seen_questions:
+                        heuristic_questions.append({
+                            "question": t_q,
+                            "answer": _normalize_snippet(hit.get("snippet", ""), limit=280),
+                            "url": hit.get("url"),
+                            "title": hit.get("title")
+                        })
+                        seen_questions.add(t_q)
+                        break
+
+        # Yield heuristic questions IMMEDIATELY to kill the skeleton
+        if heuristic_questions:
+            yield json.dumps({"type": "initial", "data": heuristic_questions}) + "\n"
+        else:
+            # Absolute fallback: use the query itself
+            yield json.dumps({"type": "initial", "data": [{"question": f"More about {query}?", "answer": "", "url": "", "title": ""}]}) + "\n"
+
+        # Stage 2: Call AI for the target 8 questions
+        contexts = "\n".join([f"Source: {r['url']}\nTitle: {r['title']}\nSnippet: {r['snippet']}" for r in hits[:10]])
+        prompt = (
+            f"Generate 8 specific 'People Also Ask' questions for: {query}\n"
+            f"Contexts:\n{contexts}\n\n"
+            "Return ONLY a JSON list of 8 strings."
+        )
+        
+        payload = { "model": AI_MODEL, "temperature": 0.4 }
+        if _is_prompt_style(AI_URL): payload["prompt"] = prompt
+        else:
+            payload["messages"] = [{"role": "user", "content": prompt}]
+            payload["response_format"] = {"type": "json_object"}
+        if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
+
+        ai_questions = []
+        async with aiohttp.ClientSession() as session:
+            async with session.post(AI_URL, headers=_headers(), json=payload) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    raw = data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content")
+                    parsed = _extract_json(raw)
+                    ai_questions = list(parsed.values())[0] if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
+                    ai_questions = ai_questions[:8]
+                    # Yield AI questions immediately so UI can pre-fill skeletons with titles
+                    yield json.dumps({"type": "initial_ai", "data": ai_questions}) + "\n"
+
+        if not ai_questions and heuristic_questions:
+            return
+
+        # Stage 3: Parallel Per-Item Processing
+        final_results = []
+        used_urls = set()
+
+        async def _process_item(q_text: str):
+            item = {"question": q_text, "answer": "", "url": "", "title": ""}
+            try:
+                q_res = await search_pages(q_text, size=3)
+                q_hits = q_res.get("hits", [])
+                chosen_hit = None
+                for h in q_hits:
+                    if h["url"] not in used_urls:
+                        chosen_hit = h; used_urls.add(h["url"]); break
+                if not chosen_hit and q_hits: chosen_hit = q_hits[0]
+                if chosen_hit:
+                    item["url"] = chosen_hit["url"]; item["title"] = chosen_hit["title"]
+                    item["answer"] = _normalize_snippet(chosen_hit["snippet"], limit=280)
                 return item
+            except: return item
 
-            # Process items SEQUENTIALLY to respect deduplication
-            cleaned_results = []
-            for i, item in enumerate(final_qas):
-                result = await _process_item(session, item, do_clean=(i < 4))
-                cleaned_results.append(result)
-            
-            # Yield final Update
-            yield json.dumps({"type": "update", "data": cleaned_results}) + "\n"
+        tasks = [asyncio.create_task(_process_item(q)) for q in ai_questions]
+        
+        # Yield each item as it completes
+        for task in asyncio.as_completed(tasks):
+            res_item = await task
+            final_results.append(res_item)
+            yield json.dumps({"type": "item_update", "data": res_item}) + "\n"
+
+        # Stage 4: Cache the final 8
+        if final_results:
+            async with get_db_connection() as conn:
+                await conn.execute(
+                    "INSERT INTO paa_questions_cache_v8 (query, data) VALUES ($1, $2) ON CONFLICT (query) DO UPDATE SET data = EXCLUDED.data",
+                    cache_key, json.dumps(final_results)
+                )
+            yield json.dumps({"type": "update", "data": final_results}) + "\n"
+
+    except Exception as e:
+        print(f"[PAA Optimized Error] {e}")
+        yield json.dumps({"type": "error", "message": str(e)}) + "\n"
 
     except Exception as e:
         print(f"[PAA Stream Error] {e}")

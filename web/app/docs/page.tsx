@@ -77,7 +77,8 @@ export default function DocsPage() {
         { id: "cli", label: "Rover-SCLI", icon: <Terminal className="w-4 h-4" /> },
         { id: "api-common", label: "R-Protocol", icon: <ShieldCheck className="w-4 h-4" /> },
         { id: "api-search", label: t("api_search"), icon: <Globe className="w-4 h-4" /> },
-        { id: "api-favicon", label: t("api_favicon_title"), icon: <Zap className="w-4 h-4" /> },
+        { id: "api-favicon", label: t("api_favicon_title"), icon: <Palette className="w-4 h-4" /> },
+        { id: "api-fetch", label: t("api_fetch_title"), icon: <Zap className="w-4 h-4" /> },
         { id: "api-keys", label: t("api_keys_title"), icon: <Key className="w-4 h-4" /> },
     ];
 
@@ -308,7 +309,7 @@ python rover_search.py "weather" --region tr`} />
                     <hr className="border-white/[0.05]" />
 
                     {/* Favicon API */}
-                    <DocSection id="api-favicon" icon={<Zap className="w-5 h-5 text-amber-400" />} title={t("api_favicon_title")}>
+                    <DocSection id="api-favicon" icon={<Palette className="w-5 h-5 text-amber-400" />} title={t("api_favicon_title")}>
                         <p>
                             {t("api_favicon_desc")}
                         </p>
@@ -401,6 +402,19 @@ curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />
                                         </div>
                                     </div>
                                 </div>
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">proxy</code>
+                                        <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">{t("api_param_optional")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_favicon_param_proxy_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl -L "https://roversurf.com/api/favicon?url=https://example.com/favicon.ico&proxy=true"`} />
+                                        </div>
+                                    </div>
+                                </div>
                                 <div className="p-3 rounded-lg bg-blue-500/5 border border-blue-500/10 text-xs text-blue-300">
                                     {t("note")}: {t("api_favicon_common_note")}
                                 </div>
@@ -410,6 +424,60 @@ curl "https://roversurf.com/api/favicon/color?url=vertexishere.com"`} />
 
                         <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/15 text-amber-300/80 text-sm">
                             <strong>{t("note")}</strong> {t("api_favicon_note_desc")}
+                        </div>
+                    </DocSection>
+
+                    <hr className="border-white/[0.05]" />
+
+                    {/* Fetch API */}
+                    <DocSection id="api-fetch" icon={<Zap className="w-5 h-5 text-cyan-400" />} title={t("api_fetch_title")}>
+                        <p>
+                            {t("api_fetch_desc")}
+                        </p>
+
+                        <h4 className="text-white font-semibold text-sm">{t("docs_usage")}</h4>
+                        <CodeBlock code={`# Fetch JSON data
+curl "https://roversurf.com/api/fetch?url=https://api.github.com/users/octocat"
+
+# Fetch HTML page
+curl "https://roversurf.com/api/fetch?url=https://example.com"
+
+# Fetch image (save to file)
+curl "https://roversurf.com/api/fetch?url=https://httpbin.org/image/png" -o image.png
+
+# With tracking parameters
+curl "https://roversurf.com/api/fetch?url=https://api.github.com/users/octocat&r_src=hp&r_ua=linux_web"`} />
+
+                        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06] space-y-3">
+                            <h4 className="text-white font-semibold text-sm">{t("api_fetch_features_title")}</h4>
+                            <ul className="space-y-2 text-sm text-white/60 list-disc list-inside">
+                                <li>{t("api_fetch_feature_cors")}</li>
+                                <li>{t("api_fetch_feature_types")}</li>
+                                <li>{t("api_fetch_feature_redirect")}</li>
+                                <li>{t("api_fetch_feature_analytics")}</li>
+                            </ul>
+                        </div>
+
+                        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                            <h4 className="text-white font-semibold text-sm mb-3">{t("api_search_params")}</h4>
+                            <div className="space-y-4 text-sm">
+                                <div className="grid grid-cols-[100px_1fr] gap-4 items-start pb-4 border-b border-white/[0.03]">
+                                    <div className="flex flex-col gap-1">
+                                        <code className="text-blue-400 font-mono text-xs bg-blue-500/10 px-2 py-0.5 rounded w-fit">url</code>
+                                        <span className="text-[10px] text-emerald-400/80 uppercase tracking-wider font-medium">{t("api_param_required")}</span>
+                                    </div>
+                                    <div>
+                                        <div className="text-white/60 mb-3">{t("api_fetch_param_url_desc")}</div>
+                                        <div className="space-y-2">
+                                            <div className="text-[10px] text-white/30 uppercase tracking-tight font-semibold">{t("example_label")}</div>
+                                            <SimpleCode code={`curl "https://roversurf.com/api/fetch?url=https://api.github.com/users/octocat"`} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="p-3 rounded-lg bg-blue-500/5 border border-blue-500/10 text-xs text-blue-300">
+                                    {t("note")}: {t("api_fetch_common_note")}
+                                </div>
+                            </div>
                         </div>
                     </DocSection>
 

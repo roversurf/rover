@@ -314,6 +314,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Orijinal Sorgu",
         api_param_r_lp: "Yerel Tercih",
         docs_license_badge: "MPL-2.0 Lisanslı",
+        api_favicon_param_proxy_desc: "CORS'u aşmak için görseli sunucu üzerinden proxy eder. Doğrudan favicon URL'lerinde CORS kısıtlamaları olduğunda kullanışlıdır.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "Evrensel CORS bypass proxy. Herhangi bir harici kaynağı alır ve uygun başlıklarla sunar. JSON, HTML, görseller, videolar ve her içerik türünü destekler.",
+        api_fetch_features_title: "Özellikler",
+        api_fetch_feature_cors: "İstemci tarafı istekler için CORS kısıtlamalarını aşar",
+        api_fetch_feature_types: "Tüm içerik türlerini destekler (JSON, HTML, görseller, videolar, vb.)",
+        api_fetch_feature_redirect: "Otomatik yönlendirme takibi",
+        api_fetch_feature_analytics: "İzleme için analitik kayıt",
+        api_fetch_param_url_desc: "Alınacak hedef URL. Geçerli bir HTTP/HTTPS URL'si olmalıdır.",
+        api_fetch_common_note: "Fetch API ayrıca izleme için tüm R-Protocol (Common) parametrelerini destekler.",
 
 
 
@@ -638,6 +648,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Original Query",
         api_param_r_lp: "Local Preference",
         docs_license_badge: "MPL-2.0 Licensed",
+        api_favicon_param_proxy_desc: "Bypasses CORS by proxying the image through the server. Useful when direct favicon URLs have CORS restrictions.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "Universal CORS bypass proxy. Fetches any external resource and serves it with proper headers. Supports JSON, HTML, images, videos, and any content type.",
+        api_fetch_features_title: "Features",
+        api_fetch_feature_cors: "Bypasses CORS restrictions for client-side requests",
+        api_fetch_feature_types: "Supports all content types (JSON, HTML, images, videos, etc.)",
+        api_fetch_feature_redirect: "Automatic redirect following",
+        api_fetch_feature_analytics: "Analytics logging for tracking",
+        api_fetch_param_url_desc: "Target URL to fetch. Must be a valid HTTP/HTTPS URL.",
+        api_fetch_common_note: "Fetch API also supports all R-Protocol (Common) parameters for tracking.",
 
 
 
@@ -960,6 +980,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Query Originale",
         api_param_r_lp: "Preferenza Locale",
         docs_license_badge: "Licenza MPL-2.0",
+        api_favicon_param_proxy_desc: "Bypassa CORS tramite proxy dell'immagine attraverso il server. Utile quando gli URL diretti dei favicon hanno restrizioni CORS.",
+        api_fetch_title: "API Fetch",
+        api_fetch_desc: "Proxy universale per bypassare CORS. Recupera qualsiasi risorsa esterna e la serve con intestazioni appropriate. Supporta JSON, HTML, immagini, video e qualsiasi tipo di contenuto.",
+        api_fetch_features_title: "Caratteristiche",
+        api_fetch_feature_cors: "Bypassa le restrizioni CORS per le richieste lato client",
+        api_fetch_feature_types: "Supporta tutti i tipi di contenuto (JSON, HTML, immagini, video, ecc.)",
+        api_fetch_feature_redirect: "Seguimento automatico dei reindirizzamenti",
+        api_fetch_feature_analytics: "Registrazione analitica per il tracciamento",
+        api_fetch_param_url_desc: "URL di destinazione da recuperare. Deve essere un URL HTTP/HTTPS valido.",
+        api_fetch_common_note: "L'API Fetch supporta anche tutti i parametri R-Protocol (Common) per il tracciamento.",
 
 
 
@@ -1233,6 +1263,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Consulta Original",
         api_param_r_lp: "Preferencia Local",
         docs_license_badge: "Licencia MPL-2.0",
+        api_favicon_param_proxy_desc: "Evita CORS al hacer proxy de la imagen a través del servidor. Útil cuando las URL directas de favicon tienen restricciones CORS.",
+        api_fetch_title: "API Fetch",
+        api_fetch_desc: "Proxy universal para evitar CORS. Obtiene cualquier recurso externo y lo sirve con encabezados apropiados. Admite JSON, HTML, imágenes, videos y cualquier tipo de contenido.",
+        api_fetch_features_title: "Características",
+        api_fetch_feature_cors: "Evita restricciones CORS para solicitudes del lado del cliente",
+        api_fetch_feature_types: "Admite todos los tipos de contenido (JSON, HTML, imágenes, videos, etc.)",
+        api_fetch_feature_redirect: "Seguimiento automático de redirecciones",
+        api_fetch_feature_analytics: "Registro analítico para seguimiento",
+        api_fetch_param_url_desc: "URL de destino a obtener. Debe ser una URL HTTP/HTTPS válida.",
+        api_fetch_common_note: "La API Fetch también admite todos los parámetros R-Protocol (Common) para seguimiento.",
 
 
 
@@ -1556,6 +1596,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Originele Zoekopdracht",
         api_param_r_lp: "Lokale Voorkeur",
         docs_license_badge: "MPL-2.0 Gelicentieerd",
+        api_favicon_param_proxy_desc: "Omzeilt CORS door de afbeelding via de server te proxyen. Handig wanneer directe favicon-URL's CORS-beperkingen hebben.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "Universele CORS-bypass proxy. Haalt elke externe bron op en serveert deze met de juiste headers. Ondersteunt JSON, HTML, afbeeldingen, video's en elk inhoudstype.",
+        api_fetch_features_title: "Functies",
+        api_fetch_feature_cors: "Omzeilt CORS-beperkingen voor client-side verzoeken",
+        api_fetch_feature_types: "Ondersteunt alle inhoudstypen (JSON, HTML, afbeeldingen, video's, enz.)",
+        api_fetch_feature_redirect: "Automatisch omleidingen volgen",
+        api_fetch_feature_analytics: "Analytische logging voor tracking",
+        api_fetch_param_url_desc: "Doel-URL om op te halen. Moet een geldige HTTP/HTTPS-URL zijn.",
+        api_fetch_common_note: "Fetch API ondersteunt ook alle R-Protocol (Common) parameters voor tracking.",
 
 
 
@@ -1873,6 +1923,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Ursprüngliche Abfrage",
         api_param_r_lp: "Lokale Präferenz",
         docs_license_badge: "MPL-2.0 Lizenziert",
+        api_favicon_param_proxy_desc: "Umgeht CORS, indem das Bild über den Server geleitet wird. Nützlich, wenn direkte Favicon-URLs CORS-Einschränkungen haben.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "Universeller CORS-Bypass-Proxy. Ruft jede externe Ressource ab und liefert sie mit den richtigen Headern. Unterstützt JSON, HTML, Bilder, Videos und jeden Inhaltstyp.",
+        api_fetch_features_title: "Funktionen",
+        api_fetch_feature_cors: "Umgeht CORS-Einschränkungen für clientseitige Anfragen",
+        api_fetch_feature_types: "Unterstützt alle Inhaltstypen (JSON, HTML, Bilder, Videos usw.)",
+        api_fetch_feature_redirect: "Automatische Weiterleitungsverfolgung",
+        api_fetch_feature_analytics: "Analytische Protokollierung für Tracking",
+        api_fetch_param_url_desc: "Ziel-URL zum Abrufen. Muss eine gültige HTTP/HTTPS-URL sein.",
+        api_fetch_common_note: "Fetch API unterstützt auch alle R-Protocol (Common) Parameter für Tracking.",
 
 
 
@@ -2155,6 +2215,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Requête Originale",
         api_param_r_lp: "Préférence Locale",
         docs_license_badge: "Licence MPL-2.0",
+        api_favicon_param_proxy_desc: "Contourne CORS en proxyfiant l'image via le serveur. Utile lorsque les URL directes de favicon ont des restrictions CORS.",
+        api_fetch_title: "API Fetch",
+        api_fetch_desc: "Proxy universel de contournement CORS. Récupère n'importe quelle ressource externe et la sert avec les en-têtes appropriés. Prend en charge JSON, HTML, images, vidéos et tout type de contenu.",
+        api_fetch_features_title: "Fonctionnalités",
+        api_fetch_feature_cors: "Contourne les restrictions CORS pour les requêtes côté client",
+        api_fetch_feature_types: "Prend en charge tous les types de contenu (JSON, HTML, images, vidéos, etc.)",
+        api_fetch_feature_redirect: "Suivi automatique des redirections",
+        api_fetch_feature_analytics: "Journalisation analytique pour le suivi",
+        api_fetch_param_url_desc: "URL cible à récupérer. Doit être une URL HTTP/HTTPS valide.",
+        api_fetch_common_note: "L'API Fetch prend également en charge tous les paramètres R-Protocol (Common) pour le suivi.",
 
 
 
@@ -2438,6 +2508,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Consulta Original",
         api_param_r_lp: "Preferência Local",
         docs_license_badge: "Licenciado sob MPL-2.0",
+        api_favicon_param_proxy_desc: "Contorna CORS fazendo proxy da imagem através do servidor. Útil quando URLs diretas de favicon têm restrições CORS.",
+        api_fetch_title: "API Fetch",
+        api_fetch_desc: "Proxy universal de contorno CORS. Busca qualquer recurso externo e o serve com cabeçalhos apropriados. Suporta JSON, HTML, imagens, vídeos e qualquer tipo de conteúdo.",
+        api_fetch_features_title: "Recursos",
+        api_fetch_feature_cors: "Contorna restrições CORS para solicitações do lado do cliente",
+        api_fetch_feature_types: "Suporta todos os tipos de conteúdo (JSON, HTML, imagens, vídeos, etc.)",
+        api_fetch_feature_redirect: "Seguimento automático de redirecionamentos",
+        api_fetch_feature_analytics: "Registro analítico para rastreamento",
+        api_fetch_param_url_desc: "URL de destino para buscar. Deve ser uma URL HTTP/HTTPS válida.",
+        api_fetch_common_note: "A API Fetch também suporta todos os parâmetros R-Protocol (Common) para rastreamento.",
 
 
 
@@ -2754,6 +2834,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Оригинальный запрос",
         api_param_r_lp: "Локальные настройки",
         docs_license_badge: "Лицензия MPL-2.0",
+        api_favicon_param_proxy_desc: "Обходит CORS, проксируя изображение через сервер. Полезно, когда прямые URL-адреса favicon имеют ограничения CORS.",
+        api_fetch_title: "API Fetch",
+        api_fetch_desc: "Универсальный прокси для обхода CORS. Получает любой внешний ресурс и обслуживает его с соответствующими заголовками. Поддерживает JSON, HTML, изображения, видео и любой тип контента.",
+        api_fetch_features_title: "Возможности",
+        api_fetch_feature_cors: "Обходит ограничения CORS для клиентских запросов",
+        api_fetch_feature_types: "Поддерживает все типы контента (JSON, HTML, изображения, видео и т.д.)",
+        api_fetch_feature_redirect: "Автоматическое следование перенаправлениям",
+        api_fetch_feature_analytics: "Аналитическое логирование для отслеживания",
+        api_fetch_param_url_desc: "Целевой URL для получения. Должен быть действительным HTTP/HTTPS URL.",
+        api_fetch_common_note: "API Fetch также поддерживает все параметры R-Protocol (Common) для отслеживания.",
 
 
 
@@ -3070,6 +3160,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "الاستعلام الأصلي",
         api_param_r_lp: "التفضيل المحلي",
         docs_license_badge: "مرخص بموجب MPL-2.0",
+        api_favicon_param_proxy_desc: "يتجاوز CORS عن طريق توكيل الصورة عبر الخادم. مفيد عندما تحتوي عناوين URL المباشرة للأيقونة على قيود CORS.",
+        api_fetch_title: "API Fetch",
+        api_fetch_desc: "وكيل عالمي لتجاوز CORS. يجلب أي مورد خارجي ويقدمه مع الرؤوس المناسبة. يدعم JSON و HTML والصور ومقاطع الفيديو وأي نوع محتوى.",
+        api_fetch_features_title: "الميزات",
+        api_fetch_feature_cors: "يتجاوز قيود CORS لطلبات جانب العميل",
+        api_fetch_feature_types: "يدعم جميع أنواع المحتوى (JSON و HTML والصور ومقاطع الفيديو وما إلى ذلك)",
+        api_fetch_feature_redirect: "متابعة إعادة التوجيه التلقائية",
+        api_fetch_feature_analytics: "تسجيل تحليلي للتتبع",
+        api_fetch_param_url_desc: "عنوان URL المستهدف للجلب. يجب أن يكون عنوان URL صالحًا لـ HTTP/HTTPS.",
+        api_fetch_common_note: "يدعم API Fetch أيضًا جميع معلمات R-Protocol (Common) للتتبع.",
 
 
 
@@ -3386,6 +3486,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "원본 쿼리",
         api_param_r_lp: "로컬 기본 설정",
         docs_license_badge: "MPL-2.0 라이선스",
+        api_favicon_param_proxy_desc: "서버를 통해 이미지를 프록시하여 CORS를 우회합니다. 직접 파비콘 URL에 CORS 제한이 있을 때 유용합니다.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "범용 CORS 우회 프록시. 모든 외부 리소스를 가져와 적절한 헤더와 함께 제공합니다. JSON, HTML, 이미지, 비디오 및 모든 콘텐츠 유형을 지원합니다.",
+        api_fetch_features_title: "기능",
+        api_fetch_feature_cors: "클라이언트 측 요청에 대한 CORS 제한 우회",
+        api_fetch_feature_types: "모든 콘텐츠 유형 지원 (JSON, HTML, 이미지, 비디오 등)",
+        api_fetch_feature_redirect: "자동 리디렉션 추적",
+        api_fetch_feature_analytics: "추적을 위한 분석 로깅",
+        api_fetch_param_url_desc: "가져올 대상 URL. 유효한 HTTP/HTTPS URL이어야 합니다.",
+        api_fetch_common_note: "Fetch API는 추적을 위해 모든 R-Protocol (Common) 매개변수도 지원합니다.",
 
 
 
@@ -3702,6 +3812,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "元のクエリ",
         api_param_r_lp: "ローカル設定",
         docs_license_badge: "MPL-2.0 ライセンス",
+        api_favicon_param_proxy_desc: "サーバー経由で画像をプロキシすることでCORSを回避します。直接のファビコンURLにCORS制限がある場合に便利です。",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "ユニバーサルCORS回避プロキシ。任意の外部リソースを取得し、適切なヘッダーで提供します。JSON、HTML、画像、動画、およびあらゆるコンテンツタイプをサポートします。",
+        api_fetch_features_title: "機能",
+        api_fetch_feature_cors: "クライアント側リクエストのCORS制限を回避",
+        api_fetch_feature_types: "すべてのコンテンツタイプをサポート（JSON、HTML、画像、動画など）",
+        api_fetch_feature_redirect: "自動リダイレクト追跡",
+        api_fetch_feature_analytics: "追跡のための分析ログ",
+        api_fetch_param_url_desc: "取得するターゲットURL。有効なHTTP/HTTPS URLである必要があります。",
+        api_fetch_common_note: "Fetch APIは、追跡のためにすべてのR-Protocol（Common）パラメータもサポートしています。",
 
 
 
@@ -4018,6 +4138,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "原始查询",
         api_param_r_lp: "本地偏好",
         docs_license_badge: "MPL-2.0 许可证",
+        api_favicon_param_proxy_desc: "通过服务器代理图像来绕过CORS。当直接favicon URL有CORS限制时很有用。",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "通用CORS绕过代理。获取任何外部资源并使用适当的标头提供服务。支持JSON、HTML、图像、视频和任何内容类型。",
+        api_fetch_features_title: "功能",
+        api_fetch_feature_cors: "绕过客户端请求的CORS限制",
+        api_fetch_feature_types: "支持所有内容类型（JSON、HTML、图像、视频等）",
+        api_fetch_feature_redirect: "自动重定向跟踪",
+        api_fetch_feature_analytics: "用于跟踪的分析日志",
+        api_fetch_param_url_desc: "要获取的目标URL。必须是有效的HTTP/HTTPS URL。",
+        api_fetch_common_note: "Fetch API还支持所有R-Protocol（Common）参数进行跟踪。",
 
 
 
@@ -4333,6 +4463,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Orijinal Sorğu",
         api_param_r_lp: "Yerel Tercih",
         docs_license_badge: "MPL-2.0 Lisenziyalı",
+        api_favicon_param_proxy_desc: "Şəkli server vasitəsilə proxy edərək CORS-u keçir. Birbaşa favicon URL-lərində CORS məhdudiyyətləri olduqda faydalıdır.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "Universal CORS keçid proxy. İstənilən xarici mənbəni əldə edir və müvafiq başlıqlarla təqdim edir. JSON, HTML, şəkillər, videolar və istənilən məzmun növünü dəstəkləyir.",
+        api_fetch_features_title: "Xüsusiyyətlər",
+        api_fetch_feature_cors: "Müştəri tərəfi sorğuları üçün CORS məhdudiyyətlərini keçir",
+        api_fetch_feature_types: "Bütün məzmun növlərini dəstəkləyir (JSON, HTML, şəkillər, videolar və s.)",
+        api_fetch_feature_redirect: "Avtomatik yönləndirmə izləmə",
+        api_fetch_feature_analytics: "İzləmə üçün analitik qeyd",
+        api_fetch_param_url_desc: "Əldə ediləcək hədəf URL. Etibarlı HTTP/HTTPS URL olmalıdır.",
+        api_fetch_common_note: "Fetch API izləmə üçün bütün R-Protocol (Common) parametrlərini də dəstəkləyir.",
 
 
 
@@ -4647,6 +4787,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Lêgerîna Resen",
         api_param_r_lp: "Vebijarka Herêmî",
         docs_license_badge: "Bi lîsansa MPL-2.0",
+        api_favicon_param_proxy_desc: "Bi proxy kirina wêneyê bi rêya serverê CORS derbas dike. Dema ku URL-yên rasterast ên favicon xwedî sînorên CORS in bikêr e.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "Proxy-ya gerdûnî ya derbasbûna CORS. Her çavkaniya derveyî distîne û bi sernavên guncan pêşkêş dike. JSON, HTML, wêne, vîdyo û her cureyê naverokê piştgirî dike.",
+        api_fetch_features_title: "Taybetmendî",
+        api_fetch_feature_cors: "Ji bo daxwazên aliyê xerîdar sînorên CORS derbas dike",
+        api_fetch_feature_types: "Hemû cureyên naverokê piştgirî dike (JSON, HTML, wêne, vîdyo, hwd.)",
+        api_fetch_feature_redirect: "Şopandina otomatîk a veguheztinê",
+        api_fetch_feature_analytics: "Tomarkirin analîtîk ji bo şopandinê",
+        api_fetch_param_url_desc: "URL-ya armancê ku were standin. Divê URL-ya HTTP/HTTPS-ya derbasdar be.",
+        api_fetch_common_note: "Fetch API ji bo şopandinê hemû parametreyên R-Protocol (Common) jî piştgirî dike.",
 
 
 
@@ -4970,6 +5120,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "मूल प्रश्न",
         api_param_r_lp: "स्थानीय प्राथमिकता",
         docs_license_badge: "MPL-2.0 लाइसेंस प्राप्त",
+        api_favicon_param_proxy_desc: "सर्वर के माध्यम से छवि को प्रॉक्सी करके CORS को बायपास करता है। जब सीधे फ़ेविकॉन URL में CORS प्रतिबंध हों तो उपयोगी है।",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "सार्वभौमिक CORS बायपास प्रॉक्सी। किसी भी बाहरी संसाधन को प्राप्त करता है और उचित हेडर के साथ परोसता है। JSON, HTML, छवियां, वीडियो और किसी भी सामग्री प्रकार का समर्थन करता है।",
+        api_fetch_features_title: "विशेषताएं",
+        api_fetch_feature_cors: "क्लाइंट-साइड अनुरोधों के लिए CORS प्रतिबंधों को बायपास करता है",
+        api_fetch_feature_types: "सभी सामग्री प्रकारों का समर्थन करता है (JSON, HTML, छवियां, वीडियो, आदि)",
+        api_fetch_feature_redirect: "स्वचालित रीडायरेक्ट अनुसरण",
+        api_fetch_feature_analytics: "ट्रैकिंग के लिए विश्लेषणात्मक लॉगिंग",
+        api_fetch_param_url_desc: "प्राप्त करने के लिए लक्ष्य URL। एक मान्य HTTP/HTTPS URL होना चाहिए।",
+        api_fetch_common_note: "Fetch API ट्रैकिंग के लिए सभी R-Protocol (Common) पैरामीटर का भी समर्थन करता है।",
 
 
 
@@ -5293,6 +5453,16 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         api_param_r_oq: "Kueri Asli",
         api_param_r_lp: "Preferensi Lokal",
         docs_license_badge: "Berlisensi MPL-2.0",
+        api_favicon_param_proxy_desc: "Melewati CORS dengan mem-proxy gambar melalui server. Berguna ketika URL favicon langsung memiliki pembatasan CORS.",
+        api_fetch_title: "Fetch API",
+        api_fetch_desc: "Proxy bypass CORS universal. Mengambil sumber daya eksternal apa pun dan menyajikannya dengan header yang sesuai. Mendukung JSON, HTML, gambar, video, dan jenis konten apa pun.",
+        api_fetch_features_title: "Fitur",
+        api_fetch_feature_cors: "Melewati pembatasan CORS untuk permintaan sisi klien",
+        api_fetch_feature_types: "Mendukung semua jenis konten (JSON, HTML, gambar, video, dll.)",
+        api_fetch_feature_redirect: "Pengikutan redirect otomatis",
+        api_fetch_feature_analytics: "Pencatatan analitik untuk pelacakan",
+        api_fetch_param_url_desc: "URL target untuk diambil. Harus berupa URL HTTP/HTTPS yang valid.",
+        api_fetch_common_note: "Fetch API juga mendukung semua parameter R-Protocol (Common) untuk pelacakan.",
 
 
 

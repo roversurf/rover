@@ -105,30 +105,45 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
 
                         try {
                             const parsed = JSON.parse(line);
-                            if (parsed.data && Array.isArray(parsed.data)) {
-                                if (parsed.type === "initial") {
-                                    finalQAs = parsed.data;
-                                    setQas(finalQAs);
-                                    if (finalQAs.length > 0) setLoading(false);
-                                } else if (parsed.type === "update") {
-                                    // Silently merge URLs without touching the text to prevent any visual re-render
-                                    setQas(prevQas => {
-                                        return prevQas.map((prevQa, idx) => {
-                                            const updatedItem = parsed.data[idx];
-                                            if (updatedItem) {
-                                                return {
-                                                    ...prevQa,
-                                                    answer: updatedItem.answer || prevQa.answer,
-                                                    url: updatedItem.url || prevQa.url,
-                                                    title: updatedItem.title || prevQa.title
-                                                };
-                                            }
-                                            return prevQa;
-                                        });
+                            if (parsed.type === "initial" && Array.isArray(parsed.data)) {
+                                const newQas = parsed.data;
+                                setQas(newQas);
+                                finalQAs = [...newQas];
+                                if (newQas.length > 0) setLoading(false);
+                            } else if (parsed.type === "initial_ai" && Array.isArray(parsed.data)) {
+                                // We now know the titles of the 8 AI questions. Fill placeholders.
+                                const aiTitles = parsed.data;
+                                setQas(prev => {
+                                    const next = [...prev];
+                                    aiTitles.forEach((title: string) => {
+                                        const exists = next.find(q => q.question.toLowerCase().trim() === title.toLowerCase().trim());
+                                        if (!exists) {
+                                            next.push({ question: title, answer: "", url: "", title: "" });
+                                        }
                                     });
-                                    finalQAs = parsed.data; // Keep finalQAs updated for the cache
-                                    setLoading(false);
-                                }
+                                    finalQAs = [...next];
+                                    return next;
+                                });
+                                setLoading(false);
+                            } else if (parsed.type === "item_update" && parsed.data) {
+                                const updatedItem = parsed.data;
+                                setQas(prev => {
+                                    const exists = prev.findIndex(q => q.question.toLowerCase().trim() === updatedItem.question.toLowerCase().trim());
+                                    let next;
+                                    if (exists !== -1) {
+                                        next = [...prev];
+                                        next[exists] = { ...next[exists], ...updatedItem };
+                                    } else {
+                                        next = [...prev, updatedItem];
+                                    }
+                                    finalQAs = [...next];
+                                    return next;
+                                });
+                                setLoading(false);
+                            } else if (parsed.type === "update" && Array.isArray(parsed.data)) {
+                                setQas(parsed.data);
+                                finalQAs = [...parsed.data];
+                                setLoading(false);
                             }
                         } catch { }
                     }
@@ -653,40 +668,50 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                                     </div>
                                 ) : (
                                     <div className="animate-in fade-in duration-300 px-1">
-                                        <div className="text-[14.5px] text-gray-300 leading-relaxed py-1">
-                                            <HighlightedText text={qa.answer} question={qa.question} />
-                                        </div>
-                                        {qa.url && (
-                                            <div className="mt-4">
-                                                <a
-                                                    href={buildFragmentUrl(qa.url, qa.answer || "", qa.question)}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="flex flex-col gap-1.5 p-3.5 bg-white/[0.04] border border-white/10 rounded-xl hover:bg-white/[0.07] transition-all group shadow-sm"
-                                                >
-                                                    <div className="flex items-center gap-2">
-                                                        <Image
-                                                            src={`${new URL(qa.url).origin}/favicon.ico`}
-                                                            alt=""
-                                                            width={16}
-                                                            height={16}
-                                                            className="opacity-80"
-                                                        />
-                                                        <span className="text-[13px] font-semibold text-blue-400 group-hover:underline decoration-blue-400/30 underline-offset-4 truncate">
-                                                            {qa.title || (new URL(qa.url).hostname.replace('www.', ''))}
-                                                        </span>
-                                                    </div>
-                                                    <span className="text-[11px] font-medium text-gray-500 uppercase tracking-widest pl-6">
-                                                        {(() => {
-                                                            try {
-                                                                return new URL(qa.url).hostname.replace('www.', '');
-                                                            } catch {
-                                                                return qa.url;
-                                                            }
-                                                        })()}
-                                                    </span>
-                                                </a>
+                                        {!qa.answer ? (
+                                            <div className="flex flex-col gap-3 py-1 animate-pulse">
+                                                <div className="h-3 bg-white/5 rounded w-full" />
+                                                <div className="h-3 bg-white/5 rounded w-[90%]" />
+                                                <div className="h-3 bg-white/5 rounded w-[40%]" />
                                             </div>
+                                        ) : (
+                                            <>
+                                                <div className="text-[14.5px] text-gray-300 leading-relaxed py-1">
+                                                    <HighlightedText text={qa.answer} question={qa.question} />
+                                                </div>
+                                                {qa.url && (
+                                                    <div className="mt-4">
+                                                        <a
+                                                            href={buildFragmentUrl(qa.url, qa.answer || "", qa.question)}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="flex flex-col gap-1.5 p-3.5 bg-white/[0.04] border border-white/10 rounded-xl hover:bg-white/[0.07] transition-all group shadow-sm"
+                                                        >
+                                                            <div className="flex items-center gap-2">
+                                                                <Image
+                                                                    src={`${new URL(qa.url).origin}/favicon.ico`}
+                                                                    alt=""
+                                                                    width={16}
+                                                                    height={16}
+                                                                    className="opacity-80"
+                                                                />
+                                                                <span className="text-[13px] font-semibold text-blue-400 group-hover:underline decoration-blue-400/30 underline-offset-4 truncate">
+                                                                    {qa.title || (new URL(qa.url).hostname.replace('www.', ''))}
+                                                                </span>
+                                                            </div>
+                                                            <span className="text-[11px] font-medium text-gray-500 uppercase tracking-widest pl-6">
+                                                                {(() => {
+                                                                    try {
+                                                                        return new URL(qa.url).hostname.replace('www.', '');
+                                                                    } catch {
+                                                                        return qa.url;
+                                                                    }
+                                                                })()}
+                                                            </span>
+                                                        </a>
+                                                    </div>
+                                                )}
+                                            </>
                                         )}
                                     </div>
                                 )}
@@ -723,11 +748,24 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                 </div>
             ) : (
                 <div className="flex flex-col gap-2">
-                    {qas.slice(0, 4).map((qa, i) => renderQAItem(qa, i))}
+                    {/* Render first 4 slots: actual items or skeletons if missing */}
+                    {Array.from({ length: 4 }).map((_, i) => {
+                        const qa = qas[i];
+                        if (qa) return renderQAItem(qa, i);
+                        return (
+                            <div
+                                key={`skeleton-${i}`}
+                                className="px-5 py-4 flex items-center justify-between gap-4 h-[60px] border border-white/5 rounded-2xl bg-white/[0.01] animate-pulse"
+                            >
+                                <div className="h-2.5 bg-white/5 rounded w-[55%]" />
+                                <div className="w-6 h-6 rounded-full bg-white/5" />
+                            </div>
+                        );
+                    })}
 
-                    {qas.length >= 4 && (
+                    {qas.length > 4 && (
                         <AnimatePresence initial={false}>
-                            {showAll && qas.slice(4).length > 0 && (
+                            {showAll && (
                                 <motion.div
                                     key="extra-results"
                                     initial={{ height: 0, opacity: 0 }}
@@ -737,14 +775,17 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                                     className="overflow-hidden"
                                 >
                                     <div className="flex flex-col gap-2">
+                                        {/* Show actual items for index 4+ */}
                                         {qas.slice(4).map((qa, i) => renderQAItem(qa, i + 4))}
+                                        {/* If we know more are coming (from initial_ai) but not yet rendered in slice(4) */}
+                                        {/* (This part could be refined further but slice handles existing ones) */}
                                     </div>
                                 </motion.div>
                             )}
                         </AnimatePresence>
                     )}
 
-                    {qas.length >= 4 && (
+                    {qas.length > 4 && (
                         <div className="pt-2">
                             <motion.button
                                 onClick={() => setShowAll(!showAll)}

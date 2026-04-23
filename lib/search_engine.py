@@ -65,6 +65,7 @@ INDEX_SETTINGS = {
             "http_status":  {"type": "integer"},
             "price":        {"type": "float"},
             "language":     {"type": "keyword"},
+            "other_engine": {"type": "keyword"},
         }
     },
 }
@@ -80,7 +81,7 @@ async def ensure_index():
         print(f"[ES] Index '{INDEX_NAME}' already exists")
 
 
-async def index_page(page_id: int, url: str, title: str, description: str, content: str, crawled_at=None, http_status: int = 200, price: float = None):
+async def index_page(page_id: int, url: str, title: str, description: str, content: str, crawled_at=None, http_status: int = 200, price: float = None, other_engine: str = None):
     """Index or update a single page document in ES."""
     from urllib.parse import urlparse
     es = get_es_client()
@@ -94,13 +95,14 @@ async def index_page(page_id: int, url: str, title: str, description: str, conte
         "crawled_at": crawled_at.isoformat() if crawled_at else None,
         "http_status": http_status,
         "price": price,
+        "other_engine": other_engine,
     }
     await es.index(index=INDEX_NAME, id=str(page_id), document=doc)
 
 
 async def bulk_index_pages(pages: list[dict]):
     """Bulk index multiple page documents to ES in one request.
-    Each page dict should have: page_id, url, title, description, content, crawled_at, http_status, price
+    Each page dict should have: page_id, url, title, description, content, crawled_at, http_status, price, other_engine
     """
     if not pages:
         return
@@ -120,6 +122,7 @@ async def bulk_index_pages(pages: list[dict]):
             "crawled_at": p["crawled_at"].isoformat() if p.get("crawled_at") else None,
             "http_status": p.get("http_status", 200),
             "price": p.get("price"),
+            "other_engine": p.get("other_engine"),
         })
     
     try:

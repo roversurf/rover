@@ -1,6 +1,6 @@
 // Service Worker - Chunk Loading and Cache Management
-const CACHE_NAME = 'rover-v1';
-const STATIC_CACHE = 'rover-static-v1';
+const CACHE_NAME = 'rover-v2';
+const STATIC_CACHE = 'rover-static-v2';
 
 // Static assets to cache
 const STATIC_ASSETS = [
@@ -42,10 +42,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   // Block Cloudflare Insights and other tracking scripts
-  if (url.hostname.includes('cloudflareinsights.com') || 
-      url.pathname.includes('beacon.min.js') ||
-      url.hostname.includes('google-analytics.com') ||
-      url.hostname.includes('googletagmanager.com')) {
+  if (url.hostname.includes('cloudflareinsights.com') ||
+    url.pathname.includes('beacon.min.js') ||
+    url.hostname.includes('google-analytics.com') ||
+    url.hostname.includes('googletagmanager.com')) {
     event.respondWith(new Response('', { status: 204 }));
     return;
   }
@@ -136,7 +136,7 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
-  
+
   if (event.data && event.data.type === 'CLEAR_CACHE') {
     caches.keys().then((cacheNames) => {
       return Promise.all(
