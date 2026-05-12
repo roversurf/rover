@@ -117,12 +117,36 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
     }, []);
 
     const fetchSmartHistory = async (hist: string[]) => {
-        setIsLoadingSmartHistory(true);
+        // 1. Load from cache instantly
+        const cacheKey = 'rover_smart_history';
+        let hasCache = false;
+        try {
+            const cached = localStorage.getItem(cacheKey);
+            if (cached) {
+                setSmartHistory(JSON.parse(cached));
+                hasCache = true;
+            }
+        } catch (e) {
+            console.error("Cache load error:", e);
+        }
+
+        // 2. Fetch fresh data in background
+        // Only show loading if there's no cache
+        if (!hasCache) {
+            setIsLoadingSmartHistory(true);
+        }
+        
         try {
             const res = await fetch(`${API.history}?q=${encodeURIComponent(hist.slice(0, 10).join(','))}`);
             if (res.ok) {
                 const data = await res.json();
                 setSmartHistory(data);
+                // Save to cache
+                try {
+                    localStorage.setItem(cacheKey, JSON.stringify(data));
+                } catch (e) {
+                    console.error("Cache save error:", e);
+                }
             }
         } catch (e) {
             console.error("Smart history fetch error:", e);

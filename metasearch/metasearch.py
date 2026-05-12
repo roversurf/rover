@@ -3,8 +3,16 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict
-from other_engines import RMSrespect
-from other_search import get_reddit_result, get_mojeek_result
+try:
+    from lib.search_logger import slog
+except ImportError:
+    def slog(msg): pass
+try:
+    from metasearch.other_engines import RMSrespect
+    from metasearch.other_search import get_reddit_result, get_mojeek_result
+except ImportError:
+    from other_engines import RMSrespect
+    from other_search import get_reddit_result, get_mojeek_result
 
 
 class MetaSearch:
@@ -18,40 +26,37 @@ class MetaSearch:
             print(f"[DEBUG] Starting metasearch for: {query}", file=sys.stderr)
         
         # Get results from all sources concurrently
-        with ThreadPoolExecutor(max_workers=3) as executor:
-            rms_future = executor.submit(self.rms.search, query, debug)
-            reddit_future = executor.submit(get_reddit_result, query)
-            mojeek_future = executor.submit(get_mojeek_result, query)
+        slog(f"  [META] start query=\"{query}\"")
+        executor = ThreadPoolExecutor(max_workers=3)
+        rms_future = executor.submit(self.rms.search, query, debug)
+        reddit_future = executor.submit(get_reddit_result, query)
+        mojeek_future = executor.submit(get_mojeek_result, query)
+        slog(f"  [META] [+{time.time()-start_time:.4f}s] futures_submitted")
+        
+        # Wait ONLY for RMS (the main source with 8 engines + early return)
+        # Reddit and Mojeek are bonuses — take them only if already done
+        try:
+            rms_results = rms_future.result(timeout=1.6)  # RMS has 2.5s internal timeout
+        except Exception:
+            rms_results = []
+        slog(f"  [META] [+{time.time()-start_time:.4f}s] rms_done results={len(rms_results)}")
+        
+        # Don't wait for unfinished threads
+        executor.shutdown(wait=False)
+        slog(f"  [META] [+{time.time()-start_time:.4f}s] executor_shutdown(wait=False)")
+        
+        # Reddit/Mojeek: grab ONLY if already finished (zero wait)
+        try:
+            reddit_result = reddit_future.result(timeout=0) if reddit_future.done() else None
+        except Exception:
+            reddit_result = None
+        slog(f"  [META] [+{time.time()-start_time:.4f}s] reddit_result={'found' if reddit_result else 'none'}")
             
-            # Get RMS results (Bing + DuckDuckGo merged)
-            try:
-                rms_results = rms_future.result()
-                if debug:
-                    print(f"[DEBUG] RMS returned {len(rms_results)} results", file=sys.stderr)
-            except Exception as e:
-                if debug:
-                    print(f"[DEBUG] RMS failed: {e}", file=sys.stderr)
-                rms_results = []
-            
-            # Get Reddit result
-            try:
-                reddit_result = reddit_future.result()
-                if debug:
-                    print(f"[DEBUG] Reddit returned {'1' if reddit_result else '0'} results", file=sys.stderr)
-            except Exception as e:
-                if debug:
-                    print(f"[DEBUG] Reddit failed: {e}", file=sys.stderr)
-                reddit_result = None
-            
-            # Get Mojeek result
-            try:
-                mojeek_result = mojeek_future.result()
-                if debug:
-                    print(f"[DEBUG] Mojeek returned {'1' if mojeek_result else '0'} results", file=sys.stderr)
-            except Exception as e:
-                if debug:
-                    print(f"[DEBUG] Mojeek failed: {e}", file=sys.stderr)
-                mojeek_result = None
+        try:
+            mojeek_result = mojeek_future.result(timeout=0) if mojeek_future.done() else None
+        except Exception:
+            mojeek_result = None
+        slog(f"  [META] [+{time.time()-start_time:.4f}s] mojeek_result={'found' if mojeek_result else 'none'}")
         
         # Merge results: RMS results with Reddit at position 4 and Mojeek at position 14
         merged = []
@@ -87,6 +92,13 @@ class MetaSearch:
         else:
             print(f"Metasearch completed in {elapsed:.2f} seconds", file=sys.stderr)
         
+        slog(f"  [META] [+{elapsed:.4f}s] merged={len(merged)} DONE")
+        
+        import re
+        for r in merged:
+            if 'url' in r and isinstance(r['url'], str):
+                r['url'] = re.sub(r'\s*[>›]\s*', '/', r['url'])
+                
         return merged
 
 

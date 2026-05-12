@@ -9,6 +9,10 @@ import urllib3
 import time
 import random
 urllib3.disable_warnings()
+try:
+    from lib.search_logger import slog
+except ImportError:
+    def slog(msg): pass
 
 
 class HeaderManager:
@@ -157,6 +161,7 @@ class HeaderManager:
 class BingParser:
     def __init__(self):
         self.header_manager = HeaderManager()
+        self.session = requests.Session()
     
     def fetch(self, url: str, debug: bool = False) -> Optional[str]:
         headers = self.header_manager.get_random_headers('bing')
@@ -167,7 +172,7 @@ class BingParser:
         
         try:
             start_time = time.time()
-            response = requests.get(url, headers=headers, timeout=2.5, verify=False, allow_redirects=True, stream=False)
+            response = self.session.get(url, headers=headers, timeout=1.5, verify=False, allow_redirects=True, stream=False)
             elapsed = time.time() - start_time
             
             if debug:
@@ -177,7 +182,7 @@ class BingParser:
             return response.text
         except requests.exceptions.Timeout:
             if debug:
-                print(f"[DEBUG] Bing Timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] Bing Timeout after 1.5s", file=sys.stderr)
             return None
         except requests.exceptions.RequestException as e:
             if debug:
@@ -298,7 +303,7 @@ class BingParser:
                 
                 # Block unwanted domains
                 if url:
-                    blocked_domains = ['zhihu.com', 'movie.douban.com', 'douban.com', 'wufazhuce.com', 'app.wufazhuce.com', 'm.wufazhuce.com', 'one.wufazhuce.com', 'asd.pics', 'e3arabi.com', 'zh.hinative.com', 'baidu.com','zhidao.baidu.com', 'answers.microsoft.com', 'bentenmarket.com', 'zybang.com']
+                    blocked_domains = ['zhihu.com', 'movie.douban.com', 'douban.com', 'wufazhuce.com', 'app.wufazhuce.com', 'm.wufazhuce.com', 'one.wufazhuce.com', 'asd.pics', 'e3arabi.com', 'zh.hinative.com', 'baidu.com','zhidao.baidu.com', 'answers.microsoft.com', 'bentenmarket.com', 'zybang.com', 'tabelog.com', 'detail.chiebukuro.yahoo.co.jp']
                     if any(blocked in url for blocked in blocked_domains):
                         if debug:
                             print(f"[DEBUG] Bing item {idx}: blocked domain {url}", file=sys.stderr)
@@ -334,6 +339,7 @@ class BingParser:
 class DuckDuckGoParser:
     def __init__(self):
         self.header_manager = HeaderManager()
+        self.session = requests.Session()
     
     def fetch(self, url: str, debug: bool = False) -> Optional[str]:
         headers = self.header_manager.get_random_headers('ddg')
@@ -357,7 +363,7 @@ class DuckDuckGoParser:
             ]
             
             start_time = time.time()
-            result = subprocess.run(curl_cmd, capture_output=True, timeout=2.5)
+            result = subprocess.run(curl_cmd, capture_output=True, timeout=1.5)
             elapsed = time.time() - start_time
             
             if debug:
@@ -375,7 +381,7 @@ class DuckDuckGoParser:
                 
         except subprocess.TimeoutExpired:
             if debug:
-                print(f"[DEBUG] DDG curl timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] DDG curl timeout after 1.5s", file=sys.stderr)
             return None
         except Exception as e:
             if debug:
@@ -499,6 +505,7 @@ class DuckDuckGoParser:
 class AskParser:
     def __init__(self):
         self.header_manager = HeaderManager()
+        self.session = requests.Session()
     
     def fetch(self, url: str, debug: bool = False) -> Optional[str]:
         headers = self.header_manager.get_random_headers('ask')
@@ -508,7 +515,7 @@ class AskParser:
         
         try:
             start_time = time.time()
-            response = requests.get(url, headers=headers, timeout=2.5, verify=False, allow_redirects=True, stream=False)
+            response = self.session.get(url, headers=headers, timeout=1.5, verify=False, allow_redirects=True, stream=False)
             elapsed = time.time() - start_time
             
             if debug:
@@ -518,7 +525,7 @@ class AskParser:
             return response.text
         except requests.exceptions.Timeout:
             if debug:
-                print(f"[DEBUG] Ask Timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] Ask Timeout after 1.5s", file=sys.stderr)
             return None
         except requests.exceptions.RequestException as e:
             if debug:
@@ -617,7 +624,7 @@ class AskParser:
                             
                             # Block unwanted domains
                             if url:
-                                blocked_domains = ['zhihu.com', 'movie.douban.com', 'douban.com', 'app.wufazhuce.com', 'm.wufazhuce.com', 'one.wufazhuce.com', 'wufazhuce.com', 'asd.pics']
+                                blocked_domains = ['zhihu.com', 'movie.douban.com', 'douban.com', 'app.wufazhuce.com', 'm.wufazhuce.com', 'one.wufazhuce.com', 'wufazhuce.com', 'asd.pics', 'questionsanswered.net', 'ask.com']
                                 if any(blocked in url for blocked in blocked_domains):
                                     if debug:
                                         print(f"[DEBUG] Ask item {idx}: blocked domain {url}", file=sys.stderr)
@@ -652,6 +659,7 @@ class AskParser:
 class YahooParser:
     def __init__(self):
         self.header_manager = HeaderManager()
+        self.session = requests.Session()
     
     def fetch(self, url: str, debug: bool = False) -> Optional[str]:
         headers = self.header_manager.get_random_headers('yahoo')
@@ -670,7 +678,7 @@ class YahooParser:
         
         try:
             start_time = time.time()
-            response = requests.get(url, headers=headers, timeout=2.5, verify=False, allow_redirects=True)
+            response = self.session.get(url, headers=headers, timeout=1.5, verify=False, allow_redirects=True)
             elapsed = time.time() - start_time
             
             if debug:
@@ -681,7 +689,7 @@ class YahooParser:
             
         except requests.exceptions.Timeout:
             if debug:
-                print(f"[DEBUG] Yahoo Timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] Yahoo Timeout after 1.5s", file=sys.stderr)
             return None
         except requests.exceptions.RequestException as e:
             if debug:
@@ -827,7 +835,7 @@ class VuhuvParser:
             main_url = f"https://vuhuv.com/?k=1&p=1&d=1&q={quote(url.split('q=')[1])}"
             
             start_time = time.time()
-            session_response = self.session.get(main_url, headers=headers, timeout=2.5, verify=False)
+            session_response = self.session.get(main_url, headers=headers, timeout=1.5, verify=False)
             session_elapsed = time.time() - start_time
             
             if debug:
@@ -837,7 +845,7 @@ class VuhuvParser:
             
             # Step 2: Get actual results with session
             start_time = time.time()
-            response = self.session.get(url, headers=headers, timeout=2.5, verify=False)
+            response = self.session.get(url, headers=headers, timeout=1.5, verify=False)
             elapsed = time.time() - start_time
             
             if debug:
@@ -848,7 +856,7 @@ class VuhuvParser:
             
         except requests.exceptions.Timeout:
             if debug:
-                print(f"[DEBUG] Vuhuv Timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] Vuhuv Timeout after 1.5s", file=sys.stderr)
             return None
         except requests.exceptions.RequestException as e:
             if debug:
@@ -950,6 +958,7 @@ class VuhuvParser:
 class StartpageParser:
     def __init__(self):
         self.header_manager = HeaderManager()
+        self.session = requests.Session()
     
     def fetch(self, url: str, debug: bool = False) -> Optional[str]:
         headers = self.header_manager.get_random_headers('startpage')
@@ -959,7 +968,7 @@ class StartpageParser:
         
         try:
             start_time = time.time()
-            response = requests.get(url, headers=headers, timeout=2.5, verify=False, allow_redirects=True)
+            response = self.session.get(url, headers=headers, timeout=1.5, verify=False, allow_redirects=True)
             elapsed = time.time() - start_time
             
             if debug:
@@ -969,7 +978,7 @@ class StartpageParser:
             return response.text
         except requests.exceptions.Timeout:
             if debug:
-                print(f"[DEBUG] Startpage Timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] Startpage Timeout after 1.5s", file=sys.stderr)
             return None
         except requests.exceptions.RequestException as e:
             if debug:
@@ -1120,6 +1129,7 @@ class StartpageParser:
 class BraveParser:
     def __init__(self):
         self.header_manager = HeaderManager()
+        self.session = requests.Session()
     
     def fetch(self, url: str, debug: bool = False) -> Optional[str]:
         headers = self.header_manager.get_random_headers('brave')
@@ -1137,7 +1147,7 @@ class BraveParser:
         
         try:
             start_time = time.time()
-            response = requests.get(url, headers=headers, timeout=2.5, verify=False, allow_redirects=True, stream=False)
+            response = self.session.get(url, headers=headers, timeout=1.5, verify=False, allow_redirects=True, stream=False)
             elapsed = time.time() - start_time
             
             if debug:
@@ -1148,7 +1158,7 @@ class BraveParser:
             
         except requests.exceptions.Timeout:
             if debug:
-                print(f"[DEBUG] Brave Timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] Brave Timeout after 1.5s", file=sys.stderr)
             return None
         except requests.exceptions.RequestException as e:
             if debug:
@@ -1271,6 +1281,7 @@ class BraveParser:
 class EcosiaParser:
     def __init__(self):
         self.header_manager = HeaderManager()
+        self.session = requests.Session()
     
     def fetch(self, url: str, debug: bool = False) -> Optional[str]:
         headers = self.header_manager.get_random_headers('ecosia')
@@ -1297,7 +1308,7 @@ class EcosiaParser:
         
         try:
             start_time = time.time()
-            response = requests.get(url, headers=headers, timeout=2.5, verify=False, allow_redirects=True, stream=False)
+            response = self.session.get(url, headers=headers, timeout=1.5, verify=False, allow_redirects=True, stream=False)
             elapsed = time.time() - start_time
             
             if debug:
@@ -1308,7 +1319,7 @@ class EcosiaParser:
             
         except requests.exceptions.Timeout:
             if debug:
-                print(f"[DEBUG] Ecosia Timeout after 2.5s", file=sys.stderr)
+                print(f"[DEBUG] Ecosia Timeout after 1.5s", file=sys.stderr)
             return None
         except requests.exceptions.RequestException as e:
             if debug:
@@ -1437,7 +1448,7 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Starting search for: {query}", file=sys.stderr)
         
-        executor = ThreadPoolExecutor(max_workers=8)
+        executor = ThreadPoolExecutor(max_workers=None)
         futures = {
             'bing': executor.submit(self._search_bing, query, debug),
             'ddg': executor.submit(self._search_ddg, query, debug),
@@ -1448,75 +1459,95 @@ class RMSrespect:
             'brave': executor.submit(self._search_brave, query, debug),
             'ecosia': executor.submit(self._search_ecosia, query, debug)
         }
+        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] executor_created 8_futures_submitted")
         
         # Track completion times and results
         engine_times = {}
         completed_engines = {}
-        very_fast_engines_count = 0  # Successful engines under 0.5s
-        fast_engines_count = 0  # Successful engines under 1.0s
-        medium_engines_count = 0  # Successful engines under 1.5s
-        engines_count = 0  # Successful engines under 2.0s
         
         # Wait for engines and check early return conditions
+        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] as_completed_loop_start timeout=1.5")
         try:
-            for completed in as_completed(futures.values(), timeout=10):
+            for completed in as_completed(futures.values(), timeout=1.5):
                 for engine_name, future in futures.items():
                     if future == completed:
                         try:
                             result = completed.result()
                             current_time = time.time()
-                            engine_times[engine_name] = current_time - start_time
+                            elapsed = current_time - start_time
+                            engine_times[engine_name] = elapsed
                             completed_engines[engine_name] = result
                             
                             # Only count successful results (non-empty)
                             if len(result) > 0:
-                                # Check if engine is in allowed list for 0.5s early return
-                                allowed_engines_05 = ['duckduckgo', 'brave', 'startpage', 'vuhuv', 'bing', 'yahoo', 'ecosia']
-                                
-                                if engine_times[engine_name] < 0.5 and engine_name in allowed_engines_05 and len(result) >= 10:
-                                    very_fast_engines_count += 1
-                                if engine_times[engine_name] < 1.0 and len(result) >= 10:
-                                    fast_engines_count += 1
-                                if engine_times[engine_name] < 1.5:
-                                    medium_engines_count += 1
-                                if engine_times[engine_name] < 2.0:
-                                    engines_count += 1
+                                slog(f"    [RMS] [+{elapsed:.4f}s] {engine_name} completed results={len(result)}")
                                 
                                 if debug:
-                                    print(f"[DEBUG] {engine_name.capitalize()} completed in {engine_times[engine_name]:.2f}s - returned {len(result)} results", file=sys.stderr)
+                                    print(f"[DEBUG] {engine_name.capitalize()} completed in {elapsed:.2f}s - returned {len(result)} results", file=sys.stderr)
                                 
-                                # Early return conditions: 1+ under 0.5s (from allowed list) OR 3+ under 1.0s OR 3+ under 1.5s OR 3+ under 2.0s
-                                if very_fast_engines_count >= 1 or fast_engines_count >= 3 or medium_engines_count >= 3 or engines_count >= 3:
-                                    if debug:
-                                        if very_fast_engines_count >= 1:
-                                            condition = f"{very_fast_engines_count} engines under 0.5s"
-                                        elif fast_engines_count >= 3:
-                                            condition = f"{fast_engines_count} engines under 1.0s"
-                                        elif medium_engines_count >= 3:
-                                            condition = f"{medium_engines_count} engines under 1.5s"
-                                        else:
-                                            condition = f"{engines_count} engines under 2.0s"
-                                        print(f"[DEBUG] Early return: {condition}", file=sys.stderr)
+                                # Ask and Bing are NEVER counted towards the required engine threshold
+                                valid_engines = sum(1 for name, res in completed_engines.items() if name not in ['ask', 'bing'] and len(res) > 0)
+                                
+                                bing_results = completed_engines.get('bing', [])
+                                ddg_results = completed_engines.get('ddg', [])
+                                startpage_results = completed_engines.get('startpage', [])
+                                vuhuv_results = completed_engines.get('vuhuv', [])
+                                yahoo_results = completed_engines.get('yahoo', [])
+                                brave_results = completed_engines.get('brave', [])
+                                ecosia_results = completed_engines.get('ecosia', [])
+                                ask_results = completed_engines.get('ask', [])
+                                
+                                # Perform merge instantly to check result count
+                                # Ask and Bing are EXCLUDED from triggering this override
+                                valid_merged = self._merge([], ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, [], debug=False)
+                                
+                                should_return = False
+                                condition = ""
+                                
+                                # 1. Override Rule: Total Merged Results (excluding Ask and Bing) >= 10
+                                if len(valid_merged) >= 10:
+                                    should_return = True
+                                    condition = f"Total valid merged results > 10 ({len(valid_merged)}) at {elapsed:.2f}s"
+                                # 2. Time-based Rules
+                                elif valid_engines >= 1 and elapsed <= 0.50:
+                                    should_return = True
+                                    condition = f"1+ valid engine at {elapsed:.2f}s (<=0.50s)"
+                                elif valid_engines >= 1 and elapsed <= 0.75:
+                                    should_return = True
+                                    condition = f"1+ valid engine at {elapsed:.2f}s (<=0.75s)"
+                                elif valid_engines >= 2 and elapsed <= 1.00:
+                                    should_return = True
+                                    condition = f"2+ valid engines at {elapsed:.2f}s (<=1.00s)"
+                                elif valid_engines >= 2 and elapsed <= 1.25:
+                                    should_return = True
+                                    condition = f"2+ valid engines at {elapsed:.2f}s (<=1.25s)"
+                                elif valid_engines >= 3 and elapsed <= 1.50:
+                                    should_return = True
+                                    condition = f"3+ valid engines at {elapsed:.2f}s (<=1.50s)"
+                                elif valid_engines >= 3 and elapsed <= 1.75:
+                                    should_return = True
+                                    condition = f"3+ valid engines at {elapsed:.2f}s (<=1.75s)"
+                                elif valid_engines >= 3 and elapsed <= 2.00:
+                                    should_return = True
+                                    condition = f"3+ valid engines at {elapsed:.2f}s (<=2.00s)"
+                                
+                                # Early return conditions
+                                if should_return:
+                                    # Calculate the FULL merged list including Ask and Bing for the final return
+                                    merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, debug)
                                     
-                                    # Set default empty results for incomplete engines
-                                    bing_results = completed_engines.get('bing', [])
-                                    ddg_results = completed_engines.get('ddg', [])
-                                    ask_results = completed_engines.get('ask', [])
-                                    startpage_results = completed_engines.get('startpage', [])
-                                    vuhuv_results = completed_engines.get('vuhuv', [])
-                                    yahoo_results = completed_engines.get('yahoo', [])
-                                    brave_results = completed_engines.get('brave', [])
-                                    ecosia_results = completed_engines.get('ecosia', [])
-                                    
-                                    # Merge and check if we have at least 10 results
-                                    merged = self._merge(bing_results, ddg_results, startpage_results, ask_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, debug)
-                                    
+                                    # Still require at least 10 results to not ruin the user experience
                                     if len(merged) >= 10:
+                                        if debug:
+                                            print(f"[DEBUG] Early return: {condition} | Total valid: {valid_engines}", file=sys.stderr)
+                                            
                                         # Don't wait for executor to close
                                         executor.shutdown(wait=False)
                                         
                                         end_time = time.time()
                                         elapsed = end_time - start_time
+                                        
+                                        slog(f"    [RMS] [+{elapsed:.4f}s] EARLY_RETURN merged={len(merged)} condition={condition if debug else 'n/a'}")
                                         
                                         if debug:
                                             print(f"[DEBUG] Final merged results: {len(merged)} - Completed in {elapsed:.2f} seconds", file=sys.stderr)
@@ -1526,74 +1557,36 @@ class RMSrespect:
                                         return merged
                                     else:
                                         if debug:
-                                            print(f"[DEBUG] Merged results ({len(merged)}) < 10, continuing to wait for more engines", file=sys.stderr)
+                                            print(f"[DEBUG] Condition '{condition}' met, but merged results ({len(merged)}) < 10, waiting for more engines", file=sys.stderr)
                             else:
                                 if debug:
                                     print(f"[DEBUG] {engine_name.capitalize()} completed in {engine_times[engine_name]:.2f}s - returned 0 results (not counted)", file=sys.stderr)
-                            
                         except Exception as e:
-                            if debug:
-                                print(f"[DEBUG] {engine_name.capitalize()} failed: {e}", file=sys.stderr)
                             completed_engines[engine_name] = []
                         break
         except:
+            slog(f"    [RMS] [+{time.time()-start_time:.4f}s] as_completed_timeout_or_exception")
             pass
         
-        # If no early return, wait for all engines
-        bing_results = []
-        ddg_results = []
-        ask_results = []
-        startpage_results = []
-        vuhuv_results = []
-        yahoo_results = []
-        brave_results = []
-        ecosia_results = []
+        # If no early return, use whatever completed so far (NO additional waiting)
+        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] FALLBACK using completed engines only")
+        bing_results = completed_engines.get('bing', [])
+        ddg_results = completed_engines.get('ddg', [])
+        startpage_results = completed_engines.get('startpage', [])
+        vuhuv_results = completed_engines.get('vuhuv', [])
+        yahoo_results = completed_engines.get('yahoo', [])
+        brave_results = completed_engines.get('brave', [])
+        ecosia_results = completed_engines.get('ecosia', [])
+        ask_results = completed_engines.get('ask', [])
         
-        try:
-            bing_results = futures['bing'].result()
-        except:
-            pass
+        executor.shutdown(wait=False)
+        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] fallback_shutdown(wait=False) bing={len(bing_results)} ddg={len(ddg_results)} ask={len(ask_results)} startpage={len(startpage_results)} vuhuv={len(vuhuv_results)} yahoo={len(yahoo_results)} brave={len(brave_results)} ecosia={len(ecosia_results)}")
         
-        try:
-            ddg_results = futures['ddg'].result()
-        except:
-            pass
-        
-        try:
-            ask_results = futures['ask'].result()
-        except:
-            pass
-        
-        try:
-            startpage_results = futures['startpage'].result()
-        except:
-            pass
-        
-        try:
-            vuhuv_results = futures['vuhuv'].result()
-        except:
-            pass
-        
-        try:
-            yahoo_results = futures['yahoo'].result()
-        except:
-            pass
-        
-        try:
-            brave_results = futures['brave'].result()
-        except:
-            pass
-        
-        try:
-            ecosia_results = futures['ecosia'].result()
-        except:
-            pass
-        
-        executor.shutdown(wait=True)
-        
-        merged = self._merge(bing_results, ddg_results, startpage_results, ask_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, debug)
+        merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, debug)
         end_time = time.time()
         elapsed = end_time - start_time
+        
+        slog(f"    [RMS] [+{elapsed:.4f}s] FALLBACK_RETURN merged={len(merged)}")
         
         if debug:
             print(f"[DEBUG] Final merged results: {len(merged)} - Completed in {elapsed:.2f} seconds", file=sys.stderr)
@@ -1603,94 +1596,126 @@ class RMSrespect:
         return merged
     
     def _search_bing(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://www.bing.com/search?q={quote(query)}&setmkt=tr-TR&cc=TR&setlang=tr&first=0'
         if debug:
             print(f"[DEBUG] Bing URL: {url}", file=sys.stderr)
         html = self.bing.fetch(url, debug)
+        slog(f"      [ENGINE:bing] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Bing HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.bing.parse(html, debug)
+            results = self.bing.parse(html, debug)
+            slog(f"      [ENGINE:bing] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
     def _search_ddg(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://duckduckgo.com/html/?q={quote(query)}'
         if debug:
             print(f"[DEBUG] DDG URL: {url}", file=sys.stderr)
         html = self.ddg.fetch(url, debug)
+        slog(f"      [ENGINE:ddg] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] DDG HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.ddg.parse(html, debug)
+            results = self.ddg.parse(html, debug)
+            slog(f"      [ENGINE:ddg] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
     def _search_startpage(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://www.startpage.com/sp/search?query={quote(query)}'
         if debug:
             print(f"[DEBUG] Startpage URL: {url}", file=sys.stderr)
         html = self.startpage.fetch(url, debug)
+        slog(f"      [ENGINE:startpage] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Startpage HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.startpage.parse(html, debug)
+            results = self.startpage.parse(html, debug)
+            slog(f"      [ENGINE:startpage] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
     def _search_ask(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://www.ask.com/web?q={quote(query)}&ad=dirN&o=740004'
         if debug:
             print(f"[DEBUG] Ask URL: {url}", file=sys.stderr)
         html = self.ask.fetch(url, debug)
+        slog(f"      [ENGINE:ask] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Ask HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.ask.parse(html, debug)
+            results = self.ask.parse(html, debug)
+            slog(f"      [ENGINE:ask] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
     def _search_vuhuv(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://vuhuv.com/veri2/?k=1&p=1&d=1&dh=0&q={quote(query)}'
         if debug:
             print(f"[DEBUG] Vuhuv URL: {url}", file=sys.stderr)
         html = self.vuhuv.fetch(url, debug)
+        slog(f"      [ENGINE:vuhuv] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Vuhuv HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.vuhuv.parse(html, debug)
+            results = self.vuhuv.parse(html, debug)
+            slog(f"      [ENGINE:vuhuv] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
     def _search_yahoo(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://search.yahoo.com/search?p={quote(query)}&fp=1'
         if debug:
             print(f"[DEBUG] Yahoo URL: {url}", file=sys.stderr)
         html = self.yahoo.fetch(url, debug)
+        slog(f"      [ENGINE:yahoo] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Yahoo HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.yahoo.parse(html, debug)
+            results = self.yahoo.parse(html, debug)
+            slog(f"      [ENGINE:yahoo] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
     def _search_brave(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://search.brave.com/search?q={quote(query)}'
         if debug:
             print(f"[DEBUG] Brave URL: {url}", file=sys.stderr)
         html = self.brave.fetch(url, debug)
+        slog(f"      [ENGINE:brave] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Brave HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.brave.parse(html, debug)
+            results = self.brave.parse(html, debug)
+            slog(f"      [ENGINE:brave] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
     def _search_ecosia(self, query: str, debug: bool = False) -> List[Dict]:
+        _t0 = time.time()
         url = f'https://www.ecosia.org/search?q={quote(query)}'
         if debug:
             print(f"[DEBUG] Ecosia URL: {url}", file=sys.stderr)
         html = self.ecosia.fetch(url, debug)
+        slog(f"      [ENGINE:ecosia] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Ecosia HTML fetched: {len(html)} chars", file=sys.stderr)
-            return self.ecosia.parse(html, debug)
+            results = self.ecosia.parse(html, debug)
+            slog(f"      [ENGINE:ecosia] parse results={len(results)} total={time.time()-_t0:.4f}s")
+            return results
         return []
     
-    def _merge(self, bing: List[Dict], ddg: List[Dict], startpage: List[Dict], ask: List[Dict], vuhuv: List[Dict], yahoo: List[Dict], brave: List[Dict], ecosia: List[Dict], debug: bool = False) -> List[Dict]:
+    def _merge(self, bing: List[Dict], ddg: List[Dict], startpage: List[Dict], vuhuv: List[Dict], yahoo: List[Dict], brave: List[Dict], ecosia: List[Dict], ask: List[Dict], debug: bool = False) -> List[Dict]:
         merged = []
         seen = {}
         

@@ -293,6 +293,7 @@ async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter:
 
     body = {
         "track_total_hits": True,
+        "_source": ["url", "title", "description", "domain", "crawled_at", "price", "favicon_url"],
         "query": body_query,
         "highlight": {
             "fields": {
@@ -309,7 +310,8 @@ async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter:
         body["sort"] = sort_clause
 
     try:
-        result = await es.search(index=INDEX_NAME, body=body)
+        # Added strict 0.75s timeout to prevent ES from blocking the event loop or causing 525 errors
+        result = await es.search(index=INDEX_NAME, body=body, request_timeout=0.75)
     except Exception as e:
         print(f"[ES] Search error for '{query}': {e}")
         return {"hits": [], "total": 0}

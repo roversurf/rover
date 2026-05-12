@@ -276,6 +276,171 @@ const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMen
   );
 });
 
+// News Section Component - Fetches from Vertex API
+function NewsSection() {
+  const { t, lang } = useTranslation();
+  const [news, setNews] = useState<Array<{
+    id: string;
+    publishedAt: string;
+    imageUrl: string;
+    translations: Record<string, { title: string; summary?: string; content?: string }>;
+    references?: string[];
+    cover?: Record<string, string>;
+  }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const fetchNews = useCallback(async () => {
+    console.log('[NEWS] Starting fetch...');
+    try {
+      // 1. Get signed URL for news JSON via Rover proxy
+      console.log('[NEWS] Fetching signed URL via proxy...');
+      const vertexApiUrl = 'https://europe-west1-vertex-ai-1618.cloudfunctions.net/getNewsCacheUrl';
+      const response = await fetch(`${API.fetch}?url=${encodeURIComponent(vertexApiUrl)}`);
+      
+      console.log('[NEWS] Proxy response:', response.ok, response.status);
+      if (!response.ok) throw new Error('Proxy Error');
+      
+      const proxyText = await response.text();
+      console.log('[NEWS] Proxy returned:', proxyText.substring(0, 200));
+      
+      // Parse the proxied response
+      const jsonResponse = JSON.parse(proxyText);
+      const signedUrl = jsonResponse.result?.signedUrl;
+      console.log('[NEWS] Got signed URL:', signedUrl);
+      
+      if (!signedUrl) throw new Error('No signed URL');
+
+      // 2. Fetch news data via proxy
+      console.log('[NEWS] Fetching news data via proxy...');
+      const newsResponse = await fetch(`${API.fetch}?url=${encodeURIComponent(signedUrl)}`);
+      console.log('[NEWS] News data response:', newsResponse.ok, newsResponse.status);
+      if (!newsResponse.ok) throw new Error('Failed to fetch news');
+      
+      const articles = await newsResponse.json();
+      console.log('[NEWS] Got articles:', articles.length);
+      
+      // 3. Sort by date and get images
+      const sorted = articles.sort((a: { publishedAt: string }, b: { publishedAt: string }) => 
+        new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+      );
+
+      // 4. Fetch images for each article via proxy
+      console.log('[NEWS] Fetching images via proxy...');
+      const withImages = await Promise.all(sorted.map(async (article: { cover?: Record<string, string>; [key: string]: unknown }) => {
+        const coverPath = article.cover?.[lang] || article.cover?.['en'] || article.cover?.[Object.keys(article.cover)[0]];
+        let imageUrl = '/rover-logo.png';
+        
+        if (coverPath) {
+          try {
+            const imgApiUrl = 'https://europe-west1-vertex-ai-1618.cloudfunctions.net/getCoverDownloadUrl';
+            const imgResponse = await fetch(`${API.fetch}?url=${encodeURIComponent(imgApiUrl)}`);
+            
+            if (imgResponse.ok) {
+              const imgText = await imgResponse.text();
+              const imgJson = JSON.parse(imgText);
+              imageUrl = imgJson.result?.signedUrl || imageUrl;
+            }
+          } catch (e) {
+            console.warn('[NEWS] Image fetch failed', e);
+          }
+        }
+        
+        return { ...article, imageUrl };
+      }));
+
+      console.log('[NEWS] Setting news state with', withImages.length, 'articles');
+      setNews(withImages);
+      setLoading(false);
+      console.log('[NEWS] Done!');
+    } catch (error) {
+      console.error('[NEWS] Fetch failed:', error);
+      setLoading(false);
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    fetchNews();
+  }, [fetchNews]);
+
+  if (loading) {
+    return (
+      <div className="w-full max-w-2xl mt-12 text-center">
+        <div className="text-gray-400">Haberler yükleniyor...</div>
+      </div>
+    );
+  }
+
+  if (news.length === 0) return null;
+
+  return (
+    <div className="w-full max-w-2xl mt-12">
+      <h2 className="text-2xl sm:text-3xl font-bold text-white mb-6 text-center">
+        {t("news_title")}
+      </h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {news.map((article) => {
+          const content = article.translations[lang] || article.translations['en'];
+          if (!content) return null;
+
+          const date = new Date(article.publishedAt).toLocaleDateString(lang, {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+          });
+
+          const isExpanded = expandedId === article.id;
+          const summary = content.summary || (content.content ? content.content.substring(0, 100) + '...' : '');
+
+          return (
+            <div
+              key={article.id}
+              onClick={() => setExpandedId(isExpanded ? null : article.id)}
+              className="group cursor-pointer rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all overflow-hidden"
+            >
+              {article.imageUrl && (
+                <div className="w-full h-32 sm:h-40 overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={article.imageUrl}
+                    alt={content.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    onError={(e) => { (e.target as HTMLImageElement).src = '/rover-logo.png'; }}
+                  />
+                </div>
+              )}
+              <div className="p-4">
+                <div className="text-[10px] text-gray-500 mb-2">{date}</div>
+                <h3 className="text-sm font-bold text-white group-hover:text-blue-400 transition-colors mb-2 line-clamp-2">
+                  {content.title}
+                </h3>
+                {!isExpanded ? (
+                  <p className="text-xs text-gray-400 line-clamp-2">{summary}</p>
+                ) : (
+                  <div className="text-xs text-gray-300 space-y-2">
+                    <p className="whitespace-pre-line">{content.content || summary}</p>
+                    {article.references && article.references.length > 0 && (
+                      <a
+                        href={article.references[0]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-block mt-2 px-3 py-1 text-[10px] font-bold uppercase tracking-wider bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 rounded-lg transition-colors"
+                      >
+                        {t("read_more")} →
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const { t } = useTranslation();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -617,6 +782,9 @@ export default function Home() {
             );
           })()}
         </div>
+
+        {/* News Section - Vertex API Integration */}
+        <NewsSection />
       </motion.div>
 
       {/* Footer */}

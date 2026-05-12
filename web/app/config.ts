@@ -29,6 +29,7 @@ export const API = {
     favicon: `${API_BASE_URL}/favicon`,
     faviconColor: `${API_BASE_URL}/favicon/color`,
     submitUrl: `${API_BASE_URL}/submit-url`,
+    fetch: `${API_BASE_URL}/fetch`,
 };
 
 // App Branding

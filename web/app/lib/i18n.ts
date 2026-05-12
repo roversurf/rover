@@ -6,6 +6,7 @@ export type LanguageCode = "tr" | "it" | "es" | "nl" | "ar" | "ko" | "de" | "fr"
 
 export const translations: Record<LanguageCode, Record<string, string>> = {
     tr: {
+        news_title: "Haberler",
         settings: "Ayarlar",
         appearance: "Görünüm",
         theme: "Tema",
@@ -341,6 +342,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Ekle"
     },
     en: {
+        news_title: "News",
         settings: "Settings",
         appearance: "Appearance",
         theme: "Theme",
@@ -674,6 +676,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Add"
     },
     it: {
+        news_title: "Notizie",
         settings: "Impostazioni",
         appearance: "Aspetto",
         theme: "Tema",
@@ -1006,6 +1009,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Aggiungi"
     },
     es: {
+        news_title: "Noticias",
         settings: "Ajustes",
         appearance: "Apariencia",
         theme: "Tema",
@@ -1289,6 +1293,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Añadir"
     },
     nl: {
+        news_title: "Nieuws",
         settings: "Instellingen",
         appearance: "Weergave",
         theme: "Thema",
@@ -1622,6 +1627,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Toevoegen"
     },
     de: {
+        news_title: "Nachrichten",
         settings: "Einstellungen",
         appearance: "Erscheinungsbild",
         theme: "Design",
@@ -1949,6 +1955,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Hinzufügen"
     },
     fr: {
+        news_title: "Actualités",
         settings: "Paramètres",
         appearance: "Apparence",
         theme: "Thème",
@@ -2241,6 +2248,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Ajouter"
     },
     pt: {
+        news_title: "Notícias",
         settings: "Configurações",
         appearance: "Aparência",
         theme: "Tema",
@@ -2534,6 +2542,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Adicionar"
     },
     ru: {
+        news_title: "Новости",
         settings: "Настройки",
         appearance: "Внешний вид",
         theme: "Тема",
@@ -2860,6 +2869,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Добавить"
     },
     ar: {
+        news_title: "الأخبار",
         settings: "الإعدادات",
         appearance: "المظهر",
         theme: "السمة",
@@ -3186,6 +3196,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "إضافة"
     },
     ko: {
+        news_title: "뉴스",
         settings: "설정",
         appearance: "모양",
         theme: "테마",
@@ -3512,6 +3523,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "추가"
     },
     ja: {
+        news_title: "ニュース",
         settings: "設定",
         appearance: "外観",
         theme: "テーマ",
@@ -3838,6 +3850,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "追加"
     },
     zh: {
+        news_title: "新闻",
         settings: "设置",
         appearance: "外观",
         theme: "主题",
@@ -4164,6 +4177,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "添加"
     },
     az: {
+        news_title: "Xəbərlər",
         settings: "Tənzimləmələr",
         appearance: "Görünüş",
         theme: "Mövzu",
@@ -4489,6 +4503,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Əlavə Et"
     },
     ku: {
+        news_title: "Nûçe",
         settings: "Mîhengan",
         appearance: "Dîmen",
         theme: "Tem",
@@ -4813,6 +4828,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "Zêde Bike"
     },
     hi: {
+        news_title: "समाचार",
         settings: "सेटिंग्स",
         appearance: "रूप",
         theme: "थीम",
@@ -5146,6 +5162,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         add_site_button: "जोड़ें"
     },
     id: {
+        news_title: "Berita",
         settings: "Pengaturan",
         appearance: "Penampilan",
         theme: "Tema",

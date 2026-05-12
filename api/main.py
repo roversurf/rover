@@ -136,6 +136,51 @@ async def lifespan(app: FastAPI):
         await ensure_index()
     except Exception as e:
         print(f"[ES] Warning: Could not connect to ElasticSearch: {e}")
+    print("Warming up MetaSearch engine...")
+    try:
+        from api.routers.web import _meta_search
+        print(f"MetaSearch ready: {type(_meta_search).__name__}")
+    except Exception as e:
+        print(f"[METASEARCH] Warning: Could not warm up MetaSearch: {e}")
+    
+    # Expand default asyncio executor so concurrent searches don't queue up
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    loop = asyncio.get_event_loop()
+    loop.set_default_executor(ThreadPoolExecutor(max_workers=200))
+    print("Default asyncio executor set to 200 threads.")
+    
+    # Warm up EVERYTHING: DB pool, ES cache, HTTP sessions, spellcheck, metasearch threads
+    print("Running warm-up search to pre-heat all connections...")
+    try:
+        from lib.search_engine import search_pages
+        from api.spellcheck import spell_checker
+        
+        # Warm up spellcheck DB (dictionary table + pg_trgm)
+        try:
+            await asyncio.wait_for(spell_checker.check("warmup", "en"), timeout=2.0)
+        except Exception:
+            pass
+        print("  Spellcheck warmed up.")
+        
+        # Warm up ElasticSearch
+        try:
+            await search_pages(query="warmup", offset=0, size=1)
+        except Exception:
+            pass
+        print("  ElasticSearch warmed up.")
+        
+        # Warm up MetaSearch HTTP sessions (external engines)
+        try:
+            await asyncio.to_thread(_meta_search.search, "warmup")
+        except Exception:
+            pass
+        print("  MetaSearch HTTP sessions warmed up.")
+        
+        print("Warm-up complete. All connections hot.")
+    except Exception as e:
+        print(f"[WARMUP] Warning: {e}")
+    
     yield
     print("Closing connections...")
     await Database.close_pool()

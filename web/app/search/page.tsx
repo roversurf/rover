@@ -26,1243 +26,1293 @@ import { useTranslation } from "../lib/i18n";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const checkIsQuestion = (text: string) => {
-    const lower = text.trim().toLowerCase();
-    return lower.endsWith("?") || /^(what|how|why|who|where|when|can|is|are|do|does) /.test(lower);
+  const lower = text.trim().toLowerCase();
+  return lower.endsWith("?") || /^(what|how|why|who|where|when|can|is|are|do|does) /.test(lower);
 };
 
 const isKnownLanguage = (val: string) => {
-    const lower = val.trim().toLowerCase();
-    if (!lower) return false;
-    return !!LANGUAGE_ALIASES[lower];
+  const lower = val.trim().toLowerCase();
+  if (!lower) return false;
+  return !!LANGUAGE_ALIASES[lower];
 };
 
 type Result = {
-    title: string;
-    url: string;
-    snippet: string;
-    score: number;
-    favicon_url?: string;
+  title: string;
+  url: string;
+  snippet: string;
+  score: number;
+  favicon_url?: string;
 };
 
 interface ImageResult {
-    url: string;
-    alt: string;
-    page_url: string;
-    page_title: string;
-    is_adult?: boolean;
+  url: string;
+  alt: string;
+  page_url: string;
+  page_title: string;
+  is_adult?: boolean;
 }
 
 interface VideoResult {
-    url: string;
-    title: string;
-    thumbnail_url?: string;
-    page_url: string;
-    duration?: string;
-    source?: string;
+  url: string;
+  title: string;
+  thumbnail_url?: string;
+  page_url: string;
+  duration?: string;
+  source?: string;
 }
 
 interface NewsResult {
-    url: string;
-    title: string;
-    snippet: string;
-    source: string;
-    date: string;
+  url: string;
+  title: string;
+  snippet: string;
+  source: string;
+  date: string;
 }
 
 interface DictionaryMeaning {
-    partOfSpeech: string;
-    definition: string;
-    example?: string;
-    synonyms?: string[];
+  partOfSpeech: string;
+  definition: string;
+  example?: string;
+  synonyms?: string[];
 }
 
 interface DictionaryPanel {
-    word: string;
-    phonetic?: string;
-    lang_code?: string;
-    meanings: DictionaryMeaning[];
-    etymology?: string;
+  word: string;
+  phonetic?: string;
+  lang_code?: string;
+  meanings: DictionaryMeaning[];
+  etymology?: string;
 }
 
 interface KnowledgePanelData {
-    title: string;
-    url: string;
-    description?: string;
-    image_url?: string;
-    facts?: Record<string, string[]>;
+  title: string;
+  url: string;
+  description?: string;
+  image_url?: string;
+  facts?: Record<string, string[]>;
 }
 
 // Knowledge Panel Component
 function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
-    const { t, isRtl } = useTranslation();
-    if (!data) return null;
-    const facts = data.facts && typeof data.facts === 'object' ? data.facts : {};
-    const factEntries = Object.entries(facts) as [string, string[]][];
+  const { t, isRtl } = useTranslation();
+  if (!data) return null;
+  const facts = data.facts && typeof data.facts === 'object' ? data.facts : {};
+  const factEntries = Object.entries(facts) as [string, string[]][];
 
-    return (
-        <motion.div
-            initial={{ opacity: 0, x: isRtl ? -20 : 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className={clsx("w-full lg:w-[480px] shrink-0", isRtl && "text-right")}
-            dir={isRtl ? "rtl" : "ltr"}
-        >
-            <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl sticky top-32">
-                {data.image_url && (
-                    <div className="relative aspect-[11/10.4] w-full bg-[#1a1a1a] overflow-hidden">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                            src={data.image_url}
-                            alt={data.title}
-                            className="w-full h-full object-cover transition-opacity duration-500 opacity-0"
-                            style={{ objectPosition: 'center 2.6%' }}
-                            onLoad={(e) => (e.currentTarget.classList.remove('opacity-0'))}
-                        />
-                        <div className="absolute inset-0 bg-white/5 animate-pulse" />
-                        <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[rgb(26,26,26)] via-[rgb(26,26,26)/0.8] to-transparent z-10" />
-                    </div>
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: isRtl ? -20 : 20 }}
+      animate={{ opacity: 1, x: 0 }}
+      className={clsx("w-full lg:w-[480px] shrink-0", isRtl && "text-right")}
+      dir={isRtl ? "rtl" : "ltr"}
+    >
+      <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl sticky top-32">
+        {data.image_url && (
+          <div className="relative aspect-[11/10.4] w-full bg-[#1a1a1a] overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={data.image_url}
+              alt={data.title}
+              className="w-full h-full object-cover transition-opacity duration-500 opacity-0"
+              style={{ objectPosition: 'center 2.6%' }}
+              onLoad={(e) => (e.currentTarget.classList.remove('opacity-0'))}
+            />
+            <div className="absolute inset-0 bg-white/5 animate-pulse" />
+            <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[rgb(26,26,26)] via-[rgb(26,26,26)/0.8] to-transparent z-10" />
+          </div>
+        )}
+        <div className="p-6 sm:p-8 relative pt-6">
+          <h2 className="text-2xl sm:text-[28px] font-semibold text-white mb-3 tracking-tight leading-tight">{data.title}</h2>
+          {(() => {
+            if (!data.description) return null;
+
+            // Smart Regex-based Truncation (Improved 4x)
+            // 1. Normalize whitespace
+            const cleanDesc = data.description.trim().replace(/\s+/g, ' ');
+
+            const SOFT_LIMIT = 500;
+            let text = cleanDesc;
+            let isTruncated = false;
+
+            if (text.length > SOFT_LIMIT) {
+              // Try to find the last sentence end (., !, ?, or :) within the first 650 chars
+              // but at least try to keep it around 500.
+              const head = text.substring(0, 650);
+              const sentenceMatch = head.match(/.*[.!?:]\s/);
+
+              if (sentenceMatch && sentenceMatch[0].length >= 300) {
+                text = sentenceMatch[0].trim();
+                isTruncated = true;
+              } else {
+                // Fallback: trunc at word boundary
+                const wordMatch = head.substring(0, SOFT_LIMIT).match(/.*?\s/g);
+                if (wordMatch) {
+                  text = head.substring(0, SOFT_LIMIT).match(/.*\s/)?.[0].trim() || head.substring(0, SOFT_LIMIT);
+                  isTruncated = true;
+                }
+              }
+            }
+
+            return (
+              <p className="text-[#bdc1c6] text-[14px] leading-relaxed mb-5 font-normal max-h-[260px] overflow-y-auto pr-1" style={{ scrollbarWidth: 'thin', scrollbarColor: '#3c4043 transparent' }}>
+                {text}
+                {isTruncated && (
+                  <a href={data.url} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300 ml-1 font-bold underline-offset-4 hover:underline">
+                    {t("read_more")}
+                  </a>
                 )}
-                <div className="p-6 sm:p-8 relative pt-6">
-                    <h2 className="text-2xl sm:text-[28px] font-semibold text-white mb-3 tracking-tight leading-tight">{data.title}</h2>
-                    {(() => {
-                            if (!data.description) return null;
-                            
-                            // Smart Regex-based Truncation (Improved 4x)
-                            // 1. Normalize whitespace
-                            const cleanDesc = data.description.trim().replace(/\s+/g, ' ');
-                            
-                            const SOFT_LIMIT = 500;
-                            let text = cleanDesc;
-                            let isTruncated = false;
+              </p>
+            );
+          })()}
 
-                            if (text.length > SOFT_LIMIT) {
-                                // Try to find the last sentence end (., !, ?, or :) within the first 650 chars
-                                // but at least try to keep it around 500.
-                                const head = text.substring(0, 650);
-                                const sentenceMatch = head.match(/.*[.!?:]\s/);
-                                
-                                if (sentenceMatch && sentenceMatch[0].length >= 300) {
-                                    text = sentenceMatch[0].trim();
-                                    isTruncated = true;
-                                } else {
-                                    // Fallback: trunc at word boundary
-                                    const wordMatch = head.substring(0, SOFT_LIMIT).match(/.*?\s/g);
-                                    if (wordMatch) {
-                                        text = head.substring(0, SOFT_LIMIT).match(/.*\s/)?.[0].trim() || head.substring(0, SOFT_LIMIT);
-                                        isTruncated = true;
-                                    }
-                                }
-                            }
-
-                            return (
-                                <p className="text-[#bdc1c6] text-[14px] leading-relaxed mb-5 font-normal max-h-[260px] overflow-y-auto pr-1" style={{ scrollbarWidth: 'thin', scrollbarColor: '#3c4043 transparent' }}>
-                                    {text}
-                                    {isTruncated && (
-                                        <a href={data.url} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300 ml-1 font-bold underline-offset-4 hover:underline">
-                                            {t("read_more")}
-                                        </a>
-                                    )}
-                                </p>
-                            );
-                        })()}
-
-                    {factEntries.length > 0 && (
-                        <div className="border-t border-white/10 pt-4 mb-4">
-                            <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-500 mb-3">{t("quick_facts")}</h3>
-                            <div className="divide-y divide-white/5">
-                                {factEntries
-                                    .map(([label, values]) => (
-                                        <div key={label} className="flex flex-col sm:flex-row gap-1 sm:gap-3 py-3 items-baseline">
-                                            <span className="text-[12px] text-gray-500 font-bold sm:font-medium shrink-0 w-full sm:w-[110px] uppercase sm:normal-case tracking-wider sm:tracking-normal">{label}</span>
-                                            <div className="flex flex-wrap gap-x-1.5 gap-y-1 text-[13px] text-[#dadce0] font-normal leading-snug">
-                                                {values.map((v, i) => {
-                                                    const isDate = /^\d{4}-\d{2}-\d{2}$|^\d{4}$|[a-zA-Z]+\s\d{1,2},?\s\d{4}/.test(v);
-                                                    return (
-                                                        <span key={i}>
-                                                            {isDate ? (
-                                                                <span className="text-[#dadce0]">{v}</span>
-                                                            ) : (
-                                                                <a
-                                                                    href={`/search?q=${encodeURIComponent(v)}`}
-                                                                    className="text-blue-400 hover:text-blue-300 transition-colors"
-                                                                >
-                                                                    {v}
-                                                                </a>
-                                                            )}
-                                                            {i < values.length - 1 && <span className="text-gray-600">,</span>}
-                                                        </span>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-                                    ))}
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="border-t border-white/10 pt-4 flex justify-end">
-                        <a
-                            href={data.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 font-medium transition-colors"
-                        >
-                            {t("wikipedia")}
-                            <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
+          {factEntries.length > 0 && (
+            <div className="border-t border-white/10 pt-4 mb-4">
+              <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-500 mb-3">{t("quick_facts")}</h3>
+              <div className="divide-y divide-white/5">
+                {factEntries
+                  .map(([label, values]) => (
+                    <div key={label} className="flex flex-col sm:flex-row gap-1 sm:gap-3 py-3 items-baseline">
+                      <span className="text-[12px] text-gray-500 font-bold sm:font-medium shrink-0 w-full sm:w-[110px] uppercase sm:normal-case tracking-wider sm:tracking-normal">{label}</span>
+                      <div className="flex flex-wrap gap-x-1.5 gap-y-1 text-[13px] text-[#dadce0] font-normal leading-snug">
+                        {values.map((v, i) => {
+                          const isDate = /^\d{4}-\d{2}-\d{2}$|^\d{4}$|[a-zA-Z]+\s\d{1,2},?\s\d{4}/.test(v);
+                          return (
+                            <span key={i}>
+                              {isDate ? (
+                                <span className="text-[#dadce0]">{v}</span>
+                              ) : (
+                                <a
+                                  href={`/search?q=${encodeURIComponent(v)}`}
+                                  className="text-blue-400 hover:text-blue-300 transition-colors"
+                                >
+                                  {v}
+                                </a>
+                              )}
+                              {i < values.length - 1 && <span className="text-gray-600">,</span>}
+                            </span>
+                          );
+                        })}
+                      </div>
                     </div>
-                </div>
+                  ))}
+              </div>
             </div>
-        </motion.div>
-    );
+          )}
+
+          <div className="border-t border-white/10 pt-4 flex justify-end">
+            <a
+              href={data.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 font-medium transition-colors"
+            >
+              {t("wikipedia")}
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
 }
 
 // Helper component for highlighting text ("fosforlu" effect)
 function HighlightedText({ text, highlight }: { text: string; highlight: string }) {
-    if (!highlight.trim()) return <>{text}</>;
+  if (!highlight.trim()) return <>{text}</>;
 
-    const terms = highlight.trim().split(/\s+/).filter(w => w.length > 2).map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    if (terms.length === 0) return <>{text}</>;
+  const terms = highlight.trim().split(/\s+/).filter(w => w.length > 2).map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (terms.length === 0) return <>{text}</>;
 
-    const regex = new RegExp(`(${terms.join('|')})`, 'gi');
-    const parts = text.split(regex);
+  const regex = new RegExp(`(${terms.join('|')})`, 'gi');
+  const parts = text.split(regex);
 
-    return (
-        <>
-            {parts.map((part, i) =>
-                regex.test(part) ? (
-                    <strong key={i} className="font-bold text-white bg-white/5 py-0.5 px-1 rounded-sm">
-                        {part}
-                    </strong>
-                ) : (
-                    <span key={i}>{part}</span>
-                )
-            )}
-        </>
-    );
+  return (
+    <>
+      {parts.map((part, i) =>
+        regex.test(part) ? (
+          <strong key={i} className="font-bold text-white bg-white/5 py-0.5 px-1 rounded-sm">
+            {part}
+          </strong>
+        ) : (
+          <span key={i}>{part}</span>
+        )
+      )}
+    </>
+  );
 }
 
 // Normalize URL for consistent cache key
 function normalizeUrl(url: string): string {
-    try {
-        const u = new URL(url);
-        return u.origin.replace(/\/$/, '').toLowerCase();
-    } catch {
-        return url.toLowerCase();
-    }
+  try {
+    const u = new URL(url);
+    return u.origin.replace(/\/$/, '').toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
 }
 
 // Favicon component with instant localStorage cache + background update
-function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: { 
-    pageUrl: string, 
-    dbFaviconUrl: string, 
-    onColorFound?: (color: string | null) => void,
-    onStatusChange?: (failed: boolean) => void
+function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: {
+  pageUrl: string,
+  dbFaviconUrl: string,
+  onColorFound?: (color: string | null) => void,
+  onStatusChange?: (failed: boolean) => void
 }) {
-    const [failed, setFailed] = useState(false);
-    const [src, setSrc] = useState("");
-    const hostname = new URL(pageUrl).hostname;
+  const [failed, setFailed] = useState(false);
+  const [src, setSrc] = useState("");
+  const hostname = new URL(pageUrl).hostname;
 
-    useEffect(() => {
-        // Normalize URL for cache key (same as ShortcutFavicon)
-        const normalizedUrl = normalizeUrl(pageUrl);
-        const cacheKey = `favicon_${normalizedUrl}`;
-        const colorKey = `favicon_color_${normalizedUrl}`;
-        
-        console.log(`[SEARCH-FAVICON] cacheKey: ${cacheKey}`);
+  useEffect(() => {
+    // Normalize URL for cache key (same as ShortcutFavicon)
+    const normalizedUrl = normalizeUrl(pageUrl);
+    const cacheKey = `favicon_${normalizedUrl}`;
+    const colorKey = `favicon_color_${normalizedUrl}`;
 
-        // 1. INSTANT: Load from localStorage FIRST
-        let hasCache = false;
-        try {
-            const cached = localStorage.getItem(cacheKey);
-            const cachedColor = localStorage.getItem(colorKey);
-            if (cached) {
-                console.log(`[SEARCH-FAVICON] Cache hit: ${normalizedUrl}`);
-                setSrc(cached);
-                hasCache = true;
-                if (cachedColor) onColorFound?.(cachedColor);
-            }
-        } catch {}
+    console.log(`[SEARCH-FAVICON] cacheKey: ${cacheKey}`);
 
-        // 2. If no cache, use dbFaviconUrl as fallback
-        if (!hasCache && dbFaviconUrl) {
-            const initial = dbFaviconUrl.startsWith('http://') 
-                ? dbFaviconUrl.replace('http://', 'https://') 
-                : dbFaviconUrl;
-            console.log(`[SEARCH-FAVICON] Using DB favicon: ${normalizedUrl}`);
-            setSrc(initial);
-        }
+    // 1. INSTANT: Load from localStorage FIRST
+    let hasCache = false;
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      const cachedColor = localStorage.getItem(colorKey);
+      if (cached) {
+        console.log(`[SEARCH-FAVICON] Cache hit: ${normalizedUrl}`);
+        setSrc(cached);
+        hasCache = true;
+        if (cachedColor) onColorFound?.(cachedColor);
+      }
+    } catch { }
 
-        // 3. BACKGROUND: Always fetch fresh data with proxy fallback
-        console.log(`[SEARCH-FAVICON] Background fetch: ${normalizedUrl}`);
-        fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
-            .then(res => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return res.json();
-            })
-            .then(data => {
-                console.log(`[SEARCH-FAVICON] Fresh data received: ${normalizedUrl}`, data);
-                if (data.url) {
-                    try {
-                        localStorage.setItem(cacheKey, data.url);
-                        if (data.color) localStorage.setItem(colorKey, data.color);
-                    } catch {}
-                    
-                    // Only update src if it's not already a proxy URL
-                    if (!src.includes('proxy=true')) {
-                        setSrc(data.url);
-                    }
-                }
-                if (data.color) onColorFound?.(data.color);
-            })
-            .catch((err) => {
-                console.error(`[SEARCH-FAVICON] Fetch failed: ${normalizedUrl}:`, err.message);
-                if (!src) setFailed(true);
-            });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pageUrl, dbFaviconUrl, onColorFound]);
-
-    const handleError = () => {
-        console.error(`[SEARCH-FAVICON] Image load failed: ${src}`);
-        
-        // Check if already using proxy
-        if (src.includes('proxy=true')) {
-            console.error(`[SEARCH-FAVICON] Proxy also failed, giving up`);
-            setFailed(true);
-            onStatusChange?.(true);
-            onColorFound?.(null);
-            return;
-        }
-        
-        // Try proxy fallback (use /api/favicon, not /api/favicon/color)
-        console.error(`[SEARCH-FAVICON] Attempting proxy fallback...`);
-        const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
-        console.log(`[SEARCH-FAVICON] Proxy URL: ${proxySrc}`);
-        setSrc(proxySrc);
-    };
-
-    useEffect(() => {
-        if (!failed) onStatusChange?.(false);
-    }, [failed, onStatusChange]);
-
-    if (failed || !src) {
-        return (
-            <span className="text-[10px] font-bold text-gray-400 uppercase flex items-center justify-center w-4 h-4">
-                {hostname.charAt(0)}
-            </span>
-        );
+    // 2. If no cache, use dbFaviconUrl as fallback
+    if (!hasCache && dbFaviconUrl) {
+      const initial = dbFaviconUrl.startsWith('http://')
+        ? dbFaviconUrl.replace('http://', 'https://')
+        : dbFaviconUrl;
+      console.log(`[SEARCH-FAVICON] Using DB favicon: ${normalizedUrl}`);
+      setSrc(initial);
     }
 
+    // 3. BACKGROUND: Always fetch fresh data with proxy fallback
+    console.log(`[SEARCH-FAVICON] Background fetch: ${normalizedUrl}`);
+    fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        console.log(`[SEARCH-FAVICON] Fresh data received: ${normalizedUrl}`, data);
+        if (data.url) {
+          try {
+            localStorage.setItem(cacheKey, data.url);
+            if (data.color) localStorage.setItem(colorKey, data.color);
+          } catch { }
+
+          // Only update src if it's not already a proxy URL
+          if (!src.includes('proxy=true')) {
+            setSrc(data.url);
+          }
+        }
+        if (data.color) onColorFound?.(data.color);
+      })
+      .catch((err) => {
+        console.error(`[SEARCH-FAVICON] Fetch failed: ${normalizedUrl}:`, err.message);
+        if (!src) setFailed(true);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageUrl, dbFaviconUrl, onColorFound]);
+
+  const handleError = () => {
+    console.error(`[SEARCH-FAVICON] Image load failed: ${src}`);
+
+    // Check if already using proxy
+    if (src.includes('proxy=true')) {
+      console.error(`[SEARCH-FAVICON] Proxy also failed, giving up`);
+      setFailed(true);
+      onStatusChange?.(true);
+      onColorFound?.(null);
+      return;
+    }
+
+    // Try proxy fallback (use /api/favicon, not /api/favicon/color)
+    console.error(`[SEARCH-FAVICON] Attempting proxy fallback...`);
+    const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
+    console.log(`[SEARCH-FAVICON] Proxy URL: ${proxySrc}`);
+    setSrc(proxySrc);
+  };
+
+  useEffect(() => {
+    if (!failed) onStatusChange?.(false);
+  }, [failed, onStatusChange]);
+
+  if (failed || !src) {
     return (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-            src={src}
-            alt=""
-            className="w-4 h-4 object-contain"
-            crossOrigin="anonymous"
-            onError={handleError}
-        />
+      <span className="text-[10px] font-bold text-gray-400 uppercase flex items-center justify-center w-4 h-4">
+        {hostname.charAt(0)}
+      </span>
     );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      className="w-4 h-4 object-contain"
+      crossOrigin="anonymous"
+      onError={handleError}
+    />
+  );
+}
+
+// Format breadcrumb from URL
+function formatBreadcrumb(url: string): string {
+  try {
+    const urlObj = new URL(url);
+    const hostname = urlObj.hostname.replace('www.', '');
+    const path = urlObj.pathname;
+    
+    if (path === '/' || path === '') {
+      return hostname;
+    }
+    
+    // Split path into segments
+    const segments = path.split('/').filter(s => s);
+    
+    // Process each segment
+    const processedSegments = segments.map(segment => {
+      // If segment is too long, truncate it
+      if (segment.length > 15) {
+        return '...';
+      }
+      return segment;
+    });
+    
+    // Join with " > " separator
+    return `${hostname} > ${processedSegments.join(' > ')}`;
+  } catch {
+    return url;
+  }
 }
 
 // Result card component
 function ResultCard({ result, query }: { result: Result, query: string }) {
-    const { t, isRtl } = useTranslation();
-    let faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
-    if (faviconUrl.startsWith('http://')) {
-        faviconUrl = faviconUrl.replace('http://', 'https://');
-    }
-    const hostname = new URL(result.url).hostname.replace('www.', '');
+  const { t, isRtl } = useTranslation();
+  let faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
+  if (faviconUrl.startsWith('http://')) {
+    faviconUrl = faviconUrl.replace('http://', 'https://');
+  }
+  const hostname = new URL(result.url).hostname.replace('www.', '');
+  const breadcrumb = formatBreadcrumb(result.url);
 
-    const [visitCount, setVisitCount] = useState(0);
-    const [cardColor, setCardColor] = useState<string | null>(null);
-    const [isIconFailed, setIsIconFailed] = useState(false);
+  const [visitCount, setVisitCount] = useState(0);
+  const [cardColor, setCardColor] = useState<string | null>(null);
+  const [isIconFailed, setIsIconFailed] = useState(false);
 
-    useEffect(() => {
-        try {
-            const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}");
-            const threeDaysAgo = Date.now() - (3 * 24 * 60 * 60 * 1000);
-            const clicks = Array.isArray(history[result.url]) ? history[result.url] : [];
-            const validClicks = clicks.filter((t: number) => t > threeDaysAgo);
-            setVisitCount(validClicks.length);
-        } catch { }
-    }, [result.url]);
+  useEffect(() => {
+    try {
+      const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}");
+      const threeDaysAgo = Date.now() - (3 * 24 * 60 * 60 * 1000);
+      const clicks = Array.isArray(history[result.url]) ? history[result.url] : [];
+      const validClicks = clicks.filter((t: number) => t > threeDaysAgo);
+      setVisitCount(validClicks.length);
+    } catch { }
+  }, [result.url]);
 
-    const trackClick = () => {
-        try {
-            const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}");
-            const now = Date.now();
-            const threeDaysAgo = now - (3 * 24 * 60 * 60 * 1000);
-            
-            const clicks = Array.isArray(history[result.url]) ? history[result.url] : [];
-            const validClicks = clicks.filter((t: number) => t > threeDaysAgo);
-            validClicks.push(now);
-            
-            history[result.url] = validClicks;
-            localStorage.setItem("rover_click_history", JSON.stringify(history));
-            setVisitCount(validClicks.length);
+  const trackClick = () => {
+    try {
+      const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}");
+      const now = Date.now();
+      const threeDaysAgo = now - (3 * 24 * 60 * 60 * 1000);
 
-            let region = "global";
-            const raw = localStorage.getItem("rover_settings");
-            if (raw) region = JSON.parse(raw).region || "global";
+      const clicks = Array.isArray(history[result.url]) ? history[result.url] : [];
+      const validClicks = clicks.filter((t: number) => t > threeDaysAgo);
+      validClicks.push(now);
 
-            fetch("/api/track", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ query: query, url: result.url, region: region, type: "click" })
-            }).catch(() => console.error("Track failed"));
-        } catch { }
-    };
+      history[result.url] = validClicks;
+      localStorage.setItem("rover_click_history", JSON.stringify(history));
+      setVisitCount(validClicks.length);
 
-    return (
-        <motion.div
-            className="group mb-12 max-w-2xl px-4 sm:px-0"
-        >
-            <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
-                <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
-                    <div className="flex items-center gap-3 mb-2">
-                        <div 
-                            className="shortcut-container h-7 w-7 rounded-lg flex items-center justify-center overflow-hidden border border-white/5"
-                            style={{ 
-                                backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
-                            } as React.CSSProperties}
-                        >
-                            <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
-                        </div>
-                        <div className="flex flex-col">
-                            <span className="text-sm font-medium text-[#dadce0] leading-none mb-1">{hostname}</span>
-                            <span className="text-[11px] text-gray-500 truncate max-w-xs">{result.url}</span>
-                        </div>
-                    </div>
+      let region = "global";
+      const raw = localStorage.getItem("rover_settings");
+      if (raw) region = JSON.parse(raw).region || "global";
 
-                    <div className="flex items-center flex-wrap gap-3 mb-2">
-                        <a
-                            href={result.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={trackClick}
-                            className="inline-block text-[20px] font-medium text-[#8ab4f8] hover:underline transition-all leading-tight"
-                        >
-                            {result.title}
-                        </a>
-                        {visitCount >= 3 && (
-                            <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center">
-                                {t("frequently_visited") !== "frequently_visited" ? t("frequently_visited") : "Sık Ziyaret Ediyorsunuz"}
-                            </span>
-                        )}
-                    </div>
+      fetch("/api/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: query, url: result.url, region: region, type: "click" })
+      }).catch(() => console.error("Track failed"));
+    } catch { }
+  };
 
-                    <p className="text-[#bdc1c6] text-[14px] leading-relaxed line-clamp-2 font-normal">
-                        <HighlightedText text={result.snippet} highlight={query} />
-                    </p>
-                </div>
+  return (
+    <motion.div
+      className="group mb-12 max-w-2xl px-4 sm:px-0"
+    >
+      <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
+        <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
+          <div className="flex items-center gap-3 mb-2">
+            <div
+              className="shortcut-container h-7 w-7 rounded-lg flex items-center justify-center overflow-hidden border border-white/5"
+              style={{
+                backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
+              } as React.CSSProperties}
+            >
+              <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
             </div>
-        </motion.div>
-    );
+            <div className="flex flex-col">
+              <span className="text-sm font-medium text-[#dadce0] leading-none mb-1">{hostname}</span>
+              <span className="text-[11px] text-gray-500 truncate max-w-xs">{breadcrumb}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center flex-wrap gap-3 mb-2">
+            <a
+              href={result.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={trackClick}
+              className="inline-block text-[20px] font-medium text-[#8ab4f8] hover:underline transition-all leading-tight"
+            >
+              {result.title}
+            </a>
+            {visitCount >= 3 && (
+              <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center">
+                {t("frequently_visited") !== "frequently_visited" ? t("frequently_visited") : "Sık Ziyaret Ediyorsunuz"}
+              </span>
+            )}
+          </div>
+
+          <p className="text-[#bdc1c6] text-[14px] leading-relaxed line-clamp-2 font-normal">
+            <HighlightedText text={result.snippet} highlight={query} />
+          </p>
+        </div>
+      </div>
+    </motion.div>
+  );
 }
 
 // Related Searches component
 function RelatedSearches({ query }: { query: string }) {
-    const { t } = useTranslation();
-    const [related, setRelated] = useState<string[]>([]);
-    const [loading, setLoading] = useState(true);
+  const { t } = useTranslation();
+  const [related, setRelated] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        if (!query) return;
-        setLoading(true);
+  useEffect(() => {
+    if (!query) return;
+    setLoading(true);
 
-        const fetchRelated = async () => {
+    const fetchRelated = async () => {
+      try {
+        const response = await fetch(`${API.relatedSearches}?q=${encodeURIComponent(query)}`);
+        if (!response.body) return;
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+
+          for (let i = 0; i < lines.length - 1; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
             try {
-                const response = await fetch(`${API.relatedSearches}?q=${encodeURIComponent(query)}`);
-                if (!response.body) return;
-
-                const reader = response.body.getReader();
-                const decoder = new TextDecoder();
-                let buffer = "";
-
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-
-                    buffer += decoder.decode(value, { stream: true });
-                    const lines = buffer.split('\n');
-
-                    for (let i = 0; i < lines.length - 1; i++) {
-                        const line = lines[i].trim();
-                        if (!line) continue;
-                        try {
-                            const parsed = JSON.parse(line);
-                            if (parsed.data && Array.isArray(parsed.data)) {
-                                setRelated(parsed.data.slice(0, 6));
-                                if (parsed.type === "initial") {
-                                    setLoading(false);
-                                }
-                            }
-                        } catch { }
-                    }
-                    buffer = lines[lines.length - 1];
+              const parsed = JSON.parse(line);
+              if (parsed.data && Array.isArray(parsed.data)) {
+                setRelated(parsed.data.slice(0, 6));
+                if (parsed.type === "initial") {
+                  setLoading(false);
                 }
-            } catch (error) {
-                console.error("Related Searches stream error:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
+              }
+            } catch { }
+          }
+          buffer = lines[lines.length - 1];
+        }
+      } catch (error) {
+        console.error("Related Searches stream error:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-        fetchRelated();
-    }, [query]);
+    fetchRelated();
+  }, [query]);
 
-    if (loading || related.length === 0) return null;
+  if (loading || related.length === 0) return null;
 
-    return (
-        <div className="mt-20 pt-12 border-t border-white/5">
-            <h3 className="text-sm font-black uppercase text-white tracking-widest mb-8">{t("related_searches")}</h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                {related.map((term, i) => (
-                    <Link
-                        key={i}
-                        href={`/search?q=${encodeURIComponent(term)}`}
-                        className="p-6 rounded-3xl bg-white/5 border border-white/10 hover:border-blue-500/50 hover:bg-blue-600/5 transition-all flex items-center gap-4 group"
-                    >
-                        <SearchIcon className="w-4 h-4 text-gray-600 group-hover:text-blue-500 shrink-0" />
-                        <span className="text-sm font-bold text-gray-400 group-hover:text-white truncate">{term}</span>
-                    </Link>
-                ))}
-            </div>
-        </div>
-    );
+  return (
+    <div className="mt-20 pt-12 border-t border-white/5">
+      <h3 className="text-sm font-black uppercase text-white tracking-widest mb-8">{t("related_searches")}</h3>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        {related.map((term, i) => (
+          <Link
+            key={i}
+            href={`/search?q=${encodeURIComponent(term)}`}
+            className="p-6 rounded-3xl bg-white/5 border border-white/10 hover:border-blue-500/50 hover:bg-blue-600/5 transition-all flex items-center gap-4 group"
+          >
+            <SearchIcon className="w-4 h-4 text-gray-600 group-hover:text-blue-500 shrink-0" />
+            <span className="text-sm font-bold text-gray-400 group-hover:text-white truncate">{term}</span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 // Pagination Component
 function Pagination({ total, query, currentPage }: { total: number, query: string, currentPage: number }) {
-    const itemsPerPage = 20;
-    const maxPages = Math.ceil(total / itemsPerPage) || 1;
+  const itemsPerPage = 20;
+  const maxPages = Math.ceil(total / itemsPerPage) || 1;
 
-    if (maxPages <= 1) return null;
+  if (maxPages <= 1) return null;
 
-    const startPage = Math.max(1, currentPage - 2);
-    const endPage = Math.min(maxPages, startPage + 4);
+  const startPage = Math.max(1, currentPage - 2);
+  const endPage = Math.min(maxPages, startPage + 4);
 
-    const pages = [];
-    for (let i = startPage; i <= endPage; i++) pages.push(i);
+  const pages = [];
+  for (let i = startPage; i <= endPage; i++) pages.push(i);
 
-    return (
-        <div className="flex justify-center items-center gap-3 mt-20 mb-32">
-            <Link
-                href={currentPage > 1 ? `/search?q=${encodeURIComponent(query)}&page=${currentPage - 1}` : '#'}
-                className={clsx("p-4 rounded-2xl bg-[#1a1a1a] border border-white/10 text-gray-600 transition-all duration-300", currentPage > 1 ? "hover:text-white hover:bg-white/5 hover:border-white/20 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/50" : "opacity-30 pointer-events-none")}
-            >
-                <ChevronRight className="w-4 h-4 rotate-180" />
-            </Link>
-            {pages.map(p => (
-                <Link
-                    key={p}
-                    href={`/search?q=${encodeURIComponent(query)}&page=${p}`}
-                    className={clsx(
-                        "w-12 h-12 flex items-center justify-center rounded-2xl font-black text-sm transition-all duration-300",
-                        p === currentPage
-                            ? "bg-blue-600 text-white shadow-xl shadow-blue-600/30 scale-110"
-                            : "bg-[#1a1a1a] border border-white/10 text-gray-500 hover:border-blue-500/50 hover:bg-blue-600/10 hover:text-white hover:-translate-y-1 hover:shadow-xl hover:shadow-blue-500/20"
-                    )}
-                >
-                    {p}
-                </Link>
-            ))}
-            <Link
-                href={currentPage < maxPages ? `/search?q=${encodeURIComponent(query)}&page=${currentPage + 1}` : '#'}
-                className={clsx("p-4 rounded-2xl bg-[#1a1a1a] border border-white/10 text-gray-600 transition-all duration-300", currentPage < maxPages ? "hover:text-white hover:bg-white/5 hover:border-white/20 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/50" : "opacity-30 pointer-events-none")}
-            >
-                <ChevronRight className="w-4 h-4" />
-            </Link>
-        </div>
-    );
+  return (
+    <div className="flex justify-center items-center gap-3 mt-20 mb-32">
+      <Link
+        href={currentPage > 1 ? `/search?q=${encodeURIComponent(query)}&page=${currentPage - 1}` : '#'}
+        className={clsx("p-4 rounded-2xl bg-[#1a1a1a] border border-white/10 text-gray-600 transition-all duration-300", currentPage > 1 ? "hover:text-white hover:bg-white/5 hover:border-white/20 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/50" : "opacity-30 pointer-events-none")}
+      >
+        <ChevronRight className="w-4 h-4 rotate-180" />
+      </Link>
+      {pages.map(p => (
+        <Link
+          key={p}
+          href={`/search?q=${encodeURIComponent(query)}&page=${p}`}
+          className={clsx(
+            "w-12 h-12 flex items-center justify-center rounded-2xl font-black text-sm transition-all duration-300",
+            p === currentPage
+              ? "bg-blue-600 text-white shadow-xl shadow-blue-600/30 scale-110"
+              : "bg-[#1a1a1a] border border-white/10 text-gray-500 hover:border-blue-500/50 hover:bg-blue-600/10 hover:text-white hover:-translate-y-1 hover:shadow-xl hover:shadow-blue-500/20"
+          )}
+        >
+          {p}
+        </Link>
+      ))}
+      <Link
+        href={currentPage < maxPages ? `/search?q=${encodeURIComponent(query)}&page=${currentPage + 1}` : '#'}
+        className={clsx("p-4 rounded-2xl bg-[#1a1a1a] border border-white/10 text-gray-600 transition-all duration-300", currentPage < maxPages ? "hover:text-white hover:bg-white/5 hover:border-white/20 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/50" : "opacity-30 pointer-events-none")}
+      >
+        <ChevronRight className="w-4 h-4" />
+      </Link>
+    </div>
+  );
 }
 
 interface AllResultsProps {
-    q: string;
-    pageParam: number;
-    results: Result[];
-    stats: { total: number, time: number };
-    loading: boolean;
-    hasFetched: boolean;
-    showTranslationIntent?: boolean;
+  q: string;
+  pageParam: number;
+  results: Result[];
+  stats: { total: number, time: number, frontendTime?: number, timings?: Record<string, string> };
+  loading: boolean;
+  hasFetched: boolean;
+  showTranslationIntent?: boolean;
 }
 
 // All Results (web search)
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
-    const { t } = useTranslation();
-    const [aiResponse, setAiResponse] = useState<string | null>(null);
-    const [aiLoading, setAiLoading] = useState(false);
-    const [showFullAi, setShowFullAi] = useState(false);
-    const [knowledgePanel, setKnowledgePanel] = useState<KnowledgePanelData | null>(null);
-    const [dictionaryPanel, setDictionaryPanel] = useState<DictionaryPanel | null>(null);
-    const [showMoreDict, setShowMoreDict] = useState(false);
-    const [targetLang, setTargetLang] = useState("English");
-    const [translatedWord, setTranslatedWord] = useState("");
-    const [kpLoading, setKpLoading] = useState(false);
-    const prevQRef = useRef<string | null>(null);
+  const { t } = useTranslation();
+  const [aiResponse, setAiResponse] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [showFullAi, setShowFullAi] = useState(false);
+  const [knowledgePanel, setKnowledgePanel] = useState<KnowledgePanelData | null>(null);
+  const [dictionaryPanel, setDictionaryPanel] = useState<DictionaryPanel | null>(null);
+  const [showMoreDict, setShowMoreDict] = useState(false);
+  const [targetLang, setTargetLang] = useState("English");
+  const [translatedWord, setTranslatedWord] = useState("");
+  const [kpLoading, setKpLoading] = useState(false);
+  const prevQRef = useRef<string | null>(null);
 
-    const getTranslateIntent = (query: string) => {
-        const qTrim = query.trim();
-        const langToLangMatch = qTrim.match(/^([a-zğüşöçı]+)\s+(?:to|2|-|a|en|in|auf|de|vers|naar|do|na|ke)\s+([a-zğüşöçı]+)\s+(.*)/i);
-        if (langToLangMatch) {
-            const w1 = langToLangMatch[1];
-            const w2 = langToLangMatch[2];
-            if (isKnownLanguage(w1) || isKnownLanguage(w2)) {
-                return { isIntent: true, text: langToLangMatch[3].trim(), sourceLang: w1, targetLang: w2 };
-            }
+  const getTranslateIntent = (query: string) => {
+    const qTrim = query.trim();
+    const langToLangMatch = qTrim.match(/^([a-zğüşöçı]+)\s+(?:to|2|-|a|en|in|auf|de|vers|naar|do|na|ke)\s+([a-zğüşöçı]+)\s+(.*)/i);
+    if (langToLangMatch) {
+      const w1 = langToLangMatch[1];
+      const w2 = langToLangMatch[2];
+      if (isKnownLanguage(w1) || isKnownLanguage(w2)) {
+        return { isIntent: true, text: langToLangMatch[3].trim(), sourceLang: w1, targetLang: w2 };
+      }
+    }
+
+    const langLangTranslateMatch = qTrim.match(/^([a-zğüşöçı]+)\s+([a-zğüşöçı]+)\s+(?:translate|translation|translator|çeviri|çevir|tercüme)\s*(.*)/i);
+    if (langLangTranslateMatch) {
+      return { isIntent: true, text: langLangTranslateMatch[3].trim() || "çeviri", sourceLang: langLangTranslateMatch[1], targetLang: langLangTranslateMatch[2] };
+    }
+
+    const standardMatch = qTrim.match(/^(?:translate|translation|translator|çeviri|çevir|tercüme|çevirmen|traducir|traductor|traduccion|traduire|traduction|übersetzen|übersetzer|übersetzung|tradurre|traduzione|traduzir|tradução|перевести|переводчик|перевод|翻訳|번역|vertalen|vertaling|μετάφراση|tłumacz|tłumaczyć|přeložit|překlad|terjemahkan|terjemahan|terjemah|dịch|แปล|werdêre|werger)\s*(.*)/i);
+
+    return standardMatch
+      ? { isIntent: true, text: standardMatch[1].trim(), sourceLang: "auto", targetLang: "" }
+      : { isIntent: false, text: "", sourceLang: "auto", targetLang: "" };
+  };
+
+  const translateInfo = getTranslateIntent(q);
+
+  useEffect(() => {
+    if (!q) return;
+    let active = true;
+
+    if (q !== prevQRef.current) {
+      setAiResponse(null);
+      prevQRef.current = q;
+    }
+
+    setKnowledgePanel(null);
+    setDictionaryPanel(null);
+    setShowMoreDict(false);
+    setTargetLang("");
+    setTranslatedWord("");
+
+    const fetchAiOverview = async () => {
+      if (!active) return;
+      const mem = aiSharedMemory.get(q.trim().toLowerCase());
+      if (mem && mem.response && !aiLoading) {
+        setAiResponse(mem.response);
+        return;
+      }
+
+      if (aiLoading) return;
+      setAiLoading(true);
+      setAiResponse("");
+
+      try {
+        const res = await fetch(`${API.ai}?q=${encodeURIComponent(q)}`);
+        if (!active) return;
+        if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
+          setAiLoading(false);
+          return;
         }
-
-        const langLangTranslateMatch = qTrim.match(/^([a-zğüşöçı]+)\s+([a-zğüşöçı]+)\s+(?:translate|translation|translator|çeviri|çevir|tercüme)\s*(.*)/i);
-        if (langLangTranslateMatch) {
-            return { isIntent: true, text: langLangTranslateMatch[3].trim() || "çeviri", sourceLang: langLangTranslateMatch[1], targetLang: langLangTranslateMatch[2] };
+        const reader = res.body?.getReader();
+        if (!reader) { setAiLoading(false); return; }
+        const decoder = new TextDecoder();
+        let full = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done || !active) break;
+          full += decoder.decode(value, { stream: true });
+          aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: false });
+          setAiResponse(full);
         }
-
-        const standardMatch = qTrim.match(/^(?:translate|translation|translator|çeviri|çevir|tercüme|çevirmen|traducir|traductor|traduccion|traduire|traduction|übersetzen|übersetzer|übersetzung|tradurre|traduzione|traduzir|tradução|перевести|переводчик|перевод|翻訳|번역|vertalen|vertaling|μετάφراση|tłumacz|tłumaczyć|přeložit|překlad|terjemahkan|terjemahan|terjemah|dịch|แปล|werdêre|werger)\s*(.*)/i);
-
-        return standardMatch
-            ? { isIntent: true, text: standardMatch[1].trim(), sourceLang: "auto", targetLang: "" }
-            : { isIntent: false, text: "", sourceLang: "auto", targetLang: "" };
+        aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: true });
+      } catch { } finally {
+        if (active) setAiLoading(false);
+      }
     };
 
-    const translateInfo = getTranslateIntent(q);
+    const fetchDictionary = async () => {
+      if (q.trim().split(/\s+/).length > 8) {
+        fetchAiOverview();
+        return;
+      }
 
-    useEffect(() => {
-        if (!q) return;
-        let active = true;
-
-        if (q !== prevQRef.current) {
-            setAiResponse(null);
-            prevQRef.current = q;
-        }
-
-        setKnowledgePanel(null);
-        setDictionaryPanel(null);
-        setShowMoreDict(false);
-        setTargetLang("");
-        setTranslatedWord("");
-
-        const fetchAiOverview = async () => {
-            if (!active) return;
-            const mem = aiSharedMemory.get(q.trim().toLowerCase());
-            if (mem && mem.response && !aiLoading) {
-                setAiResponse(mem.response);
-                return;
+      try {
+        const r = await fetch(`${API.dictionary}?q=${encodeURIComponent(q)}`);
+        if (!active) return;
+        if (r.ok) {
+          const dict = await r.json();
+          if (dict && dict.word) {
+            setDictionaryPanel(dict);
+            const browserLang = navigator.language?.split("-")[0] || "en";
+            if (dict.lang_code !== browserLang && LANG_NAME_MAP[browserLang]) {
+              const tName = LANG_NAME_MAP[browserLang];
+              setTargetLang(tName);
+              fetch(`${API.translate}?q=${encodeURIComponent(dict.word)}&to=${encodeURIComponent(tName)}`)
+                .then(res => res.json())
+                .then(data => { if (active) setTranslatedWord(data.translation); })
+                .catch(() => { });
             }
-            
-            if (aiLoading) return;
-            setAiLoading(true);
-            setAiResponse("");
-            
-            try {
-                const res = await fetch(`${API.ai}?q=${encodeURIComponent(q)}`);
-                if (!active) return;
-                if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
-                    setAiLoading(false);
-                    return;
-                }
-                const reader = res.body?.getReader();
-                if (!reader) { setAiLoading(false); return; }
-                const decoder = new TextDecoder();
-                let full = "";
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done || !active) break;
-                    full += decoder.decode(value, { stream: true });
-                    aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: false });
-                    setAiResponse(full);
-                }
-                aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: true });
-            } catch { } finally {
-                if (active) setAiLoading(false);
-            }
-        };
-
-        const fetchDictionary = async () => {
-             if (q.trim().split(/\s+/).length > 8) {
-                fetchAiOverview();
-                return;
-             }
-
-             try {
-                const r = await fetch(`${API.dictionary}?q=${encodeURIComponent(q)}`);
-                if (!active) return;
-                if (r.ok) {
-                    const dict = await r.json();
-                    if (dict && dict.word) {
-                        setDictionaryPanel(dict);
-                        const browserLang = navigator.language?.split("-")[0] || "en";
-                        if (dict.lang_code !== browserLang && LANG_NAME_MAP[browserLang]) {
-                            const tName = LANG_NAME_MAP[browserLang];
-                            setTargetLang(tName);
-                            fetch(`${API.translate}?q=${encodeURIComponent(dict.word)}&to=${encodeURIComponent(tName)}`)
-                                .then(res => res.json())
-                                .then(data => { if (active) setTranslatedWord(data.translation); })
-                                .catch(() => { });
-                        }
-                        // DICTIONARY FOUND -> SUCCESS -> DO NOT FETCH AI
-                        return;
-                    }
-                }
-             } catch { }
-             
-             // IF NO DICTIONARY OR ERROR -> FETCH AI
-             if (active) fetchAiOverview();
-        };
-
-        fetchDictionary();
-
-        if (q.trim().length >= 3) {
-            setKpLoading(true);
-            fetch(`${API.knowledge}?q=${encodeURIComponent(q)}`)
-                .then(r => r.ok ? r.json() : null)
-                .then(panel => { if (panel && active) setKnowledgePanel(panel); })
-                .catch(() => { })
-                .finally(() => { if (active) setKpLoading(false); });
-        } else {
-            setKpLoading(false);
+            // DICTIONARY FOUND -> SUCCESS -> DO NOT FETCH AI
+            return;
+          }
         }
+      } catch { }
 
-        return () => { active = false; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [q]);
+      // IF NO DICTIONARY OR ERROR -> FETCH AI
+      if (active) fetchAiOverview();
+    };
 
-    return (
-        <>
-            <FilterBar
-                filters={ALL_FILTERS}
-                total={stats.total}
-                timeSecs={stats.time / 1000}
-            />
+    fetchDictionary();
 
-            {spellcheckData && spellcheckData.correction && (
-                <div className="mb-8 px-4 sm:px-0">
-                    {spellcheckData.isAutoCorrected ? (
-                        <div className="text-[15px] leading-relaxed">
-                            <span className="text-[#bdc1c6]">{t("showing_results_for")} </span>
-                            <Link 
-                                href={`/search?q=${encodeURIComponent(spellcheckData.correction)}&spell_check=0`}
-                                className="text-blue-400 font-medium italic hover:underline"
-                            >
-                                &quot;{spellcheckData.correction}&quot;
-                            </Link>
-                            <div className="text-[13px] mt-1">
-                                <span className="text-gray-500">{t("search_instead_for")} </span>
-                                <Link 
-                                    href={`/search?q=${encodeURIComponent(spellcheckData.originalQuery)}&spell_check=0`}
-                                    className="text-blue-400 hover:underline"
-                                >
-                                    {spellcheckData.originalQuery}
-                                </Link>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="text-[15px]">
-                            <span className="text-[#bdc1c6]">{t("did_you_mean")} </span>
-                            <Link 
-                                href={`/search?q=${encodeURIComponent(spellcheckData.correction)}`}
-                                className="text-blue-400 font-medium italic hover:underline"
-                            >
-                                &quot;{spellcheckData.correction}&quot;
-                            </Link>
-                        </div>
-                    )}
-                </div>
-            )}
+    if (q.trim().length >= 3) {
+      setKpLoading(true);
+      fetch(`${API.knowledge}?q=${encodeURIComponent(q)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(panel => { if (panel && active) setKnowledgePanel(panel); })
+        .catch(() => { })
+        .finally(() => { if (active) setKpLoading(false); });
+    } else {
+      setKpLoading(false);
+    }
 
-            <div className="flex flex-col lg:flex-row items-start lg:gap-12">
-                {/* Knowledge Panel - Moved up in DOM for selection order and mobile top placement */}
-                <div className="w-full lg:w-[480px] shrink-0 lg:order-2 mb-10 lg:mb-0">
-                    {kpLoading ? (
-                        <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl animate-pulse">
-                            <div className="aspect-[11/10.4] w-full bg-white/5" />
-                            <div className="p-6 space-y-4">
-                                <div className="h-8 w-3/4 bg-white/5 rounded-xl" />
-                                <div className="space-y-2">
-                                    <div className="h-4 w-full bg-white/5 rounded-lg" />
-                                    <div className="h-4 w-5/6 bg-white/5 rounded-lg" />
-                                    <div className="h-4 w-2/3 bg-white/5 rounded-lg" />
-                                </div>
-                            </div>
-                        </div>
-                    ) : (
-                        <KnowledgePanel data={knowledgePanel} />
-                    )}
-                </div>
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
 
-                <div className="flex-1 w-full lg:order-1">
-                    {/* Translate Panel - MOVED OUTSIDE LOADER TO RENDER INSTANTLY */}
-                    {translateInfo.isIntent && (
-                        <motion.div
-                            initial={{ opacity: 0, y: -8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                        >
-                            <TranslateWidget
-                                initialQuery={translateInfo.text}
-                                initialSourceLang={translateInfo.sourceLang}
-                                initialTargetLang={translateInfo.targetLang}
-                            />
-                        </motion.div>
-                    )}
+  return (
+    <>
+      <FilterBar
+        filters={ALL_FILTERS}
+        total={stats.total}
+        timeSecs={stats.time / 1000}
+      />
 
-                    {loading ? (
-                        <div className="space-y-16 max-w-2xl">
-                            {[1, 2, 3].map((i) => (
-                                <div key={i} className="animate-pulse">
-                                    <div className="h-3 w-32 bg-white/5 rounded-full mb-5"></div>
-                                    <div className="h-8 w-full bg-white/5 rounded-2xl mb-5"></div>
-                                    <div className="h-5 w-3/4 bg-white/5 rounded-xl"></div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="space-y-10">
-                            {/* Dictionary Panel */}
-                            {dictionaryPanel && !translateInfo.isIntent && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: -8 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="max-w-4xl"
-                                >
-                                    <div className="p-6 bg-[#1a1a1a] border border-white/10 rounded-3xl mb-10 w-full max-w-3xl">
-
-                                        <div className="flex items-center justify-between mb-4">
-                                            <div className="flex flex-col gap-1">
-                                                <h2 className="text-4xl font-black tracking-tighter text-white capitalize">{dictionaryPanel.word}</h2>
-                                                {dictionaryPanel.phonetic && <span className="text-gray-400 font-mono text-sm">{dictionaryPanel.phonetic}</span>}
-                                            </div>
-                                            <button
-                                                onClick={() => {
-                                                    const u = new SpeechSynthesisUtterance(dictionaryPanel.word);
-                                                    u.lang = dictionaryPanel.lang_code || "en-US";
-                                                    window.speechSynthesis.speak(u);
-                                                }}
-                                                className="w-12 h-12 flex flex-shrink-0 items-center justify-center rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 transition-all border border-blue-500/20"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
-                                            </button>
-                                        </div>
-
-                                        <div className="space-y-6 mt-8">
-                                            {dictionaryPanel.meanings.slice(0, showMoreDict ? 3 : 1).map((meaning: { partOfSpeech: string; definition: string; example?: string; synonyms?: string[] }, idx: number) => {
-                                                const nativePos = meaning.partOfSpeech;
-
-                                                return (
-                                                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} key={idx} className="relative">
-                                                        <p className="text-[#dadce0] text-[15px] leading-relaxed font-medium mb-3">
-                                                            <span className="text-blue-500 italic font-bold mr-2 capitalize">{nativePos}</span>
-                                                            {idx + 1}. {meaning.definition}
-                                                        </p>
-                                                        {meaning.example && (
-                                                            <div className="bg-[#202124] border border-white/10 rounded-xl p-3 inline-block ml-4 md:ml-8">
-                                                                <p className="text-gray-400 text-[13px] italic">
-                                                                    &quot;{meaning.example}&quot;
-                                                                </p>
-                                                            </div>
-                                                        )}
-                                                        {meaning.synonyms && meaning.synonyms.length > 0 && (
-                                                            <p className="text-[12px] mt-3 flex gap-2 font-bold uppercase tracking-widest text-gray-500 ml-4 md:ml-8">
-                                                                <span>{t("synonyms")}:</span>
-                                                                <span className="text-blue-400 lowercase font-medium">{meaning.synonyms.join(", ")}</span>
-                                                            </p>
-                                                        )}
-                                                    </motion.div>
-                                                )
-                                            })}
-                                        </div>
-
-                                        {dictionaryPanel.etymology && (
-                                            <div className="mt-8 pt-8 border-t border-white/5 text-center">
-                                                <span className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] block mb-2">{t("origin")}</span>
-                                                <p className="text-[#dadce0] text-sm leading-relaxed max-w-xl mx-auto">{dictionaryPanel.etymology}</p>
-                                            </div>
-                                        )}
-
-                                        <div className="mt-8 pt-6 border-t border-white/5 flex flex-col gap-5">
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">{t("translate_to", { word: dictionaryPanel.word })}</span>
-                                                <select
-                                                    className="bg-[#202124] border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white font-medium outline-none focus:border-blue-500/50"
-                                                    value={targetLang}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        setTargetLang(val);
-                                                        if (val) {
-                                                            fetch(`${API.translate}?q=${encodeURIComponent(dictionaryPanel.word)}&to=${encodeURIComponent(val)}`)
-                                                                .then(res => res.json())
-                                                                .then(data => { setTranslatedWord(data.translation); })
-                                                                .catch(() => { });
-                                                        } else {
-                                                            setTranslatedWord("");
-                                                        }
-                                                    }}
-                                                >
-                                                    {SUPPORTED_LANGUAGES.map(lang => (
-                                                        <option key={lang.code} value={lang.name}>
-                                                            {t(`lang_${lang.code}`) !== `lang_${lang.code}` ? t(`lang_${lang.code}`) : lang.name}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-
-                                            {translatedWord && (
-                                                <div className="pl-4 border-l-2 border-blue-500/30">
-                                                    <span className="text-xs text-gray-500 font-bold block mb-1">{targetLang}</span>
-                                                    <span className="text-lg text-white font-medium">1. {translatedWord}</span>
-                                                </div>
-                                            )}
-
-                                            {dictionaryPanel.meanings.length > 1 && (
-                                                <button
-                                                    onClick={() => setShowMoreDict(!showMoreDict)}
-                                                    className="w-full py-3 mt-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white transition-all border border-transparent hover:border-white/10 flex justify-center items-center"
-                                                >
-                                                    {showMoreDict ? t("show_less") : t("show_more")}
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                </motion.div>
-                            )}
-
-                            {/* AI Overview */}
-                            {(aiLoading || aiResponse) && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: -8 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="max-w-4xl mb-12"
-                                >
-                                    <div className="p-8 bg-gradient-to-br from-blue-900/10 to-purple-900/10 border border-blue-500/20 rounded-[32px] relative overflow-hidden shadow-2xl">
-                                        <div className="flex items-center gap-3 mb-6 text-blue-400 font-medium">
-                                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                                            <img src="/cortex-logo.png" alt={APP.aiName} className="w-6 h-6 rounded-md object-cover" />
-                                            <span className="text-[10px] uppercase tracking-[0.2em] font-black">{t("ai_overview", { name: APP.aiName })}</span>
-                                        </div>
-                                        {aiLoading && (!aiResponse || aiResponse.length < 50) ? (
-                                            <div className="space-y-4">
-                                                {aiResponse ? (
-                                                     <div className="text-[#dadce0] text-[14px] leading-relaxed font-medium prose prose-invert max-w-none">
-                                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse}</ReactMarkdown>
-                                                        {aiLoading && (
-                                                            <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-blue-500 animate-pulse align-middle" />
-                                                        )}
-                                                     </div>
-                                                ) : (
-                                                    <>
-                                                        <div className="h-4 w-full bg-white/5 rounded-lg animate-pulse" />
-                                                        <div className="h-4 w-5/6 bg-white/5 rounded-lg animate-pulse" />
-                                                        <div className="h-4 w-full bg-white/5 rounded-lg animate-pulse" />
-                                                    </>
-                                                )}
-                                                <div className="flex items-center gap-3 text-blue-400/60 mt-6">
-                                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                                    <span className="text-[9px] font-bold uppercase tracking-widest">{t("ai_thinking", { name: APP.aiName })}</span>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <>
-                                                <div 
-                                                    style={{ WebkitMaskImage: !showFullAi && aiResponse && aiResponse.length > 300 ? "linear-gradient(to bottom, black 20%, transparent 100%)" : "none" }}
-                                                    className={`text-[#dadce0] text-[14px] leading-relaxed font-medium prose prose-invert max-w-none [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mb-1 [&_strong]:text-white [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm transition-all duration-300 relative overflow-hidden ${!showFullAi && aiResponse && aiResponse.length > 300 ? "max-h-[160px]" : "max-h-[4000px]"}`}
-                                                >
-                                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse || ""}</ReactMarkdown>
-                                                    {aiLoading && (
-                                                        <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-blue-500 animate-pulse align-middle" />
-                                                    )}
-                                                </div>
-                                                {aiResponse && aiResponse.length > 300 && (
-                                                    <button
-                                                        onClick={() => setShowFullAi(!showFullAi)}
-                                                        className="w-full py-3 mt-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white transition-all border border-transparent hover:border-white/10 flex justify-center items-center"
-                                                    >
-                                                        {showFullAi ? t("show_less") : t("show_more")}
-                                                    </button>
-                                                )}
-                                            </>
-                                        )}
-                                    </div>
-                                </motion.div>
-                            )}
-
-                            {/* Search results */}
-                            {results.length > 0 ? (
-                                <div className="space-y-16 max-w-2xl">
-                                    {results.slice(0, 2).map((result, idx) => (
-                                        <ResultCard key={idx} result={result} query={q} />
-                                    ))}
-
-                                    {results.length > 0 && <PeopleAlsoAsk query={q} />}
-
-                                    {results.slice(2).map((result, idx) => (
-                                        <ResultCard key={idx + 2} result={result} query={q} />
-                                    ))}
-                                    <RelatedSearches query={q} />
-                                    <Pagination total={stats.total} query={q} currentPage={pageParam} />
-                                </div>
-                            ) : hasFetched ? (
-                                <div className="min-h-[50vh] flex flex-col items-center justify-center text-center w-full max-w-2xl">
-                                    <SearchIcon className="w-12 h-12 text-gray-700 mb-5" />
-                                    <h2 className="text-lg font-bold text-gray-600 mb-1">{t("no_results_found")}</h2>
-                                    <p className="text-xs text-gray-700">{t("try_different_keywords")}</p>
-                                </div>
-                            ) : null}
-                        </div>
-                    )}
-                </div>
+      {spellcheckData && spellcheckData.correction && (
+        <div className="mb-8 px-4 sm:px-0">
+          {spellcheckData.isAutoCorrected ? (
+            <div className="text-[15px] leading-relaxed">
+              <span className="text-[#bdc1c6]">{t("showing_results_for")} </span>
+              <Link
+                href={`/search?q=${encodeURIComponent(spellcheckData.correction)}&spell_check=0`}
+                className="text-blue-400 font-medium italic hover:underline"
+              >
+                &quot;{spellcheckData.correction}&quot;
+              </Link>
+              <div className="text-[13px] mt-1">
+                <span className="text-gray-500">{t("search_instead_for")} </span>
+                <Link
+                  href={`/search?q=${encodeURIComponent(spellcheckData.originalQuery)}&spell_check=0`}
+                  className="text-blue-400 hover:underline"
+                >
+                  {spellcheckData.originalQuery}
+                </Link>
+              </div>
             </div>
-        </>
-    );
+          ) : (
+            <div className="text-[15px]">
+              <span className="text-[#bdc1c6]">{t("did_you_mean")} </span>
+              <Link
+                href={`/search?q=${encodeURIComponent(spellcheckData.correction)}`}
+                className="text-blue-400 font-medium italic hover:underline"
+              >
+                &quot;{spellcheckData.correction}&quot;
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col lg:flex-row items-start lg:gap-12">
+        {/* Knowledge Panel - Moved up in DOM for selection order and mobile top placement */}
+        <div className="w-full lg:w-[480px] shrink-0 lg:order-2 mb-10 lg:mb-0">
+          {kpLoading ? (
+            <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl animate-pulse">
+              <div className="aspect-[11/10.4] w-full bg-white/5" />
+              <div className="p-6 space-y-4">
+                <div className="h-8 w-3/4 bg-white/5 rounded-xl" />
+                <div className="space-y-2">
+                  <div className="h-4 w-full bg-white/5 rounded-lg" />
+                  <div className="h-4 w-5/6 bg-white/5 rounded-lg" />
+                  <div className="h-4 w-2/3 bg-white/5 rounded-lg" />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <KnowledgePanel data={knowledgePanel} />
+          )}
+        </div>
+
+        <div className="flex-1 w-full lg:order-1">
+          {/* Translate Panel - MOVED OUTSIDE LOADER TO RENDER INSTANTLY */}
+          {translateInfo.isIntent && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+            >
+              <TranslateWidget
+                initialQuery={translateInfo.text}
+                initialSourceLang={translateInfo.sourceLang}
+                initialTargetLang={translateInfo.targetLang}
+              />
+            </motion.div>
+          )}
+
+          {loading ? (
+            <div className="space-y-16 max-w-2xl">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="animate-pulse">
+                  <div className="h-3 w-32 bg-white/5 rounded-full mb-5"></div>
+                  <div className="h-8 w-full bg-white/5 rounded-2xl mb-5"></div>
+                  <div className="h-5 w-3/4 bg-white/5 rounded-xl"></div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-10">
+              {/* Dictionary Panel */}
+              {dictionaryPanel && !translateInfo.isIntent && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="max-w-4xl"
+                >
+                  <div className="p-6 bg-[#1a1a1a] border border-white/10 rounded-3xl mb-10 w-full max-w-3xl">
+
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex flex-col gap-1">
+                        <h2 className="text-4xl font-black tracking-tighter text-white capitalize">{dictionaryPanel.word}</h2>
+                        {dictionaryPanel.phonetic && <span className="text-gray-400 font-mono text-sm">{dictionaryPanel.phonetic}</span>}
+                      </div>
+                      <button
+                        onClick={() => {
+                          const u = new SpeechSynthesisUtterance(dictionaryPanel.word);
+                          u.lang = dictionaryPanel.lang_code || "en-US";
+                          window.speechSynthesis.speak(u);
+                        }}
+                        className="w-12 h-12 flex flex-shrink-0 items-center justify-center rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 transition-all border border-blue-500/20"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                      </button>
+                    </div>
+
+                    <div className="space-y-6 mt-8">
+                      {dictionaryPanel.meanings.slice(0, showMoreDict ? 3 : 1).map((meaning: { partOfSpeech: string; definition: string; example?: string; synonyms?: string[] }, idx: number) => {
+                        const nativePos = meaning.partOfSpeech;
+
+                        return (
+                          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} key={idx} className="relative">
+                            <p className="text-[#dadce0] text-[15px] leading-relaxed font-medium mb-3">
+                              <span className="text-blue-500 italic font-bold mr-2 capitalize">{nativePos}</span>
+                              {idx + 1}. {meaning.definition}
+                            </p>
+                            {meaning.example && (
+                              <div className="bg-[#202124] border border-white/10 rounded-xl p-3 inline-block ml-4 md:ml-8">
+                                <p className="text-gray-400 text-[13px] italic">
+                                  &quot;{meaning.example}&quot;
+                                </p>
+                              </div>
+                            )}
+                            {meaning.synonyms && meaning.synonyms.length > 0 && (
+                              <p className="text-[12px] mt-3 flex gap-2 font-bold uppercase tracking-widest text-gray-500 ml-4 md:ml-8">
+                                <span>{t("synonyms")}:</span>
+                                <span className="text-blue-400 lowercase font-medium">{meaning.synonyms.join(", ")}</span>
+                              </p>
+                            )}
+                          </motion.div>
+                        )
+                      })}
+                    </div>
+
+                    {dictionaryPanel.etymology && (
+                      <div className="mt-8 pt-8 border-t border-white/5 text-center">
+                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] block mb-2">{t("origin")}</span>
+                        <p className="text-[#dadce0] text-sm leading-relaxed max-w-xl mx-auto">{dictionaryPanel.etymology}</p>
+                      </div>
+                    )}
+
+                    <div className="mt-8 pt-6 border-t border-white/5 flex flex-col gap-5">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">{t("translate_to", { word: dictionaryPanel.word })}</span>
+                        <select
+                          className="bg-[#202124] border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white font-medium outline-none focus:border-blue-500/50"
+                          value={targetLang}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTargetLang(val);
+                            if (val) {
+                              fetch(`${API.translate}?q=${encodeURIComponent(dictionaryPanel.word)}&to=${encodeURIComponent(val)}`)
+                                .then(res => res.json())
+                                .then(data => { setTranslatedWord(data.translation); })
+                                .catch(() => { });
+                            } else {
+                              setTranslatedWord("");
+                            }
+                          }}
+                        >
+                          {SUPPORTED_LANGUAGES.map(lang => (
+                            <option key={lang.code} value={lang.name}>
+                              {t(`lang_${lang.code}`) !== `lang_${lang.code}` ? t(`lang_${lang.code}`) : lang.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {translatedWord && (
+                        <div className="pl-4 border-l-2 border-blue-500/30">
+                          <span className="text-xs text-gray-500 font-bold block mb-1">{targetLang}</span>
+                          <span className="text-lg text-white font-medium">1. {translatedWord}</span>
+                        </div>
+                      )}
+
+                      {dictionaryPanel.meanings.length > 1 && (
+                        <button
+                          onClick={() => setShowMoreDict(!showMoreDict)}
+                          className="w-full py-3 mt-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white transition-all border border-transparent hover:border-white/10 flex justify-center items-center"
+                        >
+                          {showMoreDict ? t("show_less") : t("show_more")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* AI Overview */}
+              {(aiLoading || aiResponse) && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="max-w-4xl mb-12"
+                >
+                  <div className="p-8 bg-gradient-to-br from-blue-900/10 to-purple-900/10 border border-blue-500/20 rounded-[32px] relative overflow-hidden shadow-2xl">
+                    <div className="flex items-center gap-3 mb-6 text-blue-400 font-medium">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/cortex-logo.png" alt={APP.aiName} className="w-6 h-6 rounded-md object-cover" />
+                      <span className="text-[10px] uppercase tracking-[0.2em] font-black">{t("ai_overview", { name: APP.aiName })}</span>
+                    </div>
+                    {aiLoading && (!aiResponse || aiResponse.length < 50) ? (
+                      <div className="space-y-4">
+                        {aiResponse ? (
+                          <div className="text-[#dadce0] text-[14px] leading-relaxed font-medium prose prose-invert max-w-none">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse}</ReactMarkdown>
+                            {aiLoading && (
+                              <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-blue-500 animate-pulse align-middle" />
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <div className="h-4 w-full bg-white/5 rounded-lg animate-pulse" />
+                            <div className="h-4 w-5/6 bg-white/5 rounded-lg animate-pulse" />
+                            <div className="h-4 w-full bg-white/5 rounded-lg animate-pulse" />
+                          </>
+                        )}
+                        <div className="flex items-center gap-3 text-blue-400/60 mt-6">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span className="text-[9px] font-bold uppercase tracking-widest">{t("ai_thinking", { name: APP.aiName })}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div
+                          style={{ WebkitMaskImage: !showFullAi && aiResponse && aiResponse.length > 300 ? "linear-gradient(to bottom, black 20%, transparent 100%)" : "none" }}
+                          className={`text-[#dadce0] text-[14px] leading-relaxed font-medium prose prose-invert max-w-none [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mb-1 [&_strong]:text-white [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm transition-all duration-300 relative overflow-hidden ${!showFullAi && aiResponse && aiResponse.length > 300 ? "max-h-[160px]" : "max-h-[4000px]"}`}
+                        >
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse || ""}</ReactMarkdown>
+                          {aiLoading && (
+                            <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-blue-500 animate-pulse align-middle" />
+                          )}
+                        </div>
+                        {aiResponse && aiResponse.length > 300 && (
+                          <button
+                            onClick={() => setShowFullAi(!showFullAi)}
+                            className="w-full py-3 mt-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white transition-all border border-transparent hover:border-white/10 flex justify-center items-center"
+                          >
+                            {showFullAi ? t("show_less") : t("show_more")}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+
+              {/* Search results */}
+              {results.length > 0 ? (
+                <div className="space-y-16 max-w-2xl">
+                  {results.slice(0, 2).map((result, idx) => (
+                    <ResultCard key={idx} result={result} query={q} />
+                  ))}
+
+                  {results.length > 0 && <PeopleAlsoAsk query={q} />}
+
+                  {results.slice(2).map((result, idx) => (
+                    <ResultCard key={idx + 2} result={result} query={q} />
+                  ))}
+                  <RelatedSearches query={q} />
+                  <Pagination total={stats.total} query={q} currentPage={pageParam} />
+                </div>
+              ) : hasFetched ? (
+                <div className="min-h-[50vh] flex flex-col items-center justify-center text-center w-full max-w-2xl">
+                  <SearchIcon className="w-12 h-12 text-gray-700 mb-5" />
+                  <h2 className="text-lg font-bold text-gray-600 mb-1">{t("no_results_found")}</h2>
+                  <p className="text-xs text-gray-700">{t("try_different_keywords")}</p>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
 }
 
 // Main Controller: manages all search states and parallel fetching
 function SearchController() {
-    const { t, isRtl } = useTranslation();
-    const searchParams = useSearchParams();
-    const q = searchParams.get("q") || "";
-    const pageParam = parseInt(searchParams.get("page") || "1");
-    const activeTab = searchParams.get("tab") || "all";
-    const dateFilter = searchParams.get("date_filter") || "";
-    const sortFilter = searchParams.get("sort") || "";
-    const sizeFilter = searchParams.get("size") || "";
-    const colorFilter = searchParams.get("color") || "";
-    const typeFilter = searchParams.get("image_type") || "";
-    const durationFilter = searchParams.get("duration") || "";
+  const { t, isRtl } = useTranslation();
+  const searchParams = useSearchParams();
+  const q = searchParams.get("q") || "";
+  const pageParam = parseInt(searchParams.get("page") || "1");
+  const activeTab = searchParams.get("tab") || "all";
+  const dateFilter = searchParams.get("date_filter") || "";
+  const sortFilter = searchParams.get("sort") || "";
+  const sizeFilter = searchParams.get("size") || "";
+  const colorFilter = searchParams.get("color") || "";
+  const typeFilter = searchParams.get("image_type") || "";
+  const durationFilter = searchParams.get("duration") || "";
 
-    // Global Results State
-    const [results, setResults] = useState<Result[]>([]);
-    const [imageResults, setImageResults] = useState<ImageResult[]>([]);
-    const [videoResults, setVideoResults] = useState<VideoResult[]>([]);
-    const [newsResults, setNewsResults] = useState<NewsResult[]>([]);
-    const [loading, setLoading] = useState(!!q);
-    const [imageLoading, setImageLoading] = useState(!!q && activeTab === "images");
-    const [videoLoading, setVideoLoading] = useState(!!q && activeTab === "videos");
-    const [newsLoading, setNewsLoading] = useState(!!q && activeTab === "news");
-    const [stats, setStats] = useState({ total: 0, time: 0 });
-    const [imageStats, setImageStats] = useState({ total: 0, time: 0 });
-    const [videoStats, setVideoStats] = useState({ total: 0, time: 0 });
-    const [newsStats, setNewsStats] = useState({ total: 0, time: 0 });
-    const [hasFetched, setHasFetched] = useState(false);
-    const [spellcheckData, setSpellcheckData] = useState<{ correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null>(null);
-    const [, setTriggerRefetch] = useState(0);
+  // Global Results State
+  const [results, setResults] = useState<Result[]>([]);
+  const [imageResults, setImageResults] = useState<ImageResult[]>([]);
+  const [videoResults, setVideoResults] = useState<VideoResult[]>([]);
+  const [newsResults, setNewsResults] = useState<NewsResult[]>([]);
+  const [loading, setLoading] = useState(!!q);
+  const [imageLoading, setImageLoading] = useState(!!q && activeTab === "images");
+  const [videoLoading, setVideoLoading] = useState(!!q && activeTab === "videos");
+  const [newsLoading, setNewsLoading] = useState(!!q && activeTab === "news");
+  const [stats, setStats] = useState({ total: 0, time: 0, frontendTime: 0, timings: {} as Record<string, string> });
+  const [imageStats, setImageStats] = useState({ total: 0, time: 0 });
+  const [videoStats, setVideoStats] = useState({ total: 0, time: 0 });
+  const [newsStats, setNewsStats] = useState({ total: 0, time: 0 });
+  const [hasFetched, setHasFetched] = useState(false);
+  const [spellcheckData, setSpellcheckData] = useState<{ correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null>(null);
+  const [, setTriggerRefetch] = useState(0);
 
-    const prevQRef = useRef<string | null>(null);
+  const prevQRef = useRef<string | null>(null);
 
-    useEffect(() => {
-        const handleSettingsChanged = () => {
-            setTriggerRefetch(prev => prev + 1);
-        };
-        window.addEventListener("rover-settings-changed", handleSettingsChanged);
-        return () => window.removeEventListener("rover-settings-changed", handleSettingsChanged);
-    }, []);
+  useEffect(() => {
+    const handleSettingsChanged = () => {
+      setTriggerRefetch(prev => prev + 1);
+    };
+    window.addEventListener("rover-settings-changed", handleSettingsChanged);
+    return () => window.removeEventListener("rover-settings-changed", handleSettingsChanged);
+  }, []);
 
-    useEffect(() => {
-        if (!q) return;
-        const isNewQuery = q !== prevQRef.current;
-        prevQRef.current = q;
+  useEffect(() => {
+    if (!q) return;
+    const isNewQuery = q !== prevQRef.current;
+    prevQRef.current = q;
 
-        if (isNewQuery) {
-            setResults([]);
-            setImageResults([]);
-            setVideoResults([]);
-            setNewsResults([]);
-            setHasFetched(false);
-        }
-
-        setLoading(true);
-        setImageLoading(true);
-        setVideoLoading(true);
-        setNewsLoading(true);
-
-        // Extreme Speed: Parallel Fetching
-        const fetchAll = async () => {
-            let safeSearch = true;
-            let region = 'global';
-            let language = 'en';
-            try {
-                const raw = localStorage.getItem("rover_settings");
-                if (raw) {
-                    const s = JSON.parse(raw);
-                    safeSearch = s.safeSearch !== false;
-                    region = s.region || 'global';
-                    language = s.language || 'en';
-                }
-            } catch { }
-
-            // 1. Web Search
-            let historyUrlsStr = "";
-            try {
-                const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}") as Record<string, number[]>;
-                const threeDaysAgo = Date.now() - (3 * 24 * 60 * 60 * 1000);
-                
-                const urlCounts = Object.entries(history).map(([url, clicks]) => {
-                    const validCount = Array.isArray(clicks) ? clicks.filter((t: number) => t > threeDaysAgo).length : 0;
-                    return { url, count: validCount };
-                });
-                
-                const topUrls = urlCounts
-                    .filter(item => item.count > 0)
-                    .sort((a, b) => b.count - a.count)
-                    .slice(0, 10)
-                    .map(item => item.url);
-                    
-                historyUrlsStr = topUrls.join(",");
-            } catch {}
-
-            const webParams = new URLSearchParams({ 
-                q, 
-                page: String(pageParam), 
-                safe_search: String(safeSearch),
-                region: region,
-                language: language,
-                ...(historyUrlsStr ? { history_urls: historyUrlsStr } : {})
-            });
-            
-            // Forward Rover Analytics & Protocol tracking mechanisms
-            const rParams = ["r_src", "r_ua", "r_cli", "r_sv", "r_csrf", "r_ei", "r_sig", "r_vid", "r_oq", "r_lp"];
-            for (const param of rParams) {
-                const val = searchParams.get(param);
-                if (val) webParams.set(param, val);
-            }
-            if (dateFilter && dateFilter !== "anytime") webParams.set("date_filter", dateFilter);
-            if (sortFilter && sortFilter !== "relevance") webParams.set("sort", sortFilter);
-            
-            // Spellcheck check
-            const spellCheckParam = searchParams.get("spell_check");
-            let effectiveQuery = q;
-
-            try {
-                console.log(`[FRONTEND] Requesting spellcheck for: ${q} (lang: ${language})`);
-                const spellRes = await fetch(`${API.spellcheck}?q=${encodeURIComponent(q)}&r_lp=${language}`);
-                if (spellRes.ok) {
-                    const sData = await spellRes.json();
-                    console.log(`[FRONTEND] Spellcheck response:`, sData);
-                    if (sData.correction && sData.correction.toLowerCase() !== q.toLowerCase()) {
-                        if (spellCheckParam !== "0") {
-                            effectiveQuery = sData.correction;
-                            webParams.set("q", effectiveQuery);
-                            console.log(`[FRONTEND] AUTO-CORRECTING to: ${effectiveQuery}`);
-                            setSpellcheckData({ correction: sData.correction, originalQuery: q, isAutoCorrected: true });
-                        } else {
-                            console.log(`[FRONTEND] Correction available but SKIPPED (spell_check=0): ${sData.correction}`);
-                            setSpellcheckData({ correction: sData.correction, originalQuery: q, isAutoCorrected: false });
-                        }
-                    } else {
-                        console.log(`[FRONTEND] No correction needed.`);
-                        setSpellcheckData(null);
-                    }
-                }
-            } catch (e) {
-                console.error("[FRONTEND] Spellcheck fetch failed:", e);
-            }
-
-            console.log(`[FRONTEND] Final Search Query: ${effectiveQuery}`);
-            fetch(`${API.search}?${webParams.toString()}`).then(r => r.json()).then(data => {
-                setResults(data.results || []);
-                setStats({ total: data.total_results, time: data.took_ms });
-                setLoading(false);
-                setHasFetched(true);
-            }).catch(() => setLoading(false));
-
-            // 2. Image Search
-            const imgParams = new URLSearchParams({ 
-                q, 
-                page: String(pageParam), 
-                safe_search: String(safeSearch),
-                region: region,
-                language: language
-            });
-            if (sizeFilter && sizeFilter !== "any") imgParams.set("size", sizeFilter);
-            if (colorFilter && colorFilter !== "any") imgParams.set("color", colorFilter);
-            if (typeFilter && typeFilter !== "any") imgParams.set("image_type", typeFilter);
-            
-            fetch(`${API.images}?${imgParams.toString()}`).then(r => r.json()).then(data => {
-                setImageResults(data.results || []);
-                setImageStats({ total: data.total_results, time: data.took_ms });
-                setImageLoading(false);
-            }).catch(() => setImageLoading(false));
-
-            // 3. Video Search
-            const vidParams = new URLSearchParams({ 
-                q, 
-                page: String(pageParam), 
-                region: region,
-                language: language
-            });
-            if (durationFilter && durationFilter !== "any") vidParams.set("duration", durationFilter);
-            
-            fetch(`${API.videos}?${vidParams.toString()}`).then(r => r.json()).then(data => {
-                setVideoResults(data.results || []);
-                setVideoStats({ total: data.total_results, time: data.took_ms });
-                setVideoLoading(false);
-            }).catch(() => setVideoLoading(false));
-
-            // 4. News Search
-            const newsParams = new URLSearchParams({ 
-                q, 
-                page: String(pageParam), 
-                region: region,
-                language: language
-            });
-            fetch(`${API.news}?${newsParams.toString()}`).then(r => r.json()).then(data => {
-                setNewsResults(data.results || []);
-                setNewsStats({ total: data.total_results, time: data.took_ms });
-                setNewsLoading(false);
-            }).catch(() => setNewsLoading(false));
-
-            // We don't await. We let them finish as they can.
-        };
-
-        fetchAll();
-    }, [q, pageParam, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter, searchParams]);
-
-    if (!q && activeTab !== "reverse-image") {
-        return (
-            <div className="min-h-[50vh] flex flex-col items-center justify-center text-center w-full">
-                <SearchIcon className="w-12 h-12 text-gray-700 mb-5" />
-                <h2 className="text-xl font-bold text-gray-400 mb-2">{t("what_looking_for")}</h2>
-                <p className="text-sm text-gray-600">{t("begin_exploring")}</p>
-            </div>
-        );
+    if (isNewQuery) {
+      setResults([]);
+      setImageResults([]);
+      setVideoResults([]);
+      setNewsResults([]);
+      setHasFetched(false);
     }
 
+    setLoading(true);
+    setImageLoading(true);
+    setVideoLoading(true);
+    setNewsLoading(true);
+
+    // Extreme Speed: Parallel Fetching
+    const fetchAll = async () => {
+      const frontendStartTime = performance.now();
+      const absStartTime = Date.now();
+      const timings: Record<string, string> = {};
+
+      const logT = (name: string, start: number, end: number) => {
+        const s = (start - frontendStartTime) / 1000;
+        const e = (end - frontendStartTime) / 1000;
+        timings[name] = `[${s.toFixed(3)}s - ${e.toFixed(3)}s]`;
+      };
+
+      const t0 = performance.now();
+
+      let safeSearch = true;
+      let region = 'global';
+      let language = 'en';
+      try {
+        const raw = localStorage.getItem("rover_settings");
+        if (raw) {
+          const s = JSON.parse(raw);
+          safeSearch = s.safeSearch !== false;
+          region = s.region || 'global';
+          language = s.language || 'en';
+        }
+      } catch { }
+
+      const t1 = performance.now();
+      logT("settings", t0, t1);
+
+      // 1. Web Search
+      let historyUrlsStr = "";
+      try {
+        const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}") as Record<string, number[]>;
+        const threeDaysAgo = Date.now() - (3 * 24 * 60 * 60 * 1000);
+
+        const urlCounts = Object.entries(history).map(([url, clicks]) => {
+          const validCount = Array.isArray(clicks) ? clicks.filter((t: number) => t > threeDaysAgo).length : 0;
+          return { url, count: validCount };
+        });
+
+        const topUrls = urlCounts
+          .filter(item => item.count > 0)
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 10)
+          .map(item => item.url);
+
+        historyUrlsStr = topUrls.join(",");
+      } catch { }
+
+      const t2 = performance.now();
+      logT("history", t1, t2);
+
+      const webParams = new URLSearchParams({
+        q,
+        page: String(pageParam),
+        safe_search: String(safeSearch),
+        region: region,
+        language: language,
+        ...(historyUrlsStr ? { history_urls: historyUrlsStr } : {})
+      });
+
+      // Forward Rover Analytics & Protocol tracking mechanisms
+      const rParams = ["r_src", "r_ua", "r_cli", "r_sv", "r_csrf", "r_ei", "r_sig", "r_vid", "r_oq", "r_lp"];
+      for (const param of rParams) {
+        const val = searchParams.get(param);
+        if (val) webParams.set(param, val);
+      }
+      if (dateFilter && dateFilter !== "anytime") webParams.set("date_filter", dateFilter);
+      if (sortFilter && sortFilter !== "relevance") webParams.set("sort", sortFilter);
+
+      const t3 = performance.now();
+      logT("paramsSetup", t2, t3);
+
+      // Spellcheck check logic is now handled in the backend
+      const spellCheckParam = searchParams.get("spell_check");
+      if (spellCheckParam === "0") {
+        webParams.set("spell_check", "0");
+      }
+
+      const t4 = performance.now();
+      logT("spellcheckSetup", t3, t4);
+
+      webParams.set("t_zero", String(absStartTime));
+
+      console.log(`[FRONTEND] Final Search Request starting...`);
+
+      fetch(`${API.search}?${webParams.toString()}`).then(r => r.json()).then(data => {
+        const frontendEndTime = performance.now();
+        logT("searchAPI", t4, frontendEndTime);
+
+        if (data.backend_timings) {
+          for (const [key, val] of Object.entries(data.backend_timings)) {
+            timings[key] = String(val);
+          }
+        }
+
+        timings.total = String(frontendEndTime - frontendStartTime);
+        setResults(data.results || []);
+        if (data.spellcheck) {
+          setSpellcheckData(data.spellcheck);
+        } else {
+          setSpellcheckData(null);
+        }
+        setStats({ total: data.total_results, time: data.took_ms, frontendTime: frontendEndTime - frontendStartTime, timings });
+        setLoading(false);
+        setHasFetched(true);
+      }).catch(() => setLoading(false));
+
+      // 2. Image Search
+      const imgParams = new URLSearchParams({
+        q,
+        page: String(pageParam),
+        safe_search: String(safeSearch),
+        region: region,
+        language: language
+      });
+      if (sizeFilter && sizeFilter !== "any") imgParams.set("size", sizeFilter);
+      if (colorFilter && colorFilter !== "any") imgParams.set("color", colorFilter);
+      if (typeFilter && typeFilter !== "any") imgParams.set("image_type", typeFilter);
+
+      fetch(`${API.images}?${imgParams.toString()}`).then(r => r.json()).then(data => {
+        setImageResults(data.results || []);
+        setImageStats({ total: data.total_results, time: data.took_ms });
+        setImageLoading(false);
+      }).catch(() => setImageLoading(false));
+
+      // 3. Video Search
+      const vidParams = new URLSearchParams({
+        q,
+        page: String(pageParam),
+        region: region,
+        language: language
+      });
+      if (durationFilter && durationFilter !== "any") vidParams.set("duration", durationFilter);
+
+      fetch(`${API.videos}?${vidParams.toString()}`).then(r => r.json()).then(data => {
+        setVideoResults(data.results || []);
+        setVideoStats({ total: data.total_results, time: data.took_ms });
+        setVideoLoading(false);
+      }).catch(() => setVideoLoading(false));
+
+      // 4. News Search
+      const newsParams = new URLSearchParams({
+        q,
+        page: String(pageParam),
+        region: region,
+        language: language
+      });
+      fetch(`${API.news}?${newsParams.toString()}`).then(r => r.json()).then(data => {
+        setNewsResults(data.results || []);
+        setNewsStats({ total: data.total_results, time: data.took_ms });
+        setNewsLoading(false);
+      }).catch(() => setNewsLoading(false));
+
+      // We don't await. We let them finish as they can.
+    };
+
+    fetchAll();
+  }, [q, pageParam, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter, searchParams]);
+
+  if (!q && activeTab !== "reverse-image") {
     return (
-        <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
-            {/* Zero Flicker: Render all components, only show active one */}
-            <div style={{ display: activeTab === "all" ? "block" : "none" }}>
-                <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} />
-            </div>
-            
-            <div style={{ display: activeTab === "images" ? "block" : "none" }}>
-                <ImageSearch q={q} pageParam={pageParam} results={imageResults} stats={imageStats} loading={imageLoading} />
-            </div>
-
-            <div style={{ display: activeTab === "videos" ? "block" : "none" }}>
-                <VideoSearch q={q} pageParam={pageParam} results={videoResults} stats={videoStats} loading={videoLoading} />
-            </div>
-
-            <div style={{ display: activeTab === "news" ? "block" : "none" }}>
-                <NewsSearch q={q} pageParam={pageParam} results={newsResults} stats={newsStats} loading={newsLoading} />
-            </div>
-
-            {activeTab === "ai" && (
-                 <AiSearch key={q} q={q} />
-            )}
-
-            <div style={{ display: activeTab === "shopping" ? "block" : "none" }}>
-                <ShoppingSearch key={q} q={q} pageParam={pageParam} />
-            </div>
-
-            <div style={{ display: activeTab === "reverse-image" ? "block" : "none" }}>
-                <ReverseImageSearch />
-            </div>
-        </div>
+      <div className="min-h-[50vh] flex flex-col items-center justify-center text-center w-full">
+        <SearchIcon className="w-12 h-12 text-gray-700 mb-5" />
+        <h2 className="text-xl font-bold text-gray-400 mb-2">{t("what_looking_for")}</h2>
+        <p className="text-sm text-gray-600">{t("begin_exploring")}</p>
+      </div>
     );
+  }
+
+  return (
+    <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
+      {/* Zero Flicker: Render all components, only show active one */}
+      <div style={{ display: activeTab === "all" ? "block" : "none" }}>
+        <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} />
+      </div>
+
+      <div style={{ display: activeTab === "images" ? "block" : "none" }}>
+        <ImageSearch q={q} pageParam={pageParam} results={imageResults} stats={imageStats} loading={imageLoading} />
+      </div>
+
+      <div style={{ display: activeTab === "videos" ? "block" : "none" }}>
+        <VideoSearch q={q} pageParam={pageParam} results={videoResults} stats={videoStats} loading={videoLoading} />
+      </div>
+
+      <div style={{ display: activeTab === "news" ? "block" : "none" }}>
+        <NewsSearch q={q} pageParam={pageParam} results={newsResults} stats={newsStats} loading={newsLoading} />
+      </div>
+
+      {activeTab === "ai" && (
+        <AiSearch key={q} q={q} />
+      )}
+
+      <div style={{ display: activeTab === "shopping" ? "block" : "none" }}>
+        <ShoppingSearch key={q} q={q} pageParam={pageParam} />
+      </div>
+
+      <div style={{ display: activeTab === "reverse-image" ? "block" : "none" }}>
+        <ReverseImageSearch />
+      </div>
+    </div>
+  );
 }
 
 export default function SearchPage() {
-    return (
-        <Suspense fallback={<div />}>
-            <SearchController />
-        </Suspense>
-    );
+  return (
+    <Suspense fallback={<div />}>
+      <SearchController />
+    </Suspense>
+  );
 }

@@ -378,11 +378,13 @@ export default function FilterBar({
     return (
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 sm:mb-10 gap-3 sm:gap-4 min-h-[32px]">
             {/* Stats — left side */}
-            <div className="text-[10px] uppercase font-black text-gray-500 tracking-[0.3em] flex items-center gap-3 shrink-0">
-                <div className="w-6 h-[1px] bg-blue-500/30 hidden sm:block" />
-                <span>{t("results_count", { total: total.toLocaleString() })}</span>
-                <span className="text-gray-700">•</span>
-                <span>{timeSecs.toFixed(3)}s</span>
+            <div className="flex flex-col gap-1.5">
+                <div className="text-[10px] uppercase font-black text-gray-500 tracking-[0.3em] flex items-center gap-3 shrink-0">
+                    <div className="w-6 h-[1px] bg-blue-500/30 hidden sm:block" />
+                    <span>{t("results_count", { total: total.toLocaleString() })}</span>
+                    <span className="text-gray-700">•</span>
+                    <span>{timeSecs.toFixed(3)}s</span>
+                </div>
             </div>
 
             {/* Filters — right side */}

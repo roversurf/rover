@@ -35,10 +35,17 @@ class KnowledgePanel(BaseModel):
     url: str
     facts: Optional[dict] = None
 
+class SpellcheckData(BaseModel):
+    correction: Optional[str] = None
+    originalQuery: str
+    isAutoCorrected: bool
+
 class SearchResponse(BaseModel):
     query: str
     results: List[SearchResult]
     knowledge_panel: Optional[KnowledgePanel] = None
+    spellcheck: Optional[SpellcheckData] = None
+    backend_timings: Optional[dict] = None
     total_results: int
     took_ms: float
 

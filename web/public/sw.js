@@ -1,6 +1,6 @@
 // Service Worker - Chunk Loading and Cache Management
-const CACHE_NAME = 'rover-v2';
-const STATIC_CACHE = 'rover-static-v2';
+const CACHE_NAME = 'rover-v3.0.1';
+const STATIC_CACHE = 'rover-static-v3.0.1';
 
 // Static assets to cache
 const STATIC_ASSETS = [
