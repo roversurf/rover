@@ -38,7 +38,7 @@ from lib.db import Database
 from lib.search_engine import ensure_index, close_es_client
 from api.wiki import close_wiki_session
 
-from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track, submit
+from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track, submit, roveric
 
 # ─── Configuration ──────────────────────────────────────────
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "configs", "api.config")
@@ -181,7 +181,34 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"[WARMUP] Warning: {e}")
     
+    # ── Keepalive: Ping roversurf.com every 60s to prevent cold starts ──
+    import aiohttp
+
+    async def keepalive_loop():
+        async with aiohttp.ClientSession() as session:
+            while True:
+                try:
+                    await asyncio.sleep(60)
+                    async with session.get("https://roversurf.com/api/", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                        print(f"[KEEPALIVE] pinged roversurf.com/api/ -> {resp.status}")
+                except asyncio.CancelledError:
+                    break
+                except Exception as e:
+                    print(f"[KEEPALIVE] error: {e}")
+
+    keepalive_task = asyncio.create_task(keepalive_loop())
+    print("Keepalive task started (60s interval).")
+
     yield
+    
+    # Cancel keepalive on shutdown
+    keepalive_task.cancel()
+    try:
+        await keepalive_task
+    except asyncio.CancelledError:
+        pass
+    print("Keepalive task stopped.")
+    
     print("Closing connections...")
     await Database.close_pool()
     await close_es_client()
@@ -322,7 +349,9 @@ async def root(request: Request):
 
 
 # ─── Search Endpoints ──────────────────────────────────────
+app.include_router(roveric.router,   prefix="/api", tags=["Search"])
 app.include_router(web.router,           prefix="/api", tags=["Search"])
+
 app.include_router(images.router,        prefix="/api", tags=["Search"])
 app.include_router(videos.router,        prefix="/api", tags=["Search"])
 app.include_router(news.router,          prefix="/api", tags=["Search"])

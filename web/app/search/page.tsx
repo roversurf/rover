@@ -1087,6 +1087,36 @@ function SearchController() {
   }, []);
 
   useEffect(() => {
+    if (!q) {
+      document.title = "Rover";
+      return;
+    }
+    
+    const targetTitle = `${q} - Rover`;
+    document.title = targetTitle;
+    
+    const observer = new MutationObserver(() => {
+      if (document.title !== targetTitle) {
+        document.title = targetTitle;
+      }
+    });
+    
+    const titleElement = document.querySelector('title');
+    if (titleElement) {
+      observer.observe(titleElement, { childList: true, characterData: true, subtree: true });
+    }
+    
+    const t1 = setTimeout(() => { document.title = targetTitle; }, 50);
+    const t2 = setTimeout(() => { document.title = targetTitle; }, 200);
+    
+    return () => {
+      observer.disconnect();
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [q]);
+
+  useEffect(() => {
     if (!q) return;
     const isNewQuery = q !== prevQRef.current;
     prevQRef.current = q;

@@ -228,7 +228,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
             const url = currentTab
                 ? `/search?q=${encodeURIComponent(q.trim())}&tab=${currentTab}${params}`
                 : `/search?q=${encodeURIComponent(q.trim())}${params}`;
-            router.push(url);
+            window.location.href = url;
             setShowDropdown(false);
         }
     };
@@ -250,7 +250,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
             }
             setQuery(cleanQuery);
             addToHistory(cleanQuery);
-            router.push(`/search?q=${encodeURIComponent(cleanQuery)}&tab=reverse-image&image_name=${encodeURIComponent(file.name)}`);
+            window.location.href = `/search?q=${encodeURIComponent(cleanQuery)}&tab=reverse-image&image_name=${encodeURIComponent(file.name)}`;
             setShowDropdown(false);
         };
         reader.readAsDataURL(file);
@@ -407,7 +407,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                             addToHistory(q);
                             setHistory(getSearchHistory());
                             const params = generateRoverParams(q);
-                            router.push(`/search?q=${encodeURIComponent(q)}&tab=ai${params}`);
+                            window.location.href = `/search?q=${encodeURIComponent(q)}&tab=ai${params}`;
                             setShowDropdown(false);
                         }}
                         title={t("ai_search")}

@@ -204,14 +204,25 @@ const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMen
                 : 'rgba(128, 128, 128, 0.05)'
           } as React.CSSProperties}
         >
-          {(item.id === 'vertex' || item.id === 'cortex') ? (
+          {item.id === 'vertex' ? (
             <div className="w-full h-full p-0">
               <Image 
-                src={item.id === 'vertex' ? '/vertex-logo.png' : '/cortex-logo.png'} 
+                src="/vertex-logo.png" 
                 alt={item.name || ""} 
                 width={48} 
                 height={48} 
-                className="w-full h-full object-contain" 
+                className="w-full h-full object-cover" 
+                unoptimized
+              />
+            </div>
+          ) : item.id === 'cortex' ? (
+            <div className="w-full h-full p-0">
+              <Image 
+                src="/cortex-logo.png" 
+                alt={item.name || ""} 
+                width={48} 
+                height={48} 
+                className="w-full h-full object-cover" 
                 unoptimized
               />
             </div>
@@ -589,8 +600,8 @@ export default function Home() {
                   <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Cortex</span>
                 </a>
                 <a href="https://allyishere.com" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
-                  <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
-                    <Image src="/ally-logo.png" alt="Ally" width={40} height={40} className="w-full h-full object-cover" />
+                  <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden p-1.5">
+                    <Image src="/ally-logo.png" alt="Ally" width={40} height={40} className="w-full h-full object-contain" unoptimized />
                   </div>
                   <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Ally</span>
                 </a>
@@ -601,7 +612,7 @@ export default function Home() {
       </div>
 
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
+        initial={{ opacity: 1, scale: 1 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.5 }}
         className="flex flex-col items-center gap-4 sm:gap-8 w-full max-w-2xl relative z-10"
@@ -683,7 +694,7 @@ export default function Home() {
         )}
 
         {/* Shortcuts Section with Pagination */}
-        <div className="w-full max-w-[340px] sm:max-w-[480px] mt-4 sm:mt-12 flex flex-col items-center gap-6" onClick={() => setMenuOpenId(null)}>
+        <div className="w-full max-w-[340px] sm:max-w-[480px] mt-4 sm:mt-12 hidden sm:flex flex-col items-center gap-6" onClick={() => setMenuOpenId(null)}>
           <div className="relative w-full">
             <AnimatePresence mode="wait">
               <motion.div
@@ -804,7 +815,9 @@ export default function Home() {
           </span>
         </div>
         <div className="hidden md:flex items-center gap-6">
-          <span className="opacity-50" lang="en">{APP.copyright}</span>
+          <span className="text-gray-700 font-bold" lang="en">{APP.company1.toUpperCase()}</span>
+          <div className="h-0.5 w-4 bg-blue-500/20 rounded-full" />
+          <span className="text-gray-700 font-bold" lang="en">{APP.company2.toUpperCase()}</span>
           <div className="h-0.5 w-4 bg-blue-500/20 rounded-full" />
           <span className="text-gray-700 font-bold" lang="en">{APP.name.toUpperCase()}</span>
         </div>

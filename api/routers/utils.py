@@ -384,19 +384,49 @@ async def history_intelligence(q: str = Query(None)):
 from fastapi.responses import RedirectResponse
 from urllib.parse import urlparse
 
-async def _log_api_analytics(endpoint: str, target_url: str, r_src: str, r_ua: str, r_cli: str, r_sv: str, r_csrf: str, ip: str, r_ei: str = None, r_sig: str = None, r_vid: str = None, r_oq: str = None, r_lp: str = None):
-    """Internal helper to log analytics in the background."""
+# ── Analytics Buffer (zero-impact on search) ─────────────────
+_analytics_buffer: list[tuple] = []
+_analytics_flush_task: asyncio.Task | None = None
+_ANALYTICS_FLUSH_INTERVAL = 10  # seconds
+_ANALYTICS_FLUSH_SIZE = 50      # max items before forced flush
+
+async def _flush_analytics_buffer():
+    """Flush buffered analytics to DB in a single bulk insert."""
+    global _analytics_buffer
+    if not _analytics_buffer:
+        return
+    batch = _analytics_buffer[:]
+    _analytics_buffer = []
     try:
         async with get_db_connection() as conn:
-            await conn.execute(
+            await conn.executemany(
                 """
                 INSERT INTO api_analytics (endpoint, target_url, r_src, r_ua, r_cli, r_sv, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip_address)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                 """,
-                endpoint, target_url, r_src, r_ua, r_cli, r_sv, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip
+                batch
             )
     except Exception as e:
-        print(f"[ANALYTICS ERROR] {e}")
+        print(f"[ANALYTICS FLUSH ERROR] {e}")
+
+async def _analytics_flush_loop():
+    """Background loop that flushes analytics every N seconds."""
+    while True:
+        await asyncio.sleep(_ANALYTICS_FLUSH_INTERVAL)
+        await _flush_analytics_buffer()
+
+def _ensure_flush_loop():
+    """Start the background flush loop if not already running."""
+    global _analytics_flush_task
+    if _analytics_flush_task is None or _analytics_flush_task.done():
+        _analytics_flush_task = asyncio.create_task(_analytics_flush_loop())
+
+async def _log_api_analytics(endpoint: str, target_url: str, r_src: str, r_ua: str, r_cli: str, r_sv: str, r_csrf: str, ip: str, r_ei: str = None, r_sig: str = None, r_vid: str = None, r_oq: str = None, r_lp: str = None):
+    """Buffer analytics — never touches DB directly, zero search impact."""
+    _analytics_buffer.append((endpoint, target_url, r_src, r_ua, r_cli, r_sv, r_csrf, r_ei, r_sig, r_vid, r_oq, r_lp, ip))
+    _ensure_flush_loop()
+    if len(_analytics_buffer) >= _ANALYTICS_FLUSH_SIZE:
+        await _flush_analytics_buffer()
 
 @router.get("/favicon")
 async def favicon_resolver(

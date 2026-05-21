@@ -38,7 +38,8 @@ export const APP = {
     aiName: "Cortex",
     aiTagline: "Powered by Vertex",
     version: "1.0.0",
-    copyright: `© 2023 - ${new Date().getFullYear()} Vertex Corporation LTD`,
+    company1: "Vertex",
+    company2: "Heuronic",
 };
 
 export const SUPPORTED_LANGUAGES = [

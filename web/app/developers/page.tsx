@@ -230,13 +230,13 @@ export default function DevelopersPage() {
       </main>
 
       <footer className="mt-24 py-12 border-t border-white/[0.05] text-center text-gray-500 text-sm">
-        <p lang="en">{APP.copyright}</p>
+        <p lang="en">{APP.company1.toUpperCase()} — {APP.company2.toUpperCase()} — {APP.name.toUpperCase()}</p>
         <div className="flex justify-center gap-6 mt-4">
           <Link href="/privacy" className="hover:text-white transition-colors">{t("privacy_label")}</Link>
           <Link href="/terms" className="hover:text-white transition-colors">{t("terms_label")}</Link>
           <Link href="/developers" className="text-blue-400">{t("developers")}</Link>
           <Link href="/docs" className="hover:text-white transition-colors">{t("docs_nav_title")}</Link>
-          <a href="https://x.com/roversearch0" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">X</a>
+          <a href="https://x.com/roveric0" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">X</a>
           <a href="https://github.com/roversurf" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">GitHub</a>
           <button 
             onClick={() => setIsAddSiteOpen(true)}

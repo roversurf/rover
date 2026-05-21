@@ -9,7 +9,7 @@ _in_flight: dict[str, asyncio.Task] = {}
 
 # ─── Global aiohttp session (reuse TCP connections) ──────────────────────────
 _wiki_session: aiohttp.ClientSession | None = None
-_WIKI_UA = {"User-Agent": "RoverSearchEngine/1.0 (contact@rover.com)"}
+_WIKI_UA = {"User-Agent": "RovericEngine/1.0 (contact@rover.com)"}
 _WIKI_TIMEOUT = aiohttp.ClientTimeout(total=4.0)
 
 async def _get_wiki_session() -> aiohttp.ClientSession:

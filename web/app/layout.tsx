@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Rover — Search Engine",
+  title: "Rover",
   description: "Rover is a privacy-first search engine with AI-powered results, dictionary, knowledge panels, and multi-language support.",
 };
 

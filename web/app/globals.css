@@ -138,5 +138,4 @@ body {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
   scrollbar-color: transparent transparent !important;
-  overflow: -moz-scrollbars-none !important;
 }

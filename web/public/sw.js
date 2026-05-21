@@ -1,6 +1,6 @@
 // Service Worker - Chunk Loading and Cache Management
-const CACHE_NAME = 'rover-v3.0.1';
-const STATIC_CACHE = 'rover-static-v3.0.1';
+const CACHE_NAME = 'rover-v3.3.1';
+const STATIC_CACHE = 'rover-static-v3.3.1';
 
 // Static assets to cache
 const STATIC_ASSETS = [
@@ -109,7 +109,17 @@ self.addEventListener('fetch', (event) => {
     return; // Don't intercept, let browser fetch directly
   }
 
-  // Normal cache strategy for other requests
+  // API requests - NEVER intercept, always go to network directly
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/api')) {
+    return; // Let browser handle API calls directly
+  }
+
+  // Navigation requests (HTML pages) - NEVER intercept, always go to server
+  if (request.mode === 'navigate') {
+    return; // Let browser handle page navigation directly
+  }
+
+  // Normal cache strategy for static assets only (images, CSS, JS not covered above)
   if (request.method === 'GET') {
     event.respondWith(
       caches.match(request)
