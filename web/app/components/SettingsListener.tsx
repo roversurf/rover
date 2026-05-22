@@ -5,7 +5,7 @@ import { useEffect, useCallback, useRef } from "react";
 export default function SettingsListener() {
     const isApplyingRef = useRef(false);
 
-    const applySettings = useCallback((settings: { theme?: string; darkMode?: boolean; language?: string; accentColor?: string; fontFamily?: string; pageWidth?: string; cornerRounding?: string; glassmorphism?: boolean }) => {
+    const applySettings = useCallback((settings: { theme?: string; darkMode?: boolean; language?: string; accentColor?: string; fontFamily?: string; pageWidth?: string; cornerRounding?: string; glassmorphism?: boolean; customCSS?: string }) => {
         if (isApplyingRef.current) return;
         isApplyingRef.current = true;
 
@@ -99,6 +99,19 @@ export default function SettingsListener() {
                 htmlElement.setAttribute("data-glass", "false");
             } else {
                 htmlElement.removeAttribute("data-glass");
+            }
+
+            // Apply Custom CSS
+            let styleTag = document.getElementById("rover-custom-css");
+            if (settings?.customCSS) {
+                if (!styleTag) {
+                    styleTag = document.createElement("style");
+                    styleTag.id = "rover-custom-css";
+                    document.head.appendChild(styleTag);
+                }
+                styleTag.innerHTML = settings.customCSS;
+            } else if (styleTag) {
+                styleTag.remove();
             }
         } finally {
             isApplyingRef.current = false;

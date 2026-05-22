@@ -9,7 +9,7 @@ const CATEGORIES = [
   { id: "appearance", icon: Palette, label: "Görünüm ve Renkler" },
   { id: "behavior", icon: Search, label: "Arama Deneyimi" },
   { id: "results", icon: Layout, label: "Sonuç Tasarımı" },
-  { id: "ai", icon: Bot, label: "Yapay Zeka (AI)" },
+  { id: "ai", icon: Bot, label: "Yapay Zeka ve Diğer" },
   { id: "performance", icon: Zap, label: "Medya ve Performans" },
   { id: "developer", icon: Code, label: "Geliştirici ve Özel" },
 ];
@@ -238,11 +238,36 @@ export default function RovericSettingsPage() {
               <p className="text-sm text-gray-500 mb-6">Arama sonuç kartlarının nasıl görüneceğini belirleyin.</p>
             </div>
             <div className="space-y-3">
-              <SettingSelect label="Sonuç Açıklaması (Snippet)" options={["Normal (2-3 satır)", "Sadece Başlık", "Detaylı (4-5 satır)"]} selected="Normal (2-3 satır)" />
-              <SettingSelect label="Favicon Görünümü" options={["Küçük", "Büyük", "Gizle"]} selected="Küçük" />
-              <SettingSelect label="URL Görünümü" options={["Breadcrumb (site.com > sayfa)", "Tam Link", "Gizle"]} selected="Breadcrumb (site.com > sayfa)" />
-              <SettingSelect label="Link Alt Çizgisi" options={["Sadece Hover", "Her Zaman", "Hiçbir Zaman"]} selected="Sadece Hover" />
-              <SettingSelect label="Sonuçları Ayıran Çizgi" options={["Gizli (Boşluk)", "İnce Çizgi", "Kutu İçinde"]} selected="Gizli (Boşluk)" />
+              <SettingSelect 
+                label="Sonuç Açıklaması (Snippet)" 
+                options={["Normal (2-3 satır)", "Sadece Başlık", "Detaylı (4-5 satır)"]} 
+                selected={settings?.snippetStyle || "Normal (2-3 satır)"} 
+                onChange={(v) => update({ snippetStyle: v })} 
+              />
+              <SettingSelect 
+                label="Favicon Görünümü" 
+                options={["Normal", "Büyük", "Gizle"]} 
+                selected={settings?.faviconStyle || "Normal"} 
+                onChange={(v) => update({ faviconStyle: v })} 
+              />
+              <SettingSelect 
+                label="URL Görünümü" 
+                options={["Breadcrumb (site.com > sayfa)", "Tam Link", "Gizle"]} 
+                selected={settings?.urlStyle || "Breadcrumb (site.com > sayfa)"} 
+                onChange={(v) => update({ urlStyle: v })} 
+              />
+              <SettingSelect 
+                label="Link Alt Çizgisi" 
+                options={["Sadece Hover", "Her Zaman", "Hiçbir Zaman"]} 
+                selected={settings?.linkUnderlineStyle || "Sadece Hover"} 
+                onChange={(v) => update({ linkUnderlineStyle: v })} 
+              />
+              <SettingSelect 
+                label="Sonuçları Ayıran Çizgi" 
+                options={["Gizli (Boşluk)", "İnce Çizgi", "Kutu İçinde"]} 
+                selected={settings?.resultSeparatorStyle || "Gizli (Boşluk)"} 
+                onChange={(v) => update({ resultSeparatorStyle: v })} 
+              />
             </div>
           </div>
         );
@@ -250,16 +275,16 @@ export default function RovericSettingsPage() {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-              <h3 className="text-xl font-bold text-white mb-2">Yapay Zeka (AI)</h3>
+              <h3 className="text-xl font-bold text-white mb-2">Yapay Zeka ve Diğer</h3>
               <p className="text-sm text-gray-500 mb-6">Cortex ve diğer akıllı widget ayarlarını yapılandırın.</p>
             </div>
             <div className="space-y-3">
-              <SettingToggle label="AI Arama Özetleri (Cortex)" description="Sonuçların en üstünde yapay zeka özetleri oluştur." state={true} />
-              <SettingSelect label="AI Cevap Tonu" options={["Dengeli", "Kısa ve Öz", "Akademik"]} selected="Dengeli" />
-              <SettingToggle label="Yazı Makinesi Efekti" description="AI cevabını kelime kelime yazdırarak göster." state={true} />
-              <SettingToggle label="Bilgi Panelleri (Wikipedia)" description="Ekranın sağında detaylı kişi/kurum kartları göster." state={true} />
-              <SettingToggle label="Akıllı Çeviri Algılaması" description="Yabancı kelimelerde otomatik sözlük ve çeviri göster." state={true} />
-              <SettingToggle label="İnsanlar Bunları da Sordu (PAA)" description="Benzer arama sorgularını sonuçlar arasına ekle." state={true} />
+              <SettingToggle label="AI Arama Özetleri (Cortex)" description="Sonuçların en üstünde yapay zeka özetleri oluştur." state={settings?.enableAiAnswers ?? true} onChange={(v) => update({ enableAiAnswers: v })} />
+              <SettingSelect label="AI Cevap Tonu" options={["Dengeli", "Kısa ve Öz", "Akademik"]} selected={settings?.aiTone || "Dengeli"} onChange={(v) => update({ aiTone: v })} />
+              <SettingToggle label="Yazı Makinesi Efekti" description="AI cevabını kelime kelime yazdırarak göster." state={settings?.aiTypingEffect ?? true} onChange={(v) => update({ aiTypingEffect: v })} />
+              <SettingToggle label="Bilgi Panelleri (Wikipedia)" description="Ekranın sağında detaylı kişi/kurum kartları göster." state={settings?.enableKnowledgePanels ?? true} onChange={(v) => update({ enableKnowledgePanels: v })} />
+              <SettingToggle label="Akıllı Çeviri Algılaması" description="Yabancı kelimelerde otomatik sözlük ve çeviri göster." state={settings?.enableSmartTranslation ?? true} onChange={(v) => update({ enableSmartTranslation: v })} />
+              <SettingToggle label="İnsanlar Bunları da Sordu (PAA)" description="Benzer arama sorgularını sonuçlar arasına ekle." state={settings?.enablePAA ?? true} onChange={(v) => update({ enablePAA: v })} />
             </div>
           </div>
         );
@@ -271,10 +296,10 @@ export default function RovericSettingsPage() {
               <p className="text-sm text-gray-500 mb-6">Ağ kullanımını ve animasyon performansını optimize edin.</p>
             </div>
             <div className="space-y-3">
-              <SettingToggle label="Veri Tasarrufu Modu" description="Resim önizlemelerini devre dışı bırakıp sayfayı hızlandırır." state={false} />
-              <SettingToggle label="Arka Planda Önyükleme (Prefetch)" description="Tıklamadan önce linkleri yükleyerek geçiş hızını arttırır." state={false} />
-              <SettingToggle label="Arayüz Animasyonları" description="Tüm sayfa geçişleri ve pürüzsüz animasyonları aç/kapat." state={true} />
-              <SettingToggle label="Videoları Otomatik Oynat" description="Fareyle üzerine gelince videoları sessiz oynatmaya başla." state={true} />
+              <SettingToggle label="Veri Tasarrufu Modu" description="Resim önizlemelerini devre dışı bırakıp sayfayı hızlandırır." state={settings?.dataSaver ?? false} onChange={(v) => update({ dataSaver: v })} />
+              <SettingToggle label="Arka Planda Önyükleme (Prefetch)" description="Tıklamadan önce linkleri yükleyerek geçiş hızını arttırır." state={settings?.prefetchLinks ?? false} onChange={(v) => update({ prefetchLinks: v })} />
+              <SettingToggle label="Arayüz Animasyonları" description="Tüm sayfa geçişleri ve pürüzsüz animasyonları aç/kapat." state={settings?.uiAnimations ?? true} onChange={(v) => update({ uiAnimations: v })} />
+              <SettingToggle label="Videoları Otomatik Oynat" description="Fareyle üzerine gelince videoları sessiz oynatmaya başla." state={settings?.autoPlayVideos ?? true} onChange={(v) => update({ autoPlayVideos: v })} />
             </div>
           </div>
         );
@@ -286,14 +311,16 @@ export default function RovericSettingsPage() {
               <p className="text-sm text-gray-500 mb-6">Sistemin sınırlarını zorlayan güç-kullanıcısı ayarları.</p>
             </div>
             <div className="space-y-4">
-              <SettingToggle label="Geliştirici Modu (Debug)" description="Sonuçların JSON verilerini ve skorlarını ekranda göster." state={false} />
+              <SettingToggle label="Geliştirici Modu (Debug)" description="Sonuçların JSON verilerini ve skorlarını ekranda göster." state={settings?.developerMode ?? false} onChange={(v) => update({ developerMode: v })} />
               
               <div className="bg-white/5 border border-white/5 rounded-2xl p-4 space-y-3">
                 <span className="text-sm font-medium text-gray-200">Özel CSS (Custom CSS)</span>
                 <p className="text-xs text-gray-500">Kendi stil kodunuzu yazarak arayüzü tamamen değiştirin.</p>
                 <textarea 
-                  className="w-full h-32 bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-emerald-400 font-mono outline-none focus:border-emerald-500/50 resize-none placeholder:text-gray-700" 
+                  className="w-full h-32 bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-gray-300 font-mono outline-none focus:border-white/30 resize-none placeholder:text-gray-700 transition-colors" 
                   placeholder="/* Örnek: body { background: red !important; } */"
+                  value={settings?.customCSS || ""}
+                  onChange={(e) => update({ customCSS: e.target.value })}
                 />
               </div>
 

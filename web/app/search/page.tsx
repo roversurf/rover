@@ -5,7 +5,7 @@ import { useEffect, useState, Suspense, useRef } from "react";
 import { Search as SearchIcon, Loader2, ExternalLink, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { aiSharedMemory } from "./components/AiSharedMemory";
@@ -97,9 +97,12 @@ interface KnowledgePanelData {
 function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
   const { t, isRtl } = useTranslation();
   const [openInNewTab, setOpenInNewTab] = useState(false);
+  const [dataSaver, setDataSaver] = useState(false);
 
   useEffect(() => {
-    setOpenInNewTab(loadSettings().openInNewTab || false);
+    const s = loadSettings();
+    setOpenInNewTab(s.openInNewTab || false);
+    setDataSaver(s.dataSaver || false);
   }, []);
 
   if (!data) return null;
@@ -114,7 +117,7 @@ function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
       dir={isRtl ? "rtl" : "ltr"}
     >
       <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl sticky top-32">
-        {data.image_url && (
+        {!dataSaver && data.image_url && (
           <div className="relative aspect-[11/10.4] w-full bg-[#1a1a1a] overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -415,9 +418,12 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
   const [cardColor, setCardColor] = useState<string | null>(null);
   const [isIconFailed, setIsIconFailed] = useState(false);
   const [openInNewTab, setOpenInNewTab] = useState(false);
+  const [settings, setSettings] = useState<UserSettings | null>(null);
 
   useEffect(() => {
-    setOpenInNewTab(loadSettings().openInNewTab || false);
+    const s = loadSettings();
+    setSettings(s);
+    setOpenInNewTab(s.openInNewTab || false);
     try {
       const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}");
       const threeDaysAgo = Date.now() - (3 * 24 * 60 * 60 * 1000);
@@ -453,24 +459,58 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     } catch { }
   };
 
+  const [prefetched, setPrefetched] = useState(false);
+  const handleMouseEnter = () => {
+    if (settings?.prefetchLinks !== false && !prefetched) {
+      setPrefetched(true);
+      
+      console.log("[Prefetch] " + result.url);
+      
+      const link = document.createElement("link");
+      link.rel = "prefetch";
+      link.href = result.url;
+      document.head.appendChild(link);
+    }
+  };
+
+  const sSnippet = settings?.snippetStyle || "Normal (2-3 satır)";
+  const sFavicon = settings?.faviconStyle || "Normal";
+  const sUrl = settings?.urlStyle || "Breadcrumb (site.com > sayfa)";
+  const sLink = settings?.linkUnderlineStyle || "Sadece Hover";
+  const sSep = settings?.resultSeparatorStyle || "Gizli (Boşluk)";
+
   return (
     <motion.div
-      className="group mb-12 max-w-2xl px-4 sm:px-0 search-result-item"
+      onMouseEnter={handleMouseEnter}
+      className={clsx(
+        "group max-w-2xl search-result-item",
+        sSep === "Gizli (Boşluk)" ? "mb-12 px-4 sm:px-0" : "",
+        sSep === "İnce Çizgi" ? "border-b border-white/10 pb-8 mb-8 px-4 sm:px-0" : "",
+        sSep === "Kutu İçinde" ? "bg-white/5 border border-white/10 p-5 rounded-2xl mb-8 mx-4 sm:mx-0" : ""
+      )}
     >
       <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
         <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
           <div className="flex items-center gap-3 mb-2">
-            <div
-              className="shortcut-container h-7 w-7 rounded-lg flex items-center justify-center overflow-hidden border border-white/5"
-              style={{
-                backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
-              } as React.CSSProperties}
-            >
-              <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-medium text-[#dadce0] leading-none mb-1">{hostname}</span>
-              <span className="text-[11px] text-gray-500 truncate max-w-xs">{breadcrumb}</span>
+            {sFavicon !== "Gizle" && (
+              <div
+                className={clsx("shortcut-container rounded-lg flex items-center justify-center overflow-hidden border border-white/5 shrink-0",
+                  sFavicon === "Büyük" ? "h-10 w-10" : "h-7 w-7"
+                )}
+                style={{
+                  backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
+                } as React.CSSProperties}
+              >
+                <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
+              </div>
+            )}
+            <div className="flex flex-col overflow-hidden">
+              <span className="text-sm font-medium text-[#dadce0] leading-none mb-1 truncate">{hostname}</span>
+              {sUrl !== "Gizle" && (
+                <span className="text-[11px] text-gray-500 truncate max-w-xs md:max-w-md">
+                  {sUrl === "Tam Link" ? result.url : breadcrumb}
+                </span>
+              )}
             </div>
           </div>
 
@@ -480,20 +520,36 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
               target={openInNewTab ? "_blank" : "_self"}
               rel="noopener noreferrer"
               onClick={trackClick}
-              className="inline-block text-[20px] font-medium text-[#8ab4f8] hover:underline transition-all leading-tight"
+              className={clsx("inline-block text-[20px] font-medium text-[#8ab4f8] transition-all leading-tight",
+                sLink === "Sadece Hover" ? "hover:underline" : "",
+                sLink === "Her Zaman" ? "underline" : ""
+              )}
             >
               {result.title}
             </a>
             {visitCount >= 3 && (
-              <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center">
+              <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center shrink-0">
                 {t("frequently_visited") !== "frequently_visited" ? t("frequently_visited") : "Sık Ziyaret Ediyorsunuz"}
               </span>
             )}
           </div>
 
-          <p className="text-[#bdc1c6] text-[14px] leading-relaxed line-clamp-2 font-normal">
-            <HighlightedText text={result.snippet} highlight={query} />
-          </p>
+          {sSnippet !== "Sadece Başlık" && (
+            <p className={clsx("text-[#bdc1c6] text-[14px] leading-relaxed font-normal mt-1",
+              sSnippet === "Detaylı (4-5 satır)" ? "line-clamp-5" : "line-clamp-2"
+            )}>
+              <HighlightedText text={result.snippet} highlight={query} />
+            </p>
+          )}
+
+          {settings?.developerMode && (
+            <div className="mt-4 p-4 bg-black/50 border border-white/10 rounded-xl overflow-x-auto">
+              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2 block">Geliştirici JSON Dökümü</span>
+              <pre className="text-xs text-gray-300 font-mono leading-relaxed">
+                {JSON.stringify(result, null, 2)}
+              </pre>
+            </div>
+          )}
         </div>
       </div>
     </motion.div>
@@ -696,7 +752,8 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
       setAiResponse("");
 
       try {
-        const res = await fetch(`${API.ai}?q=${encodeURIComponent(q)}`);
+        const toneParam = settings?.aiTone || "Dengeli";
+        const res = await fetch(`${API.ai}?q=${encodeURIComponent(q)}&tone=${encodeURIComponent(toneParam)}`);
         if (!active) return;
         if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
           setAiLoading(false);
@@ -711,9 +768,14 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
           if (done || !active) break;
           full += decoder.decode(value, { stream: true });
           aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: false });
-          setAiResponse(full);
+          if (settings?.aiTypingEffect !== false) {
+            setAiResponse(full);
+          }
         }
         aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: true });
+        if (settings?.aiTypingEffect === false) {
+          setAiResponse(full);
+        }
       } catch { } finally {
         if (active) setAiLoading(false);
       }
@@ -751,9 +813,15 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
       if (active) fetchAiOverview();
     };
 
-    fetchDictionary();
+    if (settings?.enableSmartTranslation !== false && translateInfo.isIntent) {
+      // Do nothing, the frontend TranslationWidget will handle this.
+    } else if (settings?.enableSmartTranslation === false) {
+      if (active) fetchAiOverview();
+    } else {
+      fetchDictionary();
+    }
 
-    if (q.trim().length >= 3) {
+    if (settings?.enableKnowledgePanels !== false && q.trim().length >= 3) {
       setKpLoading(true);
       fetch(`${API.knowledge}?q=${encodeURIComponent(q)}`)
         .then(r => r.ok ? r.json() : null)
@@ -835,10 +903,11 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
 
         <div className="flex-1 w-full lg:order-1">
           {/* Translate Panel - MOVED OUTSIDE LOADER TO RENDER INSTANTLY */}
-          {translateInfo.isIntent && (
+          {settings?.enableSmartTranslation !== false && translateInfo.isIntent && (
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
+              className="max-w-4xl mb-12"
             >
               <TranslateWidget
                 initialQuery={translateInfo.text}
@@ -861,7 +930,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
           ) : (
             <div className="space-y-10">
               {/* Dictionary Panel */}
-              {dictionaryPanel && !translateInfo.isIntent && (
+              {settings?.enableSmartTranslation !== false && dictionaryPanel && !translateInfo.isIntent && (
                 <motion.div
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -1034,12 +1103,12 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                     <ResultCard key={idx} result={result} query={q} />
                   ))}
 
-                  {results.length > 0 && <PeopleAlsoAsk query={q} />}
+                  {settings?.enablePAA !== false && results.length > 0 && <PeopleAlsoAsk query={q} />}
 
                   {results.slice(2).map((result, idx) => (
                     <ResultCard key={idx + 2} result={result} query={q} />
                   ))}
-                  <RelatedSearches query={q} />
+                  {settings?.enablePAA !== false && <RelatedSearches query={q} />}
                   {!settings?.infiniteScroll && (
                     <Pagination total={stats.total} query={q} currentPage={pageParam} />
                   )}
@@ -1430,7 +1499,8 @@ function SearchController() {
   }
 
   return (
-    <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
+    <MotionConfig reducedMotion={settings?.uiAnimations === false ? "always" : "user"}>
+      <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
       {/* Zero Flicker: Render all components, only show active one */}
       <div style={{ display: activeTab === "all" ? "block" : "none" }}>
         <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} settings={settings} />
@@ -1460,6 +1530,7 @@ function SearchController() {
         <ReverseImageSearch />
       </div>
     </div>
+    </MotionConfig>
   );
 }
 

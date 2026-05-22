@@ -60,7 +60,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://roversurf.com https://api.groq.com https://openrouter.ai; frame-src 'none'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests;",
+            value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; prefetch-src https:; frame-src https:; media-src https:; object-src 'none'; base-uri 'self'; upgrade-insecure-requests;",
           },
         ],
       },

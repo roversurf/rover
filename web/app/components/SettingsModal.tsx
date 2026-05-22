@@ -21,12 +21,27 @@ export interface UserSettings {
     autoFocus?: boolean;
     autoComplete?: boolean;
     openInNewTab?: boolean;
+    snippetStyle?: string;
+    faviconStyle?: string;
+    urlStyle?: string;
+    linkUnderlineStyle?: string;
+    resultSeparatorStyle?: string;
     safeSearch: boolean;
     region: string;
     language: string;
     advancedFeatures: boolean;
     enableAiAnswers: boolean;
+    aiTone: string;
+    aiTypingEffect: boolean;
     enableKnowledgePanels: boolean;
+    enableSmartTranslation: boolean;
+    enablePAA: boolean;
+    dataSaver: boolean;
+    prefetchLinks: boolean;
+    uiAnimations: boolean;
+    autoPlayVideos: boolean;
+    developerMode?: boolean;
+    customCSS?: string;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -41,12 +56,27 @@ export const DEFAULT_SETTINGS: UserSettings = {
     autoFocus: false,
     autoComplete: true,
     openInNewTab: false,
+    snippetStyle: "Normal (2-3 satır)",
+    faviconStyle: "Normal",
+    urlStyle: "Breadcrumb (site.com > sayfa)",
+    linkUnderlineStyle: "Sadece Hover",
+    resultSeparatorStyle: "Gizli (Boşluk)",
     safeSearch: false,
     region: "global",
     language: "tr",
     advancedFeatures: false,
     enableAiAnswers: true,
-    enableKnowledgePanels: true
+    aiTone: "Dengeli",
+    aiTypingEffect: true,
+    enableKnowledgePanels: true,
+    enableSmartTranslation: true,
+    enablePAA: true,
+    dataSaver: false,
+    prefetchLinks: false,
+    uiAnimations: true,
+    autoPlayVideos: true,
+    developerMode: false,
+    customCSS: ""
 };
 
 export function loadSettings(): UserSettings {
