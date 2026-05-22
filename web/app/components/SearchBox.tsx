@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { API, APP } from "../config";
 import ReverseImageModal from "./ReverseImageModal";
 import { useTranslation } from "../lib/i18n";
+import { loadSettings, UserSettings } from "./SettingsModal";
 
 interface SearchBoxProps {
     initialValue?: string;
@@ -92,13 +93,20 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
     const [carouselIndex, setCarouselIndex] = useState(0);
     const { t } = useTranslation();
     const containerRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
     const router = useRouter();
     const [currentTab, setCurrentTab] = useState<string | null>(null);
+    const [settings, setSettings] = useState<UserSettings | null>(null);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const sp = new URLSearchParams(window.location.search);
             setCurrentTab(sp.get('tab'));
+        }
+        const s = loadSettings();
+        setSettings(s);
+        if (s?.autoFocus === true) {
+            setTimeout(() => inputRef.current?.focus(), 100);
         }
     }, []);
 
@@ -157,6 +165,11 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
 
     // Fetch suggestions with debounce
     useEffect(() => {
+        if (settings && settings.autoComplete === false) {
+            setSuggestions([]);
+            return;
+        }
+
         let active = true;
         if (query.length > 0 && query !== initialValue) {
             setIsLoading(true);
@@ -348,9 +361,10 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                     )}
                 </div>
                 <input
+                    ref={inputRef}
                     type="text"
                     value={query}
-                    autoFocus={autoFocus}
+                    autoFocus={settings?.autoFocus === true ? autoFocus : false}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                         const val = e.target.value;
                         setQuery(val);

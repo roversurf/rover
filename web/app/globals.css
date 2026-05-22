@@ -1,24 +1,20 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #202124;
-  /* Google Dark Background */
-  --color-foreground: #bdc1c6;
-  /* Google Dark Text */
-  --color-primary: #8ab4f8;
-  /* Google Link Blue */
+  --color-background: var(--theme-bg, #202124);
+  --color-foreground: var(--theme-fg, #bdc1c6);
+  --color-primary: var(--accent-color, #3b82f6);
   --color-primary-foreground: #202124;
-  --color-secondary: #303134;
-  /* Google Input/Card bg */
-  --color-secondary-foreground: #e8eaed;
+  --color-secondary: var(--theme-sec, #303134);
+  --color-secondary-foreground: var(--theme-sec-fg, #e8eaed);
 
-  --font-sans: var(--font-geist-sans), arial, sans-serif;
+  --font-sans: var(--user-font, var(--font-geist-sans), arial, sans-serif);
   --font-mono: var(--font-geist-mono), monospace;
 }
 
 @layer utilities {
   .glass {
-    @apply bg-[#303134]/80 backdrop-blur-md border border-white/5;
+    @apply bg-[var(--theme-sec)]/80 backdrop-blur-md border border-white/5;
   }
 }
 
@@ -29,6 +25,86 @@
 html {
   scroll-behavior: smooth;
 }
+
+/* Custom Themes and Overrides for Hardcoded Tailwind Backgrounds */
+@theme {
+  --color-blue-400: color-mix(in srgb, var(--accent-color, #3b82f6) 80%, white);
+  --color-blue-500: var(--accent-color, #3b82f6);
+  --color-blue-600: color-mix(in srgb, var(--accent-color, #3b82f6) 80%, black);
+
+  --color-emerald-400: color-mix(in srgb, var(--accent-color, #10b981) 80%, white);
+  --color-emerald-500: var(--accent-color, #10b981);
+  --color-emerald-600: color-mix(in srgb, var(--accent-color, #10b981) 80%, black);
+}
+
+/* Midnight (OLED Black) */
+html.theme-midnight .bg-\[\#171717\], html.theme-midnight .bg-\[\#0a0a0a\], html.theme-midnight .bg-\[\#202124\], html.theme-midnight .bg-\[\#2d2d2d\] { background-color: #000000 !important; }
+html.theme-midnight .bg-\[\#171717\]\/80, html.theme-midnight .bg-\[\#0a0a0a\]\/80, html.theme-midnight .bg-\[\#0a0a0a\]\/90 { background-color: rgba(0, 0, 0, 0.8) !important; }
+html.theme-midnight .bg-\[\#1a1a1a\], html.theme-midnight .bg-\[\#111111\], html.theme-midnight .bg-\[\#1c1c1c\], html.theme-midnight .bg-\[\#1d1d1d\], html.theme-midnight .bg-\[\#1e1e1e\], html.theme-midnight .bg-\[\#151515\], html.theme-midnight .bg-\[\#161616\], html.theme-midnight .bg-\[\#1a1a1b\] { background-color: #050505 !important; }
+html.theme-midnight .bg-\[\#1a1a1a\]\/40 { background-color: rgba(5, 5, 5, 0.4) !important; }
+html.theme-midnight .bg-\[\#202124\]\/40 { background-color: rgba(0, 0, 0, 0.4) !important; }
+html.theme-midnight .bg-\[\#303134\] { background-color: #111111 !important; }
+html.theme-midnight .bg-\[\#303134\]\/60 { background-color: rgba(17, 17, 17, 0.6) !important; }
+
+/* Graphite */
+html.theme-graphite .bg-\[\#171717\], html.theme-graphite .bg-\[\#0a0a0a\], html.theme-graphite .bg-\[\#202124\], html.theme-graphite .bg-\[\#2d2d2d\] { background-color: #18181b !important; }
+html.theme-graphite .bg-\[\#171717\]\/80, html.theme-graphite .bg-\[\#0a0a0a\]\/80, html.theme-graphite .bg-\[\#0a0a0a\]\/90 { background-color: rgba(24, 24, 27, 0.8) !important; }
+html.theme-graphite .bg-\[\#1a1a1a\], html.theme-graphite .bg-\[\#111111\], html.theme-graphite .bg-\[\#1c1c1c\], html.theme-graphite .bg-\[\#1d1d1d\], html.theme-graphite .bg-\[\#1e1e1e\], html.theme-graphite .bg-\[\#151515\], html.theme-graphite .bg-\[\#161616\], html.theme-graphite .bg-\[\#1a1a1b\] { background-color: #1f1f22 !important; }
+html.theme-graphite .bg-\[\#1a1a1a\]\/40 { background-color: rgba(31, 31, 34, 0.4) !important; }
+html.theme-graphite .bg-\[\#202124\]\/40 { background-color: rgba(24, 24, 27, 0.4) !important; }
+html.theme-graphite .bg-\[\#303134\] { background-color: #27272a !important; }
+html.theme-graphite .bg-\[\#303134\]\/60 { background-color: rgba(39, 39, 42, 0.6) !important; }
+
+/* Nordic */
+html.theme-nordic .bg-\[\#171717\], html.theme-nordic .bg-\[\#0a0a0a\], html.theme-nordic .bg-\[\#202124\], html.theme-nordic .bg-\[\#2d2d2d\] { background-color: #0f172a !important; }
+html.theme-nordic .bg-\[\#171717\]\/80, html.theme-nordic .bg-\[\#0a0a0a\]\/80, html.theme-nordic .bg-\[\#0a0a0a\]\/90 { background-color: rgba(15, 23, 42, 0.8) !important; }
+html.theme-nordic .bg-\[\#1a1a1a\], html.theme-nordic .bg-\[\#111111\], html.theme-nordic .bg-\[\#1c1c1c\], html.theme-nordic .bg-\[\#1d1d1d\], html.theme-nordic .bg-\[\#1e1e1e\], html.theme-nordic .bg-\[\#151515\], html.theme-nordic .bg-\[\#161616\], html.theme-nordic .bg-\[\#1a1a1b\] { background-color: #162032 !important; }
+html.theme-nordic .bg-\[\#1a1a1a\]\/40 { background-color: rgba(22, 32, 50, 0.4) !important; }
+html.theme-nordic .bg-\[\#202124\]\/40 { background-color: rgba(15, 23, 42, 0.4) !important; }
+html.theme-nordic .bg-\[\#303134\] { background-color: #1e293b !important; }
+html.theme-nordic .bg-\[\#303134\]\/60 { background-color: rgba(30, 41, 59, 0.6) !important; }
+
+/* Terminal */
+html.theme-terminal .bg-\[\#171717\], html.theme-terminal .bg-\[\#0a0a0a\], html.theme-terminal .bg-\[\#202124\], html.theme-terminal .bg-\[\#2d2d2d\] { background-color: #000000 !important; }
+html.theme-terminal .bg-\[\#171717\]\/80, html.theme-terminal .bg-\[\#0a0a0a\]\/80, html.theme-terminal .bg-\[\#0a0a0a\]\/90 { background-color: rgba(0, 0, 0, 0.8) !important; }
+html.theme-terminal .bg-\[\#1a1a1a\], html.theme-terminal .bg-\[\#111111\], html.theme-terminal .bg-\[\#1c1c1c\], html.theme-terminal .bg-\[\#1d1d1d\], html.theme-terminal .bg-\[\#1e1e1e\], html.theme-terminal .bg-\[\#151515\], html.theme-terminal .bg-\[\#161616\], html.theme-terminal .bg-\[\#1a1a1b\] { background-color: #000000 !important; }
+html.theme-terminal .bg-\[\#1a1a1a\]\/40 { background-color: rgba(0, 0, 0, 0.4) !important; }
+html.theme-terminal .bg-\[\#202124\]\/40 { background-color: rgba(0, 0, 0, 0.4) !important; }
+html.theme-terminal .bg-\[\#303134\] { background-color: #000000 !important; }
+html.theme-terminal .bg-\[\#303134\]\/60 { background-color: rgba(0, 0, 0, 0.6) !important; }
+html.theme-terminal .rover-text, html.theme-terminal .text-gray-200, html.theme-terminal .text-white { color: #4ade80 !important; }
+html.theme-terminal * { border-color: #22c55e !important; }
+
+/* High Contrast */
+html.theme-high-contrast .bg-\[\#171717\], html.theme-high-contrast .bg-\[\#0a0a0a\], html.theme-high-contrast .bg-\[\#202124\], html.theme-high-contrast .bg-\[\#2d2d2d\] { background-color: #000000 !important; }
+html.theme-high-contrast .bg-\[\#171717\]\/80, html.theme-high-contrast .bg-\[\#0a0a0a\]\/80, html.theme-high-contrast .bg-\[\#0a0a0a\]\/90 { background-color: rgba(0, 0, 0, 0.8) !important; }
+html.theme-high-contrast .bg-\[\#1a1a1a\], html.theme-high-contrast .bg-\[\#111111\], html.theme-high-contrast .bg-\[\#1c1c1c\], html.theme-high-contrast .bg-\[\#1d1d1d\], html.theme-high-contrast .bg-\[\#1e1e1e\], html.theme-high-contrast .bg-\[\#151515\], html.theme-high-contrast .bg-\[\#161616\], html.theme-high-contrast .bg-\[\#1a1a1b\] { background-color: #000000 !important; }
+html.theme-high-contrast .bg-\[\#1a1a1a\]\/40 { background-color: rgba(0, 0, 0, 0.4) !important; }
+html.theme-high-contrast .bg-\[\#202124\]\/40 { background-color: rgba(0, 0, 0, 0.4) !important; }
+html.theme-high-contrast .bg-\[\#303134\] { background-color: #000000 !important; }
+html.theme-high-contrast .bg-\[\#303134\]\/60 { background-color: rgba(0, 0, 0, 0.6) !important; }
+html.theme-high-contrast .rover-text, html.theme-high-contrast .text-gray-200, html.theme-high-contrast .text-gray-300, html.theme-high-contrast .text-gray-400, html.theme-high-contrast .text-gray-500 { color: #ffffff !important; }
+html.theme-high-contrast * { border-color: #ffffff !important; }
+
+/* Frosted */
+html.theme-frosted .bg-\[\#171717\], html.theme-frosted .bg-\[\#0a0a0a\], html.theme-frosted .bg-\[\#202124\], html.theme-frosted .bg-\[\#2d2d2d\] { background-color: #f8fafc !important; }
+html.theme-frosted .bg-\[\#171717\]\/80, html.theme-frosted .bg-\[\#0a0a0a\]\/80, html.theme-frosted .bg-\[\#0a0a0a\]\/90 { background-color: rgba(248, 250, 252, 0.8) !important; }
+html.theme-frosted .bg-\[\#1a1a1a\], html.theme-frosted .bg-\[\#111111\], html.theme-frosted .bg-\[\#1c1c1c\], html.theme-frosted .bg-\[\#1d1d1d\], html.theme-frosted .bg-\[\#1e1e1e\], html.theme-frosted .bg-\[\#151515\], html.theme-frosted .bg-\[\#161616\], html.theme-frosted .bg-\[\#1a1a1b\] { background-color: #f1f5f9 !important; }
+html.theme-frosted .bg-\[\#1a1a1a\]\/40 { background-color: rgba(241, 245, 249, 0.4) !important; }
+html.theme-frosted .bg-\[\#202124\]\/40 { background-color: rgba(248, 250, 252, 0.4) !important; }
+html.theme-frosted .bg-\[\#303134\] { background-color: rgba(255, 255, 255, 0.7) !important; backdrop-filter: blur(20px); }
+html.theme-frosted .bg-\[\#303134\]\/60 { background-color: rgba(255, 255, 255, 0.4) !important; }
+html.theme-frosted .rover-text, html.theme-frosted .text-gray-200, html.theme-frosted .text-white { color: #0f172a !important; }
+html.theme-frosted .text-gray-300, html.theme-frosted .text-gray-400, html.theme-frosted .text-gray-500, html.theme-frosted .text-gray-600 { color: #475569 !important; }
+
+/* Twilight */
+html.theme-twilight .bg-\[\#171717\], html.theme-twilight .bg-\[\#0a0a0a\], html.theme-twilight .bg-\[\#202124\], html.theme-twilight .bg-\[\#2d2d2d\] { background-color: #1e1b4b !important; }
+html.theme-twilight .bg-\[\#171717\]\/80, html.theme-twilight .bg-\[\#0a0a0a\]\/80, html.theme-twilight .bg-\[\#0a0a0a\]\/90 { background-color: rgba(30, 27, 75, 0.8) !important; }
+html.theme-twilight .bg-\[\#1a1a1a\], html.theme-twilight .bg-\[\#111111\], html.theme-twilight .bg-\[\#1c1c1c\], html.theme-twilight .bg-\[\#1d1d1d\], html.theme-twilight .bg-\[\#1e1e1e\], html.theme-twilight .bg-\[\#151515\], html.theme-twilight .bg-\[\#161616\], html.theme-twilight .bg-\[\#1a1a1b\] { background-color: #23205c !important; }
+html.theme-twilight .bg-\[\#1a1a1a\]\/40 { background-color: rgba(35, 32, 92, 0.4) !important; }
+html.theme-twilight .bg-\[\#202124\]\/40 { background-color: rgba(30, 27, 75, 0.4) !important; }
+html.theme-twilight .bg-\[\#303134\] { background-color: #312e81 !important; }
+html.theme-twilight .bg-\[\#303134\]\/60 { background-color: rgba(49, 46, 129, 0.6) !important; }
 
 /* ===== DARK THEME (default) ===== */
 html.dark {
@@ -139,3 +215,59 @@ body {
   scrollbar-width: none !important;
   scrollbar-color: transparent transparent !important;
 }
+
+/* =====================================================================
+   LAYOUT OVERRIDES (Triggered via html[data-*] attributes from Settings)
+   ===================================================================== */
+
+/* 1. Sayfa Genişliği (Tam Ekran) */
+html[data-width="full"] .max-w-2xl,
+html[data-width="full"] .max-w-3xl,
+html[data-width="full"] .max-w-4xl,
+html[data-width="full"] .max-w-5xl,
+html[data-width="full"] .max-w-6xl,
+html[data-width="full"] .max-w-7xl,
+html[data-width="full"] .max-w-screen-xl,
+html[data-width="full"] .container {
+    max-width: 95% !important;
+}
+
+/* 2. Köşe Yuvarlama (Keskin / Çok Oval) */
+html[data-radius="sharp"] .rounded-md,
+html[data-radius="sharp"] .rounded-lg,
+html[data-radius="sharp"] .rounded-xl,
+html[data-radius="sharp"] .rounded-2xl,
+html[data-radius="sharp"] .rounded-3xl,
+html[data-radius="sharp"] .rounded-full:not(button):not(img):not(.w-8):not(.w-10):not(.w-12):not(.h-8):not(.h-10):not(.h-12) {
+    border-radius: 0px !important;
+}
+
+html[data-radius="round"] .rounded-md,
+html[data-radius="round"] .rounded-lg,
+html[data-radius="round"] .rounded-xl,
+html[data-radius="round"] .rounded-2xl,
+html[data-radius="round"] .rounded-3xl {
+    border-radius: 24px !important;
+}
+
+/* 3. Cam Efekti (Glassmorphism) Kapalı */
+html[data-glass="false"] .backdrop-blur-sm,
+html[data-glass="false"] .backdrop-blur-md,
+html[data-glass="false"] .backdrop-blur-lg,
+html[data-glass="false"] .backdrop-blur-xl,
+html[data-glass="false"] .glass {
+    backdrop-filter: none !important;
+}
+
+/* When glass is disabled, the semi-transparent backgrounds must become fully solid for readability */
+html[data-glass="false"] .bg-\[\#171717\]\/80 { background-color: #171717 !important; }
+html[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #0a0a0a !important; }
+
+/* Theme-specific solid fallbacks when glass is disabled */
+html.theme-midnight[data-glass="false"] .bg-\[\#171717\]\/80, html.theme-midnight[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html.theme-midnight[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #000000 !important; }
+html.theme-graphite[data-glass="false"] .bg-\[\#171717\]\/80, html.theme-graphite[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html.theme-graphite[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #18181b !important; }
+html.theme-nordic[data-glass="false"] .bg-\[\#171717\]\/80, html.theme-nordic[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html.theme-nordic[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #0f172a !important; }
+html.theme-terminal[data-glass="false"] .bg-\[\#171717\]\/80, html.theme-terminal[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html.theme-terminal[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #000000 !important; }
+html.theme-high-contrast[data-glass="false"] .bg-\[\#171717\]\/80, html.theme-high-contrast[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html.theme-high-contrast[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #000000 !important; }
+html.theme-frosted[data-glass="false"] .bg-\[\#171717\]\/80, html.theme-frosted[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html.theme-frosted[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #f8fafc !important; }
+html.theme-twilight[data-glass="false"] .bg-\[\#171717\]\/80, html.theme-twilight[data-glass="false"] .bg-\[\#0a0a0a\]\/80, html.theme-twilight[data-glass="false"] .bg-\[\#0a0a0a\]\/90 { background-color: #1e1b4b !important; }

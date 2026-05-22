@@ -1,31 +1,52 @@
 "use client";
 
-import { X, Moon, Sun, Shield, Globe, Languages, Check, Zap } from "lucide-react";
+import { X, Moon, Sun, Shield, Globe, Languages, Check, Zap, ArrowRight } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "../lib/i18n";
 
 // Settings stored in localStorage
 export interface UserSettings {
-    theme: "light" | "dark" | "system";
+    theme: "system" | "dark" | "light" | "midnight" | "graphite" | "nordic" | "terminal" | "high-contrast" | "frosted" | "twilight";
+    accentColor: string;
+    fontFamily?: string;
+    pageWidth?: string;
+    cornerRounding?: string;
+    glassmorphism?: boolean;
+    infiniteScroll?: boolean;
+    keyboardShortcuts?: boolean;
+    autoFocus?: boolean;
+    autoComplete?: boolean;
+    openInNewTab?: boolean;
     safeSearch: boolean;
     region: string;
     language: string;
     advancedFeatures: boolean;
     enableAiAnswers: boolean;
     enableKnowledgePanels: boolean;
-    darkMode?: boolean; // legacy
 }
 
-const DEFAULT_SETTINGS: UserSettings = {
+export const DEFAULT_SETTINGS: UserSettings = {
     theme: "system",
-    safeSearch: true,
+    accentColor: "blue", // This will be handled uniquely depending on if it's Rover or Roveric
+    fontFamily: "Inter",
+    pageWidth: "Ortalanmış (Standart)",
+    cornerRounding: "Hafif Oval (8px)",
+    glassmorphism: true,
+    infiniteScroll: false,
+    keyboardShortcuts: false,
+    autoFocus: false,
+    autoComplete: true,
+    openInNewTab: false,
+    safeSearch: false,
     region: "global",
-    language: "en",
+    language: "tr",
     advancedFeatures: false,
     enableAiAnswers: true,
-    enableKnowledgePanels: true,
+    enableKnowledgePanels: true
 };
 
 export function loadSettings(): UserSettings {
@@ -158,6 +179,8 @@ function Selector({ value, options, onChange }: { value: string; options: { id: 
 
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     const { t } = useTranslation();
+    const pathname = usePathname();
+    const isRoveric = pathname?.includes("/roveric") || false;
     const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
     const [saved, setSaved] = useState(false);
     const [mounted, setMounted] = useState(false);
@@ -242,9 +265,16 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                         options={[
                                             { id: "system", label: t("device_theme") },
                                             { id: "dark", label: t("dark") },
-                                            { id: "light", label: t("light") }
+                                            { id: "light", label: t("light") },
+                                            { id: "midnight", label: "Gece Yarısı (OLED)" },
+                                            { id: "graphite", label: "Grafit" },
+                                            { id: "nordic", label: "Kutup Gecesi" },
+                                            { id: "terminal", label: "Terminal" },
+                                            { id: "high-contrast", label: "Yüksek Karşıtlık" },
+                                            { id: "frosted", label: "Buzlu Cam" },
+                                            { id: "twilight", label: "Alacakaranlık" }
                                         ]}
-                                        onChange={(v) => update({ theme: v as UserSettings["theme"] })}
+                                        onChange={(id) => update({ theme: id as UserSettings["theme"] })}
                                     />
                                 </div>
                             </div>
@@ -283,42 +313,20 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                 </div>
                             </div>
 
-                            {/* Advanced Features */}
-                            <div className="space-y-4">
-                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("advanced_features")}</h3>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <Zap className={`w-5 h-5 ${settings.advancedFeatures ? "text-yellow-400" : "text-gray-500"}`} />
+                            <Link href={isRoveric ? "/roveric/settings" : "/settings"} className="block mt-6" onClick={onClose}>
+                                <div className="bg-white/5 hover:bg-white/10 transition-colors border border-white/5 rounded-2xl p-4 flex items-center justify-between group cursor-pointer">
+                                    <div className="flex items-center gap-4">
+                                        <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center">
+                                            <Zap className="w-5 h-5 text-blue-400" />
+                                        </div>
                                         <div>
-                                            <span className="text-gray-200">{t("advanced_features")}</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("advanced_features_desc")}</p>
+                                            <span className="text-sm font-medium text-gray-200">Gelişmiş Ayarlar</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">Özel CSS, AI, Temalar ve çok daha fazlası</p>
                                         </div>
                                     </div>
-                                    <Toggle enabled={settings.advancedFeatures} onChange={(v) => update({ advancedFeatures: v })} />
+                                    <ArrowRight className="w-5 h-5 text-gray-500 group-hover:text-white transition-colors" />
                                 </div>
-                                
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <Zap className={`w-5 h-5 ${settings.enableAiAnswers ? "text-purple-400" : "text-gray-500"}`} />
-                                        <div>
-                                            <span className="text-gray-200">AI Answers (Cortex)</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">Show AI generated summaries</p>
-                                        </div>
-                                    </div>
-                                    <Toggle enabled={settings.enableAiAnswers} onChange={(v) => update({ enableAiAnswers: v })} />
-                                </div>
-                                
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <Globe className={`w-5 h-5 ${settings.enableKnowledgePanels ? "text-blue-400" : "text-gray-500"}`} />
-                                        <div>
-                                            <span className="text-gray-200">Knowledge Panels (Wikipedia)</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">Show rich information panels</p>
-                                        </div>
-                                    </div>
-                                    <Toggle enabled={settings.enableKnowledgePanels} onChange={(v) => update({ enableKnowledgePanels: v })} />
-                                </div>
-                            </div>
+                            </Link>
                         </div>
 
                         <div className="p-6 bg-white/5 border-t border-white/5 flex justify-between items-center rounded-b-3xl">

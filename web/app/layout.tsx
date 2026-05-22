@@ -28,13 +28,73 @@ const themeScript = `
 (function() {
   try {
     var s = JSON.parse(localStorage.getItem('rover_settings') || '{}');
-    var t = s.theme || 'dark';
-    if (t === 'light') {
+    var t = s.theme || 'system';
+    
+    // Default to dark unless light
+    var isDark = true;
+    if (t === 'light' || (t === 'system' && !window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      isDark = false;
+    }
+    
+    if (!isDark) {
       document.documentElement.classList.remove('dark');
-    } else if (t === 'system') {
-      if (!window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.classList.remove('dark');
-      }
+    }
+    
+    // Add specific theme class
+    var themes = ['midnight', 'graphite', 'nordic', 'terminal', 'high-contrast', 'frosted', 'twilight'];
+    if (themes.includes(t)) {
+      document.documentElement.classList.add('theme-' + t);
+    }
+    
+    // Apply accent color
+    var ac = s.accentColor || 'blue';
+    var cmap = {
+      blue: "#3b82f6", purple: "#8b5cf6", pink: "#ec4899", red: "#ef4444", 
+      orange: "#f97316", yellow: "#eab308", green: "#22c55e", teal: "#14b8a6", 
+      emerald: "#10b981", white: "#ffffff", black: "#000000"
+    };
+    document.documentElement.style.setProperty('--accent-color', cmap[ac] || ac);
+
+    // Apply font family
+    var font = s.fontFamily || 'Inter';
+    var fmap = {
+      "Inter": "var(--font-geist-sans), arial, sans-serif",
+      "Roboto": "'Roboto', arial, sans-serif",
+      "Open Sans": "'Open Sans', arial, sans-serif",
+      "Lato": "'Lato', arial, sans-serif",
+      "Montserrat": "'Montserrat', arial, sans-serif",
+      "Poppins": "'Poppins', arial, sans-serif",
+      "Oswald": "'Oswald', arial, sans-serif",
+      "Source Sans Pro": "'Source Sans Pro', arial, sans-serif",
+      "Slabo 27px": "'Slabo 27px', serif",
+      "Raleway": "'Raleway', arial, sans-serif",
+      "PT Sans": "'PT Sans', arial, sans-serif",
+      "Merriweather": "'Merriweather', serif",
+      "Nunito": "'Nunito', arial, sans-serif",
+      "Playfair Display": "'Playfair Display', serif",
+      "Rubik": "'Rubik', arial, sans-serif",
+      "Lora": "'Lora', serif",
+      "Work Sans": "'Work Sans', arial, sans-serif",
+      "Fira Sans": "'Fira Sans', arial, sans-serif",
+      "Quicksand": "'Quicksand', arial, sans-serif",
+      "Karla": "'Karla', arial, sans-serif",
+      "Serif": "ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif",
+      "Monospace": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+      "Comic Sans MS": "'Comic Sans MS', 'Chalkboard SE', 'Comic Neue', cursive"
+    };
+    document.documentElement.style.setProperty('--user-font', fmap[font] || fmap['Inter']);
+
+    // Apply layout settings
+    if (s.pageWidth === "Tam Ekran") {
+        document.documentElement.setAttribute("data-width", "full");
+    }
+    if (s.cornerRounding === "Keskin (0px)") {
+        document.documentElement.setAttribute("data-radius", "sharp");
+    } else if (s.cornerRounding === "Çok Oval (24px)") {
+        document.documentElement.setAttribute("data-radius", "round");
+    }
+    if (s.glassmorphism === false) {
+        document.documentElement.setAttribute("data-glass", "false");
     }
   } catch(e) {}
 })();

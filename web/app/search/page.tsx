@@ -1,6 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useEffect, useState, Suspense, useRef } from "react";
 import { Search as SearchIcon, Loader2, ExternalLink, ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -96,6 +96,12 @@ interface KnowledgePanelData {
 // Knowledge Panel Component
 function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
   const { t, isRtl } = useTranslation();
+  const [openInNewTab, setOpenInNewTab] = useState(false);
+
+  useEffect(() => {
+    setOpenInNewTab(loadSettings().openInNewTab || false);
+  }, []);
+
   if (!data) return null;
   const facts = data.facts && typeof data.facts === 'object' ? data.facts : {};
   const factEntries = Object.entries(facts) as [string, string[]][];
@@ -158,7 +164,7 @@ function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
               <p className="text-[#bdc1c6] text-[14px] leading-relaxed mb-5 font-normal max-h-[260px] overflow-y-auto pr-1" style={{ scrollbarWidth: 'thin', scrollbarColor: '#3c4043 transparent' }}>
                 {text}
                 {isTruncated && (
-                  <a href={data.url} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300 ml-1 font-bold underline-offset-4 hover:underline">
+                  <a href={data.url} target={openInNewTab ? "_blank" : "_self"} rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300 ml-1 font-bold underline-offset-4 hover:underline">
                     {t("read_more")}
                   </a>
                 )}
@@ -203,7 +209,7 @@ function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
           <div className="border-t border-white/10 pt-4 flex justify-end">
             <a
               href={data.url}
-              target="_blank"
+              target={openInNewTab ? "_blank" : "_self"}
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 font-medium transition-colors"
             >
@@ -408,8 +414,10 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
   const [visitCount, setVisitCount] = useState(0);
   const [cardColor, setCardColor] = useState<string | null>(null);
   const [isIconFailed, setIsIconFailed] = useState(false);
+  const [openInNewTab, setOpenInNewTab] = useState(false);
 
   useEffect(() => {
+    setOpenInNewTab(loadSettings().openInNewTab || false);
     try {
       const history = JSON.parse(localStorage.getItem("rover_click_history") || "{}");
       const threeDaysAgo = Date.now() - (3 * 24 * 60 * 60 * 1000);
@@ -447,7 +455,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
 
   return (
     <motion.div
-      className="group mb-12 max-w-2xl px-4 sm:px-0"
+      className="group mb-12 max-w-2xl px-4 sm:px-0 search-result-item"
     >
       <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
         <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
@@ -469,7 +477,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
           <div className="flex items-center flex-wrap gap-3 mb-2">
             <a
               href={result.url}
-              target="_blank"
+              target={openInNewTab ? "_blank" : "_self"}
               rel="noopener noreferrer"
               onClick={trackClick}
               className="inline-block text-[20px] font-medium text-[#8ab4f8] hover:underline transition-all leading-tight"
@@ -840,7 +848,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
             </motion.div>
           )}
 
-          {loading ? (
+          {loading && !hasFetched ? (
             <div className="space-y-16 max-w-2xl">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="animate-pulse">
@@ -1032,7 +1040,9 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                     <ResultCard key={idx + 2} result={result} query={q} />
                   ))}
                   <RelatedSearches query={q} />
-                  <Pagination total={stats.total} query={q} currentPage={pageParam} />
+                  {!settings?.infiniteScroll && (
+                    <Pagination total={stats.total} query={q} currentPage={pageParam} />
+                  )}
                 </div>
               ) : hasFetched ? (
                 <div className="min-h-[50vh] flex flex-col items-center justify-center text-center w-full max-w-2xl">
@@ -1053,6 +1063,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
 function SearchController() {
   const { t, isRtl } = useTranslation();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const q = searchParams.get("q") || "";
   const pageParam = parseInt(searchParams.get("page") || "1");
   const activeTab = searchParams.get("tab") || "all";
@@ -1081,6 +1092,12 @@ function SearchController() {
   const [settings, setSettings] = useState(() => loadSettings());
   const [, setTriggerRefetch] = useState(0);
 
+  const [infinitePage, setInfinitePage] = useState(pageParam);
+  
+  useEffect(() => {
+    setInfinitePage(pageParam);
+  }, [pageParam]);
+
   const prevQRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -1091,6 +1108,71 @@ function SearchController() {
     window.addEventListener("rover-settings-changed", handleSettingsChanged);
     return () => window.removeEventListener("rover-settings-changed", handleSettingsChanged);
   }, []);
+
+  // Keyboard Shortcuts (J/K)
+  useEffect(() => {
+    if (!settings?.keyboardShortcuts) return;
+    
+    let currentIndex = -1;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key !== 'j' && e.key !== 'k') return;
+      
+      const items = Array.from(document.querySelectorAll('.search-result-item'));
+      if (items.length === 0) return;
+      
+      if (e.key === 'j') {
+        currentIndex = Math.min(currentIndex + 1, items.length - 1);
+      } else if (e.key === 'k') {
+        currentIndex = Math.max(currentIndex - 1, 0);
+      }
+      
+      const target = items[currentIndex] as HTMLElement;
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Optional: add a temporary focus ring
+        items.forEach(el => el.classList.remove('ring-2', 'ring-blue-500', 'ring-offset-4', 'ring-offset-[#0a0a0a]', 'rounded-xl'));
+        target.classList.add('ring-2', 'ring-blue-500', 'ring-offset-4', 'ring-offset-[#0a0a0a]', 'rounded-xl');
+        
+        // Find the main link and focus it so Enter works
+        const link = target.querySelector('a') as HTMLAnchorElement;
+        if (link) link.focus({ preventScroll: true });
+      }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [settings?.keyboardShortcuts, results]);
+
+  // Infinite Scroll
+  useEffect(() => {
+    if (!settings?.infiniteScroll || loading) return;
+    
+    const handleScroll = () => {
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 500) {
+        // Trigger next page logic here
+        // Since Next.js uses URL for pagination, we can dynamically fetch next page and append
+        // We use local infinitePage state to avoid URL changes and full reloads
+        setInfinitePage(prev => prev + 1);
+      }
+    };
+    
+    // Throttle scroll
+    let timeout: NodeJS.Timeout;
+    const throttledScroll = () => {
+      if (timeout) return;
+      timeout = setTimeout(() => {
+        handleScroll();
+        timeout = undefined as unknown as NodeJS.Timeout;
+      }, 500);
+    };
+    
+    window.addEventListener('scroll', throttledScroll);
+    return () => {
+      window.removeEventListener('scroll', throttledScroll);
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [settings?.infiniteScroll, loading, results, pageParam, router, searchParams]);
 
   useEffect(() => {
     if (!q) {
@@ -1195,7 +1277,7 @@ function SearchController() {
 
       const webParams = new URLSearchParams({
         q,
-        page: String(pageParam),
+        page: String(infinitePage),
         safe_search: String(safeSearch),
         region: region,
         language: language,
@@ -1238,7 +1320,18 @@ function SearchController() {
         }
 
         timings.total = String(frontendEndTime - frontendStartTime);
-        setResults(data.results || []);
+        
+        if (settings?.infiniteScroll && infinitePage > 1) {
+          setResults(prev => {
+            // Check if we already have these results to prevent duplicate appends on strict mode or double triggers
+            const existingUrls = new Set(prev.map(r => r.url));
+            const newResults = (data.results || []).filter((r: Result) => !existingUrls.has(r.url));
+            return [...prev, ...newResults];
+          });
+        } else {
+          setResults(data.results || []);
+        }
+
         if (data.spellcheck) {
           setSpellcheckData(data.spellcheck);
         } else {
@@ -1252,32 +1345,49 @@ function SearchController() {
       // 2. Image Search
       const imgParams = new URLSearchParams({
         q,
-        page: String(pageParam),
+        page: String(infinitePage),
         safe_search: String(safeSearch),
         region: region,
         language: language
       });
       if (sizeFilter && sizeFilter !== "any") imgParams.set("size", sizeFilter);
       if (colorFilter && colorFilter !== "any") imgParams.set("color", colorFilter);
-      if (typeFilter && typeFilter !== "any") imgParams.set("image_type", typeFilter);
+      if (typeFilter && typeFilter !== "any") imgParams.set("type", typeFilter);
 
       fetch(`${API.images}?${imgParams.toString()}`).then(r => r.json()).then(data => {
-        setImageResults(data.results || []);
+        if (settings?.infiniteScroll && infinitePage > 1) {
+            setImageResults(prev => {
+                const existingUrls = new Set(prev.map(r => r.url));
+                const newResults = (data.results || []).filter((r: ImageResult) => !existingUrls.has(r.url));
+                return [...prev, ...newResults];
+            });
+        } else {
+            setImageResults(data.results || []);
+        }
         setImageStats({ total: data.total_results, time: data.took_ms });
         setImageLoading(false);
       }).catch(() => setImageLoading(false));
 
       // 3. Video Search
-      const vidParams = new URLSearchParams({
+      const videoParams = new URLSearchParams({
         q,
-        page: String(pageParam),
+        page: String(infinitePage),
+        safe_search: String(safeSearch),
         region: region,
         language: language
       });
-      if (durationFilter && durationFilter !== "any") vidParams.set("duration", durationFilter);
+      if (durationFilter && durationFilter !== "any") videoParams.set("duration", durationFilter);
 
-      fetch(`${API.videos}?${vidParams.toString()}`).then(r => r.json()).then(data => {
-        setVideoResults(data.results || []);
+      fetch(`${API.videos}?${videoParams.toString()}`).then(r => r.json()).then(data => {
+        if (settings?.infiniteScroll && infinitePage > 1) {
+            setVideoResults(prev => {
+                const existingUrls = new Set(prev.map(r => r.url));
+                const newResults = (data.results || []).filter((r: VideoResult) => !existingUrls.has(r.url));
+                return [...prev, ...newResults];
+            });
+        } else {
+            setVideoResults(data.results || []);
+        }
         setVideoStats({ total: data.total_results, time: data.took_ms });
         setVideoLoading(false);
       }).catch(() => setVideoLoading(false));
@@ -1285,12 +1395,20 @@ function SearchController() {
       // 4. News Search
       const newsParams = new URLSearchParams({
         q,
-        page: String(pageParam),
+        page: String(infinitePage),
         region: region,
         language: language
       });
       fetch(`${API.news}?${newsParams.toString()}`).then(r => r.json()).then(data => {
-        setNewsResults(data.results || []);
+        if (settings?.infiniteScroll && infinitePage > 1) {
+            setNewsResults(prev => {
+                const existingUrls = new Set(prev.map(r => r.url));
+                const newResults = (data.results || []).filter((r: NewsResult) => !existingUrls.has(r.url));
+                return [...prev, ...newResults];
+            });
+        } else {
+            setNewsResults(data.results || []);
+        }
         setNewsStats({ total: data.total_results, time: data.took_ms });
         setNewsLoading(false);
       }).catch(() => setNewsLoading(false));
@@ -1299,7 +1417,7 @@ function SearchController() {
     };
 
     fetchAll();
-  }, [q, pageParam, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter, searchParams]);
+  }, [q, infinitePage, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter, searchParams, settings?.infiniteScroll]);
 
   if (!q && activeTab !== "reverse-image") {
     return (
