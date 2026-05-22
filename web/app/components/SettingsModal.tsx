@@ -13,6 +13,8 @@ export interface UserSettings {
     region: string;
     language: string;
     advancedFeatures: boolean;
+    enableAiAnswers: boolean;
+    enableKnowledgePanels: boolean;
     darkMode?: boolean; // legacy
 }
 
@@ -22,6 +24,8 @@ const DEFAULT_SETTINGS: UserSettings = {
     region: "global",
     language: "en",
     advancedFeatures: false,
+    enableAiAnswers: true,
+    enableKnowledgePanels: true,
 };
 
 export function loadSettings(): UserSettings {
@@ -291,6 +295,28 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                         </div>
                                     </div>
                                     <Toggle enabled={settings.advancedFeatures} onChange={(v) => update({ advancedFeatures: v })} />
+                                </div>
+                                
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Zap className={`w-5 h-5 ${settings.enableAiAnswers ? "text-purple-400" : "text-gray-500"}`} />
+                                        <div>
+                                            <span className="text-gray-200">AI Answers (Cortex)</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">Show AI generated summaries</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.enableAiAnswers} onChange={(v) => update({ enableAiAnswers: v })} />
+                                </div>
+                                
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Globe className={`w-5 h-5 ${settings.enableKnowledgePanels ? "text-blue-400" : "text-gray-500"}`} />
+                                        <div>
+                                            <span className="text-gray-200">Knowledge Panels (Wikipedia)</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">Show rich information panels</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.enableKnowledgePanels} onChange={(v) => update({ enableKnowledgePanels: v })} />
                                 </div>
                             </div>
                         </div>

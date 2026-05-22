@@ -23,6 +23,7 @@ import ShoppingSearch from "./components/ShoppingSearch";
 import PeopleAlsoAsk from "./components/PeopleAlsoAsk";
 import ReverseImageSearch from "./components/ReverseImageSearch";
 import { useTranslation } from "../lib/i18n";
+import { loadSettings, UserSettings } from "../components/SettingsModal";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const checkIsQuestion = (text: string) => {
@@ -616,11 +617,12 @@ interface AllResultsProps {
   loading: boolean;
   hasFetched: boolean;
   showTranslationIntent?: boolean;
+  settings: UserSettings;
 }
 
 // All Results (web search)
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
+function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData, settings }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
   const { t } = useTranslation();
   const [aiResponse, setAiResponse] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -803,23 +805,25 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
 
       <div className="flex flex-col lg:flex-row items-start lg:gap-12">
         {/* Knowledge Panel - Moved up in DOM for selection order and mobile top placement */}
-        <div className="w-full lg:w-[480px] shrink-0 lg:order-2 mb-10 lg:mb-0">
-          {kpLoading ? (
-            <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl animate-pulse">
-              <div className="aspect-[11/10.4] w-full bg-white/5" />
-              <div className="p-6 space-y-4">
-                <div className="h-8 w-3/4 bg-white/5 rounded-xl" />
-                <div className="space-y-2">
-                  <div className="h-4 w-full bg-white/5 rounded-lg" />
-                  <div className="h-4 w-5/6 bg-white/5 rounded-lg" />
-                  <div className="h-4 w-2/3 bg-white/5 rounded-lg" />
+        {settings.enableKnowledgePanels && (
+          <div className="w-full lg:w-[480px] shrink-0 lg:order-2 mb-10 lg:mb-0">
+            {kpLoading ? (
+              <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl animate-pulse">
+                <div className="aspect-[11/10.4] w-full bg-white/5" />
+                <div className="p-6 space-y-4">
+                  <div className="h-8 w-3/4 bg-white/5 rounded-xl" />
+                  <div className="space-y-2">
+                    <div className="h-4 w-full bg-white/5 rounded-lg" />
+                    <div className="h-4 w-5/6 bg-white/5 rounded-lg" />
+                    <div className="h-4 w-2/3 bg-white/5 rounded-lg" />
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            <KnowledgePanel data={knowledgePanel} />
-          )}
-        </div>
+            ) : (
+              <KnowledgePanel data={knowledgePanel} />
+            )}
+          </div>
+        )}
 
         <div className="flex-1 w-full lg:order-1">
           {/* Translate Panel - MOVED OUTSIDE LOADER TO RENDER INSTANTLY */}
@@ -957,7 +961,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
               )}
 
               {/* AI Overview */}
-              {(aiLoading || aiResponse) && (
+              {settings.enableAiAnswers && (aiLoading || aiResponse) && (
                 <motion.div
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -1074,12 +1078,14 @@ function SearchController() {
   const [newsStats, setNewsStats] = useState({ total: 0, time: 0 });
   const [hasFetched, setHasFetched] = useState(false);
   const [spellcheckData, setSpellcheckData] = useState<{ correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null>(null);
+  const [settings, setSettings] = useState(() => loadSettings());
   const [, setTriggerRefetch] = useState(0);
 
   const prevQRef = useRef<string | null>(null);
 
   useEffect(() => {
     const handleSettingsChanged = () => {
+      setSettings(loadSettings());
       setTriggerRefetch(prev => prev + 1);
     };
     window.addEventListener("rover-settings-changed", handleSettingsChanged);
@@ -1309,7 +1315,7 @@ function SearchController() {
     <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
       {/* Zero Flicker: Render all components, only show active one */}
       <div style={{ display: activeTab === "all" ? "block" : "none" }}>
-        <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} />
+        <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} settings={settings} />
       </div>
 
       <div style={{ display: activeTab === "images" ? "block" : "none" }}>
