@@ -29,7 +29,7 @@ export default function SettingsListener() {
             }
 
             // Remove previous theme classes
-            const themes = ['midnight', 'graphite', 'nordic', 'terminal', 'high-contrast', 'frosted', 'twilight'];
+            const themes = ['midnight', 'graphite', 'nordic', 'terminal', 'high-contrast', 'frosted', 'twilight', 'tokyo-night', 'mars', 'sun', 'dracula', 'monokai', 'gruvbox-dark', 'cyberpunk', 'synthwave', 'solarized-dark', 'solarized-light', 'oceanic', 'onedark', 'rose-pine', 'github-dark', 'matrix', 'blood-moon', 'forest', 'amethyst', 'ice', 'coffee'];
             themes.forEach(t => htmlElement.classList.remove('theme-' + t));
             
             // Add new theme class
@@ -43,7 +43,9 @@ export default function SettingsListener() {
             }
 
             // Update Accent Color
-            const ac = settings?.accentColor || 'blue';
+            const isRovericPath = window.location.pathname.startsWith("/roveric");
+            const defaultAccent = isRovericPath ? 'emerald' : 'blue';
+            const ac = settings?.accentColor || defaultAccent;
             const cmap: Record<string, string> = {
                 blue: "#3b82f6", purple: "#8b5cf6", pink: "#ec4899", red: "#ef4444", 
                 orange: "#f97316", yellow: "#eab308", green: "#22c55e", teal: "#14b8a6", 
@@ -81,18 +83,18 @@ export default function SettingsListener() {
             htmlElement.style.setProperty('--user-font', fmap[font] || fmap["Inter"]);
 
             // Layout Settings
-            if (settings?.pageWidth === "Tam Ekran") {
+            if (settings?.pageWidth === "full") {
                 htmlElement.setAttribute("data-width", "full");
             } else {
                 htmlElement.removeAttribute("data-width");
             }
 
-            if (settings?.cornerRounding === "Keskin (0px)") {
+            if (settings?.cornerRounding === "sharp") {
                 htmlElement.setAttribute("data-radius", "sharp");
-            } else if (settings?.cornerRounding === "Çok Oval (24px)") {
+            } else if (settings?.cornerRounding === "round") {
                 htmlElement.setAttribute("data-radius", "round");
             } else {
-                htmlElement.removeAttribute("data-radius"); // Hafif Oval (8px)
+                htmlElement.removeAttribute("data-radius"); // soft
             }
 
             if (settings?.glassmorphism === false) {
@@ -119,9 +121,13 @@ export default function SettingsListener() {
     }, []);
 
     useEffect(() => {
+        const isRoveric = window.location.pathname.startsWith("/roveric");
+        const storageKey = isRoveric ? "roveric_settings" : "rover_settings";
+        const eventName = isRoveric ? "roveric-settings-changed" : "rover-settings-changed";
+
         // Initial settings apply
         try {
-            const raw = localStorage.getItem("rover_settings");
+            const raw = localStorage.getItem(storageKey);
             if (raw) {
                 applySettings(JSON.parse(raw));
             } else {
@@ -143,7 +149,7 @@ export default function SettingsListener() {
         const mq = window.matchMedia("(prefers-color-scheme: dark)");
         const mqListener = () => {
             try {
-                const raw = localStorage.getItem("rover_settings");
+                const raw = localStorage.getItem(storageKey);
                 if (raw) {
                     const settings = JSON.parse(raw);
                     if (settings.theme === "system") {
@@ -154,12 +160,12 @@ export default function SettingsListener() {
         };
 
         // Add listeners
-        window.addEventListener("rover-settings-changed", listener);
+        window.addEventListener(eventName, listener);
         mq.addEventListener("change", mqListener);
         
         // Cleanup
         return () => {
-            window.removeEventListener("rover-settings-changed", listener);
+            window.removeEventListener(eventName, listener);
             mq.removeEventListener("change", mqListener);
         };
     }, [applySettings]);

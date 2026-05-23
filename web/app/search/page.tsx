@@ -473,29 +473,29 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     }
   };
 
-  const sSnippet = settings?.snippetStyle || "Normal (2-3 satır)";
-  const sFavicon = settings?.faviconStyle || "Normal";
-  const sUrl = settings?.urlStyle || "Breadcrumb (site.com > sayfa)";
-  const sLink = settings?.linkUnderlineStyle || "Sadece Hover";
-  const sSep = settings?.resultSeparatorStyle || "Gizli (Boşluk)";
+  const sSnippet = settings?.snippetStyle || "normal";
+  const sFavicon = settings?.faviconStyle || "normal";
+  const sUrl = settings?.urlStyle || "breadcrumb";
+  const sLink = settings?.linkUnderlineStyle || "hover";
+  const sSep = settings?.resultSeparatorStyle || "hidden";
 
   return (
     <motion.div
       onMouseEnter={handleMouseEnter}
       className={clsx(
         "group max-w-2xl search-result-item",
-        sSep === "Gizli (Boşluk)" ? "mb-12 px-4 sm:px-0" : "",
-        sSep === "İnce Çizgi" ? "border-b border-white/10 pb-8 mb-8 px-4 sm:px-0" : "",
-        sSep === "Kutu İçinde" ? "bg-white/5 border border-white/10 p-5 rounded-2xl mb-8 mx-4 sm:mx-0" : ""
+        sSep === "hidden" ? "mb-12 px-4 sm:px-0" : "",
+        sSep === "line" ? "border-b border-white/10 pb-8 mb-8 px-4 sm:px-0" : "",
+        sSep === "box" ? "bg-white/5 border border-white/10 p-5 rounded-2xl mb-8 mx-4 sm:mx-0" : ""
       )}
     >
       <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
         <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
           <div className="flex items-center gap-3 mb-2">
-            {sFavicon !== "Gizle" && (
+            {sFavicon !== "hide" && (
               <div
                 className={clsx("shortcut-container rounded-lg flex items-center justify-center overflow-hidden border border-white/5 shrink-0",
-                  sFavicon === "Büyük" ? "h-10 w-10" : "h-7 w-7"
+                  sFavicon === "large" ? "h-10 w-10" : "h-7 w-7"
                 )}
                 style={{
                   backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
@@ -506,9 +506,9 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
             )}
             <div className="flex flex-col overflow-hidden">
               <span className="text-sm font-medium text-[#dadce0] leading-none mb-1 truncate">{hostname}</span>
-              {sUrl !== "Gizle" && (
+              {sUrl !== "hide" && (
                 <span className="text-[11px] text-gray-500 truncate max-w-xs md:max-w-md">
-                  {sUrl === "Tam Link" ? result.url : breadcrumb}
+                  {sUrl === "full" ? result.url : breadcrumb}
                 </span>
               )}
             </div>
@@ -520,12 +520,14 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
               target={openInNewTab ? "_blank" : "_self"}
               rel="noopener noreferrer"
               onClick={trackClick}
-              className={clsx("inline-block text-[20px] font-medium text-[#8ab4f8] transition-all leading-tight",
-                sLink === "Sadece Hover" ? "hover:underline" : "",
-                sLink === "Her Zaman" ? "underline" : ""
-              )}
             >
-              {result.title}
+              <h3 className={clsx(
+                "text-[20px] font-medium text-blue-400 group-hover:text-blue-300 transition-colors leading-tight",
+                sLink === "always" && "underline",
+                sLink === "hover" && "group-hover:underline"
+              )}>
+                {result.title}
+              </h3>
             </a>
             {visitCount >= 3 && (
               <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center shrink-0">
@@ -534,9 +536,10 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
             )}
           </div>
 
-          {sSnippet !== "Sadece Başlık" && (
-            <p className={clsx("text-[#bdc1c6] text-[14px] leading-relaxed font-normal mt-1",
-              sSnippet === "Detaylı (4-5 satır)" ? "line-clamp-5" : "line-clamp-2"
+          {sSnippet !== "title_only" && result.snippet && (
+            <p className={clsx(
+              "text-sm text-gray-300 leading-relaxed mt-2.5",
+              sSnippet === "normal" && "line-clamp-2"
             )}>
               <HighlightedText text={result.snippet} highlight={query} />
             </p>

@@ -27,7 +27,9 @@ export const metadata: Metadata = {
 const themeScript = `
 (function() {
   try {
-    var s = JSON.parse(localStorage.getItem('rover_settings') || '{}');
+    var isRoveric = window.location.pathname.indexOf('/roveric') === 0;
+    var raw = localStorage.getItem(isRoveric ? 'roveric_settings' : 'rover_settings');
+    var s = JSON.parse(raw || '{}');
     var t = s.theme || 'system';
     
     // Default to dark unless light
@@ -46,8 +48,9 @@ const themeScript = `
       document.documentElement.classList.add('theme-' + t);
     }
     
-    // Apply accent color
-    var ac = s.accentColor || 'blue';
+    // Apply accent color - use correct default per platform
+    var defaultAccent = isRoveric ? 'emerald' : 'blue';
+    var ac = s.accentColor || defaultAccent;
     var cmap = {
       blue: "#3b82f6", purple: "#8b5cf6", pink: "#ec4899", red: "#ef4444", 
       orange: "#f97316", yellow: "#eab308", green: "#22c55e", teal: "#14b8a6", 

@@ -396,6 +396,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         settings_smart_translation_desc: "Yabancı kelimelerde otomatik sözlük ve çeviri göster.",
         settings_paa_label: "İnsanlar Bunları da Sordu (PAA)",
         settings_paa_desc: "Benzer arama sorgularını sonuçlar arasına ekle.",
+        settings_import_json: "Ayarları İçe Aktar (.json)",
         settings_export_json: "Ayarları Dışa Aktar (.json)",
         settings_factory_reset: "Fabrika Ayarlarına Dön",
         settings_cat_appearance: "Görünüm ve Renkler",
@@ -415,6 +416,26 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         settings_theme_high_contrast: "Yüksek Karşıtlık",
         settings_theme_frosted: "Buzlu Cam",
         settings_theme_twilight: "Alacakaranlık",
+        settings_theme_tokyo_night: "Tokyo Night",
+        settings_theme_mars: "Mars",
+        settings_theme_sun: "Sun",
+        settings_theme_dracula: "Dracula",
+        settings_theme_monokai: "Monokai",
+        settings_theme_gruvbox_dark: "Gruvbox Dark",
+        settings_theme_cyberpunk: "Cyberpunk",
+        settings_theme_synthwave: "Synthwave",
+        settings_theme_solarized_dark: "Solarized Dark",
+        settings_theme_solarized_light: "Solarized Light",
+        settings_theme_oceanic: "Oceanic",
+        settings_theme_onedark: "OneDark",
+        settings_theme_rose_pine: "Rosé Pine",
+        settings_theme_github_dark: "GitHub Dark",
+        settings_theme_matrix: "Matrix",
+        settings_theme_blood_moon: "Blood Moon",
+        settings_theme_forest: "Forest",
+        settings_theme_amethyst: "Amethyst",
+        settings_theme_ice: "Ice",
+        settings_theme_coffee: "Coffee",
         settings_accent_label: "Vurgu Rengi",
         settings_accent_desc: "Düğmeler, linkler ve efektler için renk",
         settings_accent_original: "Orijinal",
@@ -860,6 +881,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         settings_smart_translation_desc: "Show automatic dictionary and translation for foreign words.",
         settings_paa_label: "People Also Asked (PAA)",
         settings_paa_desc: "Add similar search queries between results.",
+        settings_import_json: "Import Settings (.json)",
         settings_export_json: "Export Settings (.json)",
         settings_factory_reset: "Factory Reset",
         settings_cat_appearance: "Appearance & Colors",
@@ -879,6 +901,26 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
         settings_theme_high_contrast: "High Contrast",
         settings_theme_frosted: "Frosted Glass",
         settings_theme_twilight: "Twilight",
+        settings_theme_tokyo_night: "Tokyo Night",
+        settings_theme_mars: "Mars",
+        settings_theme_sun: "Sun",
+        settings_theme_dracula: "Dracula",
+        settings_theme_monokai: "Monokai",
+        settings_theme_gruvbox_dark: "Gruvbox Dark",
+        settings_theme_cyberpunk: "Cyberpunk",
+        settings_theme_synthwave: "Synthwave",
+        settings_theme_solarized_dark: "Solarized Dark",
+        settings_theme_solarized_light: "Solarized Light",
+        settings_theme_oceanic: "Oceanic",
+        settings_theme_onedark: "OneDark",
+        settings_theme_rose_pine: "Rosé Pine",
+        settings_theme_github_dark: "GitHub Dark",
+        settings_theme_matrix: "Matrix",
+        settings_theme_blood_moon: "Blood Moon",
+        settings_theme_forest: "Forest",
+        settings_theme_amethyst: "Amethyst",
+        settings_theme_ice: "Ice",
+        settings_theme_coffee: "Coffee",
         settings_accent_label: "Accent Color",
         settings_accent_desc: "Color for buttons, links, and effects",
         settings_accent_original: "Original",
@@ -7320,7 +7362,10 @@ export function useTranslation() {
 
     useEffect(() => {
         const updateLang = () => {
-            const raw = localStorage.getItem("rover_settings");
+            const isRoveric = window.location.pathname.startsWith("/roveric");
+            let raw = localStorage.getItem(isRoveric ? "roveric_settings" : "rover_settings");
+            if (!raw && isRoveric) raw = localStorage.getItem("rover_settings");
+
             if (raw) {
                 try {
                     const parsed = JSON.parse(raw);
@@ -7333,7 +7378,11 @@ export function useTranslation() {
 
         updateLang();
         window.addEventListener("rover-settings-changed", updateLang);
-        return () => window.removeEventListener("rover-settings-changed", updateLang);
+        window.addEventListener("roveric-settings-changed", updateLang);
+        return () => {
+            window.removeEventListener("rover-settings-changed", updateLang);
+            window.removeEventListener("roveric-settings-changed", updateLang);
+        };
     }, []);
 
     const t = (key: string, variables: Record<string, string> = {}) => {

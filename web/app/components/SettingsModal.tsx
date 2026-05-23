@@ -1,7 +1,7 @@
 "use client";
 
 import { X, Moon, Sun, Shield, Globe, Languages, Check, Zap, ArrowRight, Newspaper } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -49,25 +49,25 @@ export const DEFAULT_SETTINGS: UserSettings = {
     theme: "system",
     accentColor: "blue", // This will be handled uniquely depending on if it's Rover or Roveric
     fontFamily: "Inter",
-    pageWidth: "Ortalanmış (Standart)",
-    cornerRounding: "Hafif Oval (8px)",
+    pageWidth: "standard",
+    cornerRounding: "soft",
     glassmorphism: true,
     infiniteScroll: false,
     keyboardShortcuts: false,
     autoFocus: false,
     autoComplete: true,
     openInNewTab: false,
-    snippetStyle: "Normal (2-3 satır)",
-    faviconStyle: "Normal",
-    urlStyle: "Breadcrumb (site.com > sayfa)",
-    linkUnderlineStyle: "Sadece Hover",
-    resultSeparatorStyle: "Gizli (Boşluk)",
+    snippetStyle: "normal",
+    faviconStyle: "normal",
+    urlStyle: "breadcrumb",
+    linkUnderlineStyle: "hover",
+    resultSeparatorStyle: "hidden",
     safeSearch: false,
     region: "global",
     language: "tr",
     advancedFeatures: false,
     enableAiAnswers: true,
-    aiTone: "Dengeli",
+    aiTone: "balanced",
     aiTypingEffect: true,
     enableKnowledgePanels: true,
     enableSmartTranslation: true,
@@ -112,6 +112,43 @@ export function saveSettings(settings: UserSettings): void {
     window.dispatchEvent(new CustomEvent("rover-settings-changed", { detail: settings }));
 }
 
+export const ROVERIC_DEFAULT_SETTINGS: UserSettings = {
+    ...DEFAULT_SETTINGS,
+    accentColor: "emerald",
+    enableAiAnswers: false,
+    enableKnowledgePanels: false,
+    safeSearch: true,
+};
+
+export function loadRovericSettings(): UserSettings {
+    if (typeof window === "undefined") return ROVERIC_DEFAULT_SETTINGS;
+    try {
+        const raw = localStorage.getItem("roveric_settings");
+        if (!raw) {
+            const browserLang = navigator.language.split("-")[0];
+            const initialLang = ["tr", "it", "es", "nl", "ar", "ko", "de", "fr", "ku", "az", "en", "pt", "ja", "zh", "ru", "hi", "id"].includes(browserLang)
+                ? (browserLang as UserSettings["language"])
+                : "en";
+            return { ...ROVERIC_DEFAULT_SETTINGS, language: initialLang };
+        }
+        const parsed = JSON.parse(raw);
+        if (parsed.theme === undefined && parsed.darkMode !== undefined) {
+            parsed.theme = parsed.darkMode ? "dark" : "light";
+            delete parsed.darkMode;
+        }
+        return { ...ROVERIC_DEFAULT_SETTINGS, ...parsed };
+    } catch {
+        return ROVERIC_DEFAULT_SETTINGS;
+    }
+}
+
+export function saveRovericSettings(settings: UserSettings): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem("roveric_settings", JSON.stringify(settings));
+    window.dispatchEvent(new CustomEvent("roveric-settings-changed", { detail: settings }));
+}
+
+
 export const REGIONS = [
     { id: "global", labelKey: "reg_global" },
     { id: "us", labelKey: "reg_us" },
@@ -150,10 +187,15 @@ interface SettingsModalProps {
 }
 
 function Toggle({ enabled, onChange }: { enabled: boolean; onChange: (v: boolean) => void }) {
+    const isRoveric = typeof window !== "undefined" && window.location.pathname.includes("/roveric");
+    const bgClass = isRoveric ? "bg-emerald-600" : "bg-blue-600";
     return (
         <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
             onClick={() => onChange(!enabled)}
-            className={`relative w-12 h-6 rounded-full transition-colors duration-200 ${enabled ? "bg-blue-600" : "bg-gray-600"}`}
+            className={`relative w-12 h-6 rounded-full transition-colors duration-200 ${enabled ? bgClass : "bg-gray-600"}`}
         >
             <motion.div
                 animate={{ x: enabled ? 24 : 2 }}
@@ -167,14 +209,20 @@ function Toggle({ enabled, onChange }: { enabled: boolean; onChange: (v: boolean
 function Selector({ value, options, onChange }: { value: string; options: { id: string; labelKey?: string; label?: string }[]; onChange: (id: string) => void }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
+    const containerRef = useRef<HTMLDivElement>(null);
     const selected = options.find(o => o.id === value) || options[0];
     const displayLabel = selected.labelKey ? t(selected.labelKey) : (selected.label || selected.id);
 
+    const isRoveric = typeof window !== "undefined" && window.location.pathname.includes("/roveric");
+    const textClass = isRoveric ? "text-emerald-400 hover:text-emerald-300" : "text-blue-400 hover:text-blue-300";
+    const checkClass = isRoveric ? "text-emerald-500" : "text-blue-500";
+    const selectedTextClass = isRoveric ? "text-emerald-400" : "text-blue-400";
+
     return (
-        <div className="relative">
+        <div className="relative" ref={containerRef}>
             <button
                 onClick={() => setOpen(!open)}
-                className="text-sm text-blue-400 hover:text-blue-300 transition-colors cursor-pointer font-medium"
+                className={`text-sm transition-colors cursor-pointer font-medium ${textClass}`}
             >
                 {displayLabel}
             </button>
@@ -195,10 +243,10 @@ function Selector({ value, options, onChange }: { value: string; options: { id: 
                                     onClick={() => { onChange(opt.id); setOpen(false); }}
                                     className="w-full flex items-center justify-between px-4 py-2.5 text-left text-[13px] hover:bg-white/5 transition-colors"
                                 >
-                                    <span className={`font-medium ${opt.id === value ? "text-blue-400" : "text-gray-300"}`}>
+                                    <span className={`font-medium ${opt.id === value ? selectedTextClass : "text-gray-300"}`}>
                                         {opt.labelKey ? t(opt.labelKey) : (opt.label || opt.id)}
                                     </span>
-                                    {opt.id === value && <Check className="w-3.5 h-3.5 text-blue-500" />}
+                                    {opt.id === value && <Check className={`w-3.5 h-3.5 ${checkClass}`} />}
                                 </button>
                             ))}
                         </motion.div>
@@ -225,17 +273,21 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         setSettings(prev => {
             const next = { ...prev, ...partial };
             setSaved(false);
-            saveSettings(next);
+            if (isRoveric) {
+                saveRovericSettings(next);
+            } else {
+                saveSettings(next);
+            }
             return next;
         });
-    }, []);
+    }, [isRoveric]);
 
     useEffect(() => {
         if (isOpen) {
-            setSettings(loadSettings());
+            setSettings(isRoveric ? loadRovericSettings() : loadSettings());
             setSaved(false);
         }
-    }, [isOpen]);
+    }, [isOpen, isRoveric]);
 
     // Region detection on first open if still global
     useEffect(() => {
@@ -263,7 +315,11 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     }, [isOpen, settings.region, update]);
 
     const handleSave = () => {
-        saveSettings(settings);
+        if (isRoveric) {
+            saveRovericSettings(settings);
+        } else {
+            saveSettings(settings);
+        }
         setSaved(true);
         setTimeout(() => onClose(), 400);
     };
@@ -289,7 +345,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("appearance")}</h3>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        {settings.theme === "light" ? <Sun className="w-5 h-5 text-yellow-400" /> : <Moon className="w-5 h-5 text-blue-400" />}
+                                        {settings.theme === "light" ? <Sun className="w-5 h-5 text-yellow-400" /> : <Moon className={`w-5 h-5 ${isRoveric ? 'text-emerald-400' : 'text-blue-400'}`} />}
                                         <span className="text-gray-200">{t("theme")}</span>
                                     </div>
                                     <Selector
@@ -316,7 +372,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("privacy_safety")}</h3>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        <Shield className={`w-5 h-5 ${settings.safeSearch ? "text-green-400" : "text-gray-500"}`} />
+                                        <Shield className={`w-5 h-5 ${settings.safeSearch ? (isRoveric ? "text-emerald-400" : "text-green-400") : "text-gray-500"}`} />
                                         <div>
                                             <span className="text-gray-200">{t("safe_search")}</span>
                                             <p className="text-[11px] text-gray-500 mt-0.5">{t("safe_search_desc")}</p>
@@ -326,7 +382,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                 </div>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        <Newspaper className={`w-5 h-5 ${settings.enableNews ? "text-blue-400" : "text-gray-500"}`} />
+                                        <Newspaper className={`w-5 h-5 ${settings.enableNews ? (isRoveric ? "text-emerald-400" : "text-blue-400") : "text-gray-500"}`} />
                                         <div>
                                             <span className="text-gray-200">{t("settings_news_label")}</span>
                                             <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_news_desc")}</p>
@@ -358,8 +414,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                             <Link href={isRoveric ? "/roveric/settings" : "/settings"} className="block mt-6" onClick={onClose}>
                                 <div className="bg-white/5 hover:bg-white/10 transition-colors border border-white/5 rounded-2xl p-4 flex items-center justify-between group cursor-pointer">
                                     <div className="flex items-center gap-4">
-                                        <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center">
-                                            <Zap className="w-5 h-5 text-blue-400" />
+                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isRoveric ? 'bg-emerald-500/10' : 'bg-blue-500/10'}`}>
+                                            <Zap className={`w-5 h-5 ${isRoveric ? 'text-emerald-400' : 'text-blue-400'}`} />
                                         </div>
                                         <div>
                                             <span className="text-sm font-medium text-gray-200">{t("settings_advanced_title")}</span>
@@ -383,7 +439,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                 <button onClick={onClose} className="px-6 py-2 rounded-xl text-sm font-medium text-gray-400 hover:text-white transition-colors">
                                     {t("cancel")}
                                 </button>
-                                <button onClick={handleSave} className="keep-blue px-6 py-2 rounded-xl text-sm font-medium bg-blue-600 text-white hover:bg-blue-500 shadow-lg shadow-blue-600/20 transition-colors transition-shadow">
+                                <button onClick={handleSave} className={`keep-blue px-6 py-2 rounded-xl text-sm font-medium text-white shadow-lg transition-colors transition-shadow ${isRoveric ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/20' : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/20'}`}>
                                     {t("save_changes")}
                                 </button>
                             </div>

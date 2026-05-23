@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query
 from typing import Optional
 from lib.search_engine import search_pages
 from lib.favicon import ensure_favicon
+from lib.constants import ADULT_DOMAINS
 from api.routers.web import fetch_external_results, save_external_results_to_db
 
 router = APIRouter()
@@ -18,6 +19,7 @@ async def roveric(
     sort: Optional[str] = Query(None, description="relevance|newest"),
     region: Optional[str] = Query(None),
     language: Optional[str] = Query(None),
+    safe: bool = Query(True),
 ):
     """
     Rover Pure Search — Direct ElasticSearch only.
@@ -25,8 +27,21 @@ async def roveric(
     CLI-speed results (~150-200ms).
     """
     start_time = time.time()
+    
+    from api.wiki import prewarm
+    prewarm(q)
+    
     offset = (page - 1) * size
     extra_filters = []
+    
+    if safe:
+        extra_filters.append({
+            "bool": {
+                "must_not": [
+                    {"terms": {"domain": ADULT_DOMAINS}},
+                ]
+            }
+        })
 
     async def get_es():
         return await search_pages(

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { ArrowLeft, Palette, Search, Layout, Bot, Zap, Code, ChevronRight, Shield, Globe, Newspaper } from "lucide-react";
 import Link from "next/link";
-import { loadSettings, saveSettings, UserSettings, REGIONS, LANGUAGES } from "../../components/SettingsModal";
+import { loadRovericSettings, saveRovericSettings, UserSettings, REGIONS, LANGUAGES, ROVERIC_DEFAULT_SETTINGS } from "../../components/SettingsModal";
 import { useTranslation } from "../../lib/i18n";
 
 const CATEGORIES = [
@@ -116,19 +116,61 @@ export default function RovericSettingsPage() {
   const [activeTab, setActiveTab] = useState("appearance");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setSettings(loadSettings());
+    setSettings(loadRovericSettings());
   }, []);
 
   const update = useCallback((partial: Partial<UserSettings>) => {
     setSettings(prev => {
       if (!prev) return prev;
       const next = { ...prev, ...partial };
-      saveSettings(next);
+      saveRovericSettings(next);
       return next;
     });
   }, []);
+
+  const handleExportJson = () => {
+    if (!settings) return;
+    const blob = new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "roveric_settings.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const parsed = JSON.parse(event.target?.result as string);
+        if (typeof parsed === "object" && parsed !== null) {
+          update(parsed);
+          alert("Ayarlar başarıyla içe aktarıldı!");
+        }
+      } catch (err) {
+        alert("Geçersiz JSON dosyası!");
+      }
+      // Reset input
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    };
+    reader.readAsText(file);
+  };
+
+  const handleFactoryReset = () => {
+    if (confirm("Tüm ayarları sıfırlamak istediğinize emin misiniz?")) {
+      setSettings(ROVERIC_DEFAULT_SETTINGS);
+      saveRovericSettings(ROVERIC_DEFAULT_SETTINGS);
+    }
+  };
 
   const renderContent = () => {
     switch (activeTab) {
@@ -152,7 +194,27 @@ export default function RovericSettingsPage() {
                   { id: "terminal", label: t("settings_theme_terminal") },
                   { id: "high-contrast", label: t("settings_theme_high_contrast") },
                   { id: "frosted", label: t("settings_theme_frosted") },
-                  { id: "twilight", label: t("settings_theme_twilight") }
+                  { id: "twilight", label: t("settings_theme_twilight") },
+                  { id: "tokyo-night", label: t("settings_theme_tokyo_night") },
+                  { id: "mars", label: t("settings_theme_mars") },
+                  { id: "sun", label: t("settings_theme_sun") },
+                  { id: "dracula", label: t("settings_theme_dracula") },
+                  { id: "monokai", label: t("settings_theme_monokai") },
+                  { id: "gruvbox-dark", label: t("settings_theme_gruvbox_dark") },
+                  { id: "cyberpunk", label: t("settings_theme_cyberpunk") },
+                  { id: "synthwave", label: t("settings_theme_synthwave") },
+                  { id: "solarized-dark", label: t("settings_theme_solarized_dark") },
+                  { id: "solarized-light", label: t("settings_theme_solarized_light") },
+                  { id: "oceanic", label: t("settings_theme_oceanic") },
+                  { id: "onedark", label: t("settings_theme_onedark") },
+                  { id: "rose-pine", label: t("settings_theme_rose_pine") },
+                  { id: "github-dark", label: t("settings_theme_github_dark") },
+                  { id: "matrix", label: t("settings_theme_matrix") },
+                  { id: "blood-moon", label: t("settings_theme_blood_moon") },
+                  { id: "forest", label: t("settings_theme_forest") },
+                  { id: "amethyst", label: t("settings_theme_amethyst") },
+                  { id: "ice", label: t("settings_theme_ice") },
+                  { id: "coffee", label: t("settings_theme_coffee") }
                 ]} 
                 selected={settings?.theme || "system"} 
                 onChange={(v) => update({ theme: v as UserSettings["theme"] })}
@@ -233,12 +295,6 @@ export default function RovericSettingsPage() {
                 state={settings?.openInNewTab ?? false} 
                 onChange={(v) => update({ openInNewTab: v })} 
               />
-              <SettingToggle 
-                label={t("settings_news_label")} 
-                description={t("settings_news_desc")} 
-                state={settings?.enableNews ?? false} 
-                onChange={(v) => update({ enableNews: v })} 
-              />
             </div>
           </div>
         );
@@ -252,32 +308,32 @@ export default function RovericSettingsPage() {
             <div className="space-y-3">
               <SettingSelect 
                 label={t("settings_snippet_label")} 
-                options={[{id: "Normal (2-3 satır)", label: t("settings_snippet_normal")}, {id: "Sadece Başlık", label: t("settings_snippet_title")}, {id: "Detaylı (4-5 satır)", label: t("settings_snippet_detailed")}]} 
-                selected={settings?.snippetStyle || "Normal (2-3 satır)"} 
+                options={[{id: "normal", label: t("settings_snippet_normal")}, {id: "title_only", label: t("settings_snippet_title")}, {id: "detailed", label: t("settings_snippet_detailed")}]} 
+                selected={settings?.snippetStyle || "normal"} 
                 onChange={(v) => update({ snippetStyle: v })} 
               />
               <SettingSelect 
                 label={t("settings_favicon_label")} 
-                options={[{id: "Normal", label: t("settings_favicon_normal")}, {id: "Büyük", label: t("settings_favicon_large")}, {id: "Gizle", label: t("settings_favicon_hide")}]} 
-                selected={settings?.faviconStyle || "Normal"} 
+                options={[{id: "normal", label: t("settings_favicon_normal")}, {id: "large", label: t("settings_favicon_large")}, {id: "hide", label: t("settings_favicon_hide")}]} 
+                selected={settings?.faviconStyle || "normal"} 
                 onChange={(v) => update({ faviconStyle: v })} 
               />
               <SettingSelect 
                 label={t("settings_url_label")} 
-                options={[{id: "Breadcrumb (site.com > sayfa)", label: t("settings_url_breadcrumb")}, {id: "Tam Link", label: t("settings_url_full")}, {id: "Gizle", label: t("settings_url_hide")}]} 
-                selected={settings?.urlStyle || "Breadcrumb (site.com > sayfa)"} 
+                options={[{id: "breadcrumb", label: t("settings_url_breadcrumb")}, {id: "full", label: t("settings_url_full")}, {id: "hide", label: t("settings_url_hide")}]} 
+                selected={settings?.urlStyle || "breadcrumb"} 
                 onChange={(v) => update({ urlStyle: v })} 
               />
               <SettingSelect 
                 label={t("settings_link_underline_label")} 
-                options={[{id: "Sadece Hover", label: t("settings_underline_hover")}, {id: "Her Zaman", label: t("settings_underline_always")}, {id: "Hiçbir Zaman", label: t("settings_underline_never")}]} 
-                selected={settings?.linkUnderlineStyle || "Sadece Hover"} 
+                options={[{id: "hover", label: t("settings_underline_hover")}, {id: "always", label: t("settings_underline_always")}, {id: "never", label: t("settings_underline_never")}]} 
+                selected={settings?.linkUnderlineStyle || "hover"} 
                 onChange={(v) => update({ linkUnderlineStyle: v })} 
               />
               <SettingSelect 
                 label={t("settings_separator_label")} 
-                options={[{id: "Gizli (Boşluk)", label: t("settings_sep_hidden")}, {id: "İnce Çizgi", label: t("settings_sep_line")}, {id: "Kutu İçinde", label: t("settings_sep_box")}]} 
-                selected={settings?.resultSeparatorStyle || "Gizli (Boşluk)"} 
+                options={[{id: "hidden", label: t("settings_sep_hidden")}, {id: "line", label: t("settings_sep_line")}, {id: "box", label: t("settings_sep_box")}]} 
+                selected={settings?.resultSeparatorStyle || "hidden"} 
                 onChange={(v) => update({ resultSeparatorStyle: v })} 
               />
             </div>
@@ -295,8 +351,7 @@ export default function RovericSettingsPage() {
               <SettingSelect label={t("settings_ai_tone_label")} options={[{id: "Dengeli", label: t("settings_ai_tone_balanced")}, {id: "Kısa ve Öz", label: t("settings_ai_tone_concise")}, {id: "Akademik", label: t("settings_ai_tone_academic")}]} selected={settings?.aiTone || "Dengeli"} onChange={(v) => update({ aiTone: v })} />
               <SettingToggle label={t("settings_ai_typing_label")} description={t("settings_ai_typing_desc")} state={settings?.aiTypingEffect ?? true} onChange={(v) => update({ aiTypingEffect: v })} />
               <SettingToggle label={t("settings_knowledge_panels_label")} description={t("settings_knowledge_panels_desc")} state={settings?.enableKnowledgePanels ?? true} onChange={(v) => update({ enableKnowledgePanels: v })} />
-              <SettingToggle label={t("settings_smart_translation_label")} description={t("settings_smart_translation_desc")} state={settings?.enableSmartTranslation ?? true} onChange={(v) => update({ enableSmartTranslation: v })} />
-              <SettingToggle label={t("settings_paa_label")} description={t("settings_paa_desc")} state={settings?.enablePAA ?? true} onChange={(v) => update({ enablePAA: v })} />
+
             </div>
           </div>
         );
@@ -311,7 +366,7 @@ export default function RovericSettingsPage() {
               <SettingToggle label={t("settings_data_saver_label")} description={t("settings_data_saver_desc")} state={settings?.dataSaver ?? false} onChange={(v) => update({ dataSaver: v })} />
               <SettingToggle label={t("settings_prefetch_label")} description={t("settings_prefetch_desc")} state={settings?.prefetchLinks ?? false} onChange={(v) => update({ prefetchLinks: v })} />
               <SettingToggle label={t("settings_animations_label")} description={t("settings_animations_desc")} state={settings?.uiAnimations ?? true} onChange={(v) => update({ uiAnimations: v })} />
-              <SettingToggle label={t("settings_autoplay_label")} description={t("settings_autoplay_desc")} state={settings?.autoPlayVideos ?? true} onChange={(v) => update({ autoPlayVideos: v })} />
+
             </div>
           </div>
         );
@@ -326,7 +381,7 @@ export default function RovericSettingsPage() {
               <SettingToggle 
                 label={t("safe_search")} 
                 description={t("safe_search_desc")} 
-                state={settings?.safeSearch ?? false} 
+                state={settings?.safeSearch ?? true} 
                 onChange={(v) => update({ safeSearch: v })} 
                 color="bg-emerald-500"
               />
@@ -378,10 +433,20 @@ export default function RovericSettingsPage() {
               </div>
 
               <div className="flex gap-4 pt-4">
-                <button className="flex-1 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm font-medium transition-colors">
+                <input 
+                  type="file" 
+                  accept=".json" 
+                  ref={fileInputRef} 
+                  onChange={handleImportJson} 
+                  className="hidden" 
+                />
+                <button onClick={() => fileInputRef.current?.click()} className="flex-1 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm font-medium transition-colors">
+                  {t("settings_import_json")}
+                </button>
+                <button onClick={handleExportJson} className="flex-1 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm font-medium transition-colors">
                   {t("settings_export_json")}
                 </button>
-                <button className="flex-1 py-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/10 rounded-xl text-sm font-medium transition-colors">
+                <button onClick={handleFactoryReset} className="flex-1 py-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/10 rounded-xl text-sm font-medium transition-colors">
                   {t("settings_factory_reset")}
                 </button>
               </div>
