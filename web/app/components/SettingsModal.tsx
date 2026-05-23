@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Moon, Sun, Shield, Globe, Languages, Check, Zap, ArrowRight } from "lucide-react";
+import { X, Moon, Sun, Shield, Globe, Languages, Check, Zap, ArrowRight, Newspaper } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -42,6 +42,7 @@ export interface UserSettings {
     autoPlayVideos: boolean;
     developerMode?: boolean;
     customCSS?: string;
+    enableNews: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -76,7 +77,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
     uiAnimations: true,
     autoPlayVideos: true,
     developerMode: false,
-    customCSS: ""
+    customCSS: "",
+    enableNews: false
 };
 
 export function loadSettings(): UserSettings {
@@ -110,7 +112,7 @@ export function saveSettings(settings: UserSettings): void {
     window.dispatchEvent(new CustomEvent("rover-settings-changed", { detail: settings }));
 }
 
-const REGIONS = [
+export const REGIONS = [
     { id: "global", labelKey: "reg_global" },
     { id: "us", labelKey: "reg_us" },
     { id: "gb", labelKey: "reg_gb" },
@@ -123,7 +125,7 @@ const REGIONS = [
     { id: "in", labelKey: "reg_in" },
 ];
 
-const LANGUAGES = [
+export const LANGUAGES = [
     { id: "tr", labelKey: "lang_tr" },
     { id: "it", labelKey: "lang_it" },
     { id: "es", labelKey: "lang_es" },
@@ -296,13 +298,13 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                             { id: "system", label: t("device_theme") },
                                             { id: "dark", label: t("dark") },
                                             { id: "light", label: t("light") },
-                                            { id: "midnight", label: "Gece Yarısı (OLED)" },
-                                            { id: "graphite", label: "Grafit" },
-                                            { id: "nordic", label: "Kutup Gecesi" },
-                                            { id: "terminal", label: "Terminal" },
-                                            { id: "high-contrast", label: "Yüksek Karşıtlık" },
-                                            { id: "frosted", label: "Buzlu Cam" },
-                                            { id: "twilight", label: "Alacakaranlık" }
+                                            { id: "midnight", label: t("settings_theme_midnight") },
+                                            { id: "graphite", label: t("settings_theme_graphite") },
+                                            { id: "nordic", label: t("settings_theme_nordic") },
+                                            { id: "terminal", label: t("settings_theme_terminal") },
+                                            { id: "high-contrast", label: t("settings_theme_high_contrast") },
+                                            { id: "frosted", label: t("settings_theme_frosted") },
+                                            { id: "twilight", label: t("settings_theme_twilight") }
                                         ]}
                                         onChange={(id) => update({ theme: id as UserSettings["theme"] })}
                                     />
@@ -321,6 +323,16 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                         </div>
                                     </div>
                                     <Toggle enabled={settings.safeSearch} onChange={(v) => update({ safeSearch: v })} />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <Newspaper className={`w-5 h-5 ${settings.enableNews ? "text-blue-400" : "text-gray-500"}`} />
+                                        <div>
+                                            <span className="text-gray-200">{t("settings_news_label")}</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_news_desc")}</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.enableNews} onChange={(v) => update({ enableNews: v })} />
                                 </div>
                             </div>
 
@@ -350,8 +362,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                             <Zap className="w-5 h-5 text-blue-400" />
                                         </div>
                                         <div>
-                                            <span className="text-sm font-medium text-gray-200">Gelişmiş Ayarlar</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">Özel CSS, AI, Temalar ve çok daha fazlası</p>
+                                            <span className="text-sm font-medium text-gray-200">{t("settings_advanced_title")}</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_advanced_desc")}</p>
                                         </div>
                                     </div>
                                     <ArrowRight className="w-5 h-5 text-gray-500 group-hover:text-white transition-colors" />

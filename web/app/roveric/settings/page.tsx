@@ -1,17 +1,20 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { ArrowLeft, Palette, Search, Layout, Bot, Zap, Code, ChevronRight } from "lucide-react";
+import { ArrowLeft, Palette, Search, Layout, Bot, Zap, Code, ChevronRight, Shield, Globe, Newspaper } from "lucide-react";
 import Link from "next/link";
-import { loadSettings, saveSettings, UserSettings } from "../../components/SettingsModal";
+import { loadSettings, saveSettings, UserSettings, REGIONS, LANGUAGES } from "../../components/SettingsModal";
+import { useTranslation } from "../../lib/i18n";
 
 const CATEGORIES = [
-  { id: "appearance", icon: Palette, label: "Görünüm ve Renkler" },
-  { id: "behavior", icon: Search, label: "Arama Deneyimi" },
-  { id: "results", icon: Layout, label: "Sonuç Tasarımı" },
-  { id: "ai", icon: Bot, label: "Yapay Zeka ve Diğer" },
-  { id: "performance", icon: Zap, label: "Medya ve Performans" },
-  { id: "developer", icon: Code, label: "Geliştirici ve Özel" },
+  { id: "appearance", icon: Palette, labelKey: "settings_cat_appearance" },
+  { id: "behavior", icon: Search, labelKey: "settings_cat_behavior" },
+  { id: "results", icon: Layout, labelKey: "settings_cat_results" },
+  { id: "ai", icon: Bot, labelKey: "settings_cat_ai" },
+  { id: "performance", icon: Zap, labelKey: "settings_cat_performance" },
+  { id: "privacy", icon: Shield, labelKey: "privacy_safety" },
+  { id: "language", icon: Globe, labelKey: "region_lang" },
+  { id: "developer", icon: Code, labelKey: "settings_cat_developer" },
 ];
 
 const ROVERIC_COLORS = [
@@ -61,7 +64,7 @@ function SettingSelect({ label, description, options, selected, onChange }: { la
   );
 }
 
-function SettingColorPicker({ label, description, colors, selected, onChange, originalId = "emerald" }: { label: string; description?: string; colors: {id: string, hex: string}[]; selected: string; onChange: (id: string) => void; originalId?: string }) {
+function SettingColorPicker({ label, description, colors, selected, onChange, originalId = "emerald", originalLabel = "Original", customLabel = "Custom Color" }: { label: string; description?: string; colors: {id: string, hex: string}[]; selected: string; onChange: (id: string) => void; originalId?: string, originalLabel?: string, customLabel?: string }) {
   return (
     <div className="flex flex-col p-4 bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 transition-colors gap-4">
       <div>
@@ -74,7 +77,7 @@ function SettingColorPicker({ label, description, colors, selected, onChange, or
           onClick={() => onChange(originalId)}
           className={`px-4 py-2 rounded-full text-xs font-medium border-2 transition-all ${selected === originalId ? 'border-white text-white bg-white/10' : 'border-white/20 text-gray-300 hover:border-white/50'}`}
         >
-          Orijinal
+          {originalLabel}
         </button>
         
         {/* Color Circles */}
@@ -98,7 +101,7 @@ function SettingColorPicker({ label, description, colors, selected, onChange, or
              value={selected.startsWith('#') ? selected : '#000000'}
              onChange={(e) => onChange(e.target.value)}
              className="absolute inset-[-20px] w-16 h-16 cursor-pointer opacity-0"
-             title="Özel Renk Seç"
+             title={customLabel}
            />
            <div className="w-full h-full rounded-full" style={{ background: selected.startsWith('#') ? selected : 'transparent' }} />
            {!selected.startsWith('#') && <span className="absolute text-white/50 text-lg leading-none mb-0.5">+</span>}
@@ -109,6 +112,7 @@ function SettingColorPicker({ label, description, colors, selected, onChange, or
 }
 
 export default function RovericSettingsPage() {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState("appearance");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [settings, setSettings] = useState<UserSettings | null>(null);
@@ -132,57 +136,59 @@ export default function RovericSettingsPage() {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-              <h3 className="text-xl font-bold text-white mb-2">Görünüm ve Renkler</h3>
-              <p className="text-sm text-gray-500 mb-6">Arama motorunun tüm görsel arayüzünü kişiselleştirin.</p>
+              <h3 className="text-xl font-bold text-white mb-2">{t("settings_cat_appearance")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("settings_appearance_desc")}</p>
             </div>
             <div className="space-y-3">
               <SettingSelect 
-                label="Tema" 
+                label={t("settings_theme_label")} 
                 options={[
-                  { id: "system", label: "Sistem Teması" },
-                  { id: "dark", label: "Karanlık" },
-                  { id: "light", label: "Aydınlık" },
-                  { id: "midnight", label: "Gece Yarısı (OLED)" },
-                  { id: "graphite", label: "Grafit" },
-                  { id: "nordic", label: "Kutup Gecesi" },
-                  { id: "terminal", label: "Terminal" },
-                  { id: "high-contrast", label: "Yüksek Karşıtlık" },
-                  { id: "frosted", label: "Buzlu Cam" },
-                  { id: "twilight", label: "Alacakaranlık" }
+                  { id: "system", label: t("settings_theme_system") },
+                  { id: "dark", label: t("settings_theme_dark") },
+                  { id: "light", label: t("settings_theme_light") },
+                  { id: "midnight", label: t("settings_theme_midnight") },
+                  { id: "graphite", label: t("settings_theme_graphite") },
+                  { id: "nordic", label: t("settings_theme_nordic") },
+                  { id: "terminal", label: t("settings_theme_terminal") },
+                  { id: "high-contrast", label: t("settings_theme_high_contrast") },
+                  { id: "frosted", label: t("settings_theme_frosted") },
+                  { id: "twilight", label: t("settings_theme_twilight") }
                 ]} 
                 selected={settings?.theme || "system"} 
                 onChange={(v) => update({ theme: v as UserSettings["theme"] })}
               />
               
               <SettingColorPicker 
-                label="Vurgu Rengi" 
-                description="Düğmeler, linkler ve efektler için renk" 
+                label={t("settings_accent_label")} 
+                description={t("settings_accent_desc")} 
                 colors={ROVERIC_COLORS} 
                 selected={settings?.accentColor || "emerald"} 
                 onChange={(v) => update({ accentColor: v })} 
                 originalId="emerald"
+                originalLabel={t("settings_accent_original")}
+                customLabel={t("settings_accent_custom")}
               />
               <SettingSelect 
-                label="Yazı Tipi" 
+                label={t("settings_font_label")} 
                 options={["Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Oswald", "Source Sans Pro", "Slabo 27px", "Raleway", "PT Sans", "Merriweather", "Nunito", "Playfair Display", "Rubik", "Lora", "Work Sans", "Fira Sans", "Quicksand", "Karla", "Serif", "Monospace", "Comic Sans MS"]} 
                 selected={settings?.fontFamily || "Inter"} 
                 onChange={(v) => update({ fontFamily: v })}
               />
               <SettingSelect 
-                label="Sayfa Genişliği" 
-                options={["Ortalanmış (Standart)", "Tam Ekran"]} 
+                label={t("settings_page_width_label")} 
+                options={[{id: "Ortalanmış (Standart)", label: t("settings_width_standard")}, {id: "Tam Ekran", label: t("settings_width_full")}]} 
                 selected={settings?.pageWidth || "Ortalanmış (Standart)"} 
                 onChange={(v) => update({ pageWidth: v })}
               />
               <SettingSelect 
-                label="Köşe Yuvarlama" 
-                options={["Hafif Oval (8px)", "Keskin (0px)", "Çok Oval (24px)"]} 
+                label={t("settings_corners_label")} 
+                options={[{id: "Hafif Oval (8px)", label: t("settings_corners_soft")}, {id: "Keskin (0px)", label: t("settings_corners_sharp")}, {id: "Çok Oval (24px)", label: t("settings_corners_round")}]} 
                 selected={settings?.cornerRounding || "Hafif Oval (8px)"} 
                 onChange={(v) => update({ cornerRounding: v })}
               />
               <SettingToggle 
-                label="Cam Efekti (Glassmorphism)" 
-                description="Menülerde arkaplan bulanıklığı kullan." 
+                label={t("settings_glass_label")} 
+                description={t("settings_glass_desc")} 
                 state={settings?.glassmorphism ?? true} 
                 onChange={(v) => update({ glassmorphism: v })}
               />
@@ -193,39 +199,45 @@ export default function RovericSettingsPage() {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-              <h3 className="text-xl font-bold text-white mb-2">Arama Deneyimi</h3>
-              <p className="text-sm text-gray-500 mb-6">Arama motoru davranışlarını ve gezinme özelliklerini ayarlayın.</p>
+              <h3 className="text-xl font-bold text-white mb-2">{t("settings_cat_behavior")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("settings_behavior_desc")}</p>
             </div>
             <div className="space-y-3">
               <SettingToggle 
-                label="Sonsuz Kaydırma" 
-                description="Sayfa numaraları yerine aşağı indikçe sonuçları yükle." 
+                label={t("settings_infinite_scroll_label")} 
+                description={t("settings_infinite_scroll_desc")} 
                 state={settings?.infiniteScroll ?? false} 
                 onChange={(v) => update({ infiniteScroll: v })} 
               />
               <SettingToggle 
-                label="Klavye Kısayolları" 
-                description="Sonuçlar arasında gezinmek için J/K gibi klavye tuşlarını kullan." 
+                label={t("settings_shortcuts_label")} 
+                description={t("settings_shortcuts_desc")} 
                 state={settings?.keyboardShortcuts ?? false} 
                 onChange={(v) => update({ keyboardShortcuts: v })} 
               />
               <SettingToggle 
-                label="Otomatik Odaklanma" 
-                description="Sayfa açıldığında imleci arama kutusuna yerleştir." 
+                label={t("settings_autofocus_label")} 
+                description={t("settings_autofocus_desc")} 
                 state={settings?.autoFocus ?? true} 
                 onChange={(v) => update({ autoFocus: v })} 
               />
               <SettingToggle 
-                label="Otomatik Tamamlama" 
-                description="Yazarken arama önerilerini göster." 
+                label={t("settings_autocomplete_label")} 
+                description={t("settings_autocomplete_desc")} 
                 state={settings?.autoComplete ?? true} 
                 onChange={(v) => update({ autoComplete: v })} 
               />
               <SettingToggle 
-                label="Yeni Sekmede Aç" 
-                description="Sonuç bağlantılarını yeni bir sekmede aç." 
+                label={t("settings_newtab_label")} 
+                description={t("settings_newtab_desc")} 
                 state={settings?.openInNewTab ?? false} 
                 onChange={(v) => update({ openInNewTab: v })} 
+              />
+              <SettingToggle 
+                label={t("settings_news_label")} 
+                description={t("settings_news_desc")} 
+                state={settings?.enableNews ?? false} 
+                onChange={(v) => update({ enableNews: v })} 
               />
             </div>
           </div>
@@ -234,37 +246,37 @@ export default function RovericSettingsPage() {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-              <h3 className="text-xl font-bold text-white mb-2">Sonuç Tasarımı</h3>
-              <p className="text-sm text-gray-500 mb-6">Arama sonuç kartlarının nasıl görüneceğini belirleyin.</p>
+              <h3 className="text-xl font-bold text-white mb-2">{t("settings_cat_results")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("settings_results_desc")}</p>
             </div>
             <div className="space-y-3">
               <SettingSelect 
-                label="Sonuç Açıklaması (Snippet)" 
-                options={["Normal (2-3 satır)", "Sadece Başlık", "Detaylı (4-5 satır)"]} 
+                label={t("settings_snippet_label")} 
+                options={[{id: "Normal (2-3 satır)", label: t("settings_snippet_normal")}, {id: "Sadece Başlık", label: t("settings_snippet_title")}, {id: "Detaylı (4-5 satır)", label: t("settings_snippet_detailed")}]} 
                 selected={settings?.snippetStyle || "Normal (2-3 satır)"} 
                 onChange={(v) => update({ snippetStyle: v })} 
               />
               <SettingSelect 
-                label="Favicon Görünümü" 
-                options={["Normal", "Büyük", "Gizle"]} 
+                label={t("settings_favicon_label")} 
+                options={[{id: "Normal", label: t("settings_favicon_normal")}, {id: "Büyük", label: t("settings_favicon_large")}, {id: "Gizle", label: t("settings_favicon_hide")}]} 
                 selected={settings?.faviconStyle || "Normal"} 
                 onChange={(v) => update({ faviconStyle: v })} 
               />
               <SettingSelect 
-                label="URL Görünümü" 
-                options={["Breadcrumb (site.com > sayfa)", "Tam Link", "Gizle"]} 
+                label={t("settings_url_label")} 
+                options={[{id: "Breadcrumb (site.com > sayfa)", label: t("settings_url_breadcrumb")}, {id: "Tam Link", label: t("settings_url_full")}, {id: "Gizle", label: t("settings_url_hide")}]} 
                 selected={settings?.urlStyle || "Breadcrumb (site.com > sayfa)"} 
                 onChange={(v) => update({ urlStyle: v })} 
               />
               <SettingSelect 
-                label="Link Alt Çizgisi" 
-                options={["Sadece Hover", "Her Zaman", "Hiçbir Zaman"]} 
+                label={t("settings_link_underline_label")} 
+                options={[{id: "Sadece Hover", label: t("settings_underline_hover")}, {id: "Her Zaman", label: t("settings_underline_always")}, {id: "Hiçbir Zaman", label: t("settings_underline_never")}]} 
                 selected={settings?.linkUnderlineStyle || "Sadece Hover"} 
                 onChange={(v) => update({ linkUnderlineStyle: v })} 
               />
               <SettingSelect 
-                label="Sonuçları Ayıran Çizgi" 
-                options={["Gizli (Boşluk)", "İnce Çizgi", "Kutu İçinde"]} 
+                label={t("settings_separator_label")} 
+                options={[{id: "Gizli (Boşluk)", label: t("settings_sep_hidden")}, {id: "İnce Çizgi", label: t("settings_sep_line")}, {id: "Kutu İçinde", label: t("settings_sep_box")}]} 
                 selected={settings?.resultSeparatorStyle || "Gizli (Boşluk)"} 
                 onChange={(v) => update({ resultSeparatorStyle: v })} 
               />
@@ -275,16 +287,16 @@ export default function RovericSettingsPage() {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-              <h3 className="text-xl font-bold text-white mb-2">Yapay Zeka ve Diğer</h3>
-              <p className="text-sm text-gray-500 mb-6">Cortex ve diğer akıllı widget ayarlarını yapılandırın.</p>
+              <h3 className="text-xl font-bold text-white mb-2">{t("settings_cat_ai")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("settings_ai_desc")}</p>
             </div>
             <div className="space-y-3">
-              <SettingToggle label="AI Arama Özetleri (Cortex)" description="Sonuçların en üstünde yapay zeka özetleri oluştur." state={settings?.enableAiAnswers ?? true} onChange={(v) => update({ enableAiAnswers: v })} />
-              <SettingSelect label="AI Cevap Tonu" options={["Dengeli", "Kısa ve Öz", "Akademik"]} selected={settings?.aiTone || "Dengeli"} onChange={(v) => update({ aiTone: v })} />
-              <SettingToggle label="Yazı Makinesi Efekti" description="AI cevabını kelime kelime yazdırarak göster." state={settings?.aiTypingEffect ?? true} onChange={(v) => update({ aiTypingEffect: v })} />
-              <SettingToggle label="Bilgi Panelleri (Wikipedia)" description="Ekranın sağında detaylı kişi/kurum kartları göster." state={settings?.enableKnowledgePanels ?? true} onChange={(v) => update({ enableKnowledgePanels: v })} />
-              <SettingToggle label="Akıllı Çeviri Algılaması" description="Yabancı kelimelerde otomatik sözlük ve çeviri göster." state={settings?.enableSmartTranslation ?? true} onChange={(v) => update({ enableSmartTranslation: v })} />
-              <SettingToggle label="İnsanlar Bunları da Sordu (PAA)" description="Benzer arama sorgularını sonuçlar arasına ekle." state={settings?.enablePAA ?? true} onChange={(v) => update({ enablePAA: v })} />
+              <SettingToggle label={t("settings_ai_answers_label")} description={t("settings_ai_answers_desc")} state={settings?.enableAiAnswers ?? true} onChange={(v) => update({ enableAiAnswers: v })} />
+              <SettingSelect label={t("settings_ai_tone_label")} options={[{id: "Dengeli", label: t("settings_ai_tone_balanced")}, {id: "Kısa ve Öz", label: t("settings_ai_tone_concise")}, {id: "Akademik", label: t("settings_ai_tone_academic")}]} selected={settings?.aiTone || "Dengeli"} onChange={(v) => update({ aiTone: v })} />
+              <SettingToggle label={t("settings_ai_typing_label")} description={t("settings_ai_typing_desc")} state={settings?.aiTypingEffect ?? true} onChange={(v) => update({ aiTypingEffect: v })} />
+              <SettingToggle label={t("settings_knowledge_panels_label")} description={t("settings_knowledge_panels_desc")} state={settings?.enableKnowledgePanels ?? true} onChange={(v) => update({ enableKnowledgePanels: v })} />
+              <SettingToggle label={t("settings_smart_translation_label")} description={t("settings_smart_translation_desc")} state={settings?.enableSmartTranslation ?? true} onChange={(v) => update({ enableSmartTranslation: v })} />
+              <SettingToggle label={t("settings_paa_label")} description={t("settings_paa_desc")} state={settings?.enablePAA ?? true} onChange={(v) => update({ enablePAA: v })} />
             </div>
           </div>
         );
@@ -292,14 +304,55 @@ export default function RovericSettingsPage() {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-              <h3 className="text-xl font-bold text-white mb-2">Medya ve Performans</h3>
-              <p className="text-sm text-gray-500 mb-6">Ağ kullanımını ve animasyon performansını optimize edin.</p>
+              <h3 className="text-xl font-bold text-white mb-2">{t("settings_cat_performance")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("settings_perf_desc")}</p>
             </div>
             <div className="space-y-3">
-              <SettingToggle label="Veri Tasarrufu Modu" description="Resim önizlemelerini devre dışı bırakıp sayfayı hızlandırır." state={settings?.dataSaver ?? false} onChange={(v) => update({ dataSaver: v })} />
-              <SettingToggle label="Arka Planda Önyükleme (Prefetch)" description="Tıklamadan önce linkleri yükleyerek geçiş hızını arttırır." state={settings?.prefetchLinks ?? false} onChange={(v) => update({ prefetchLinks: v })} />
-              <SettingToggle label="Arayüz Animasyonları" description="Tüm sayfa geçişleri ve pürüzsüz animasyonları aç/kapat." state={settings?.uiAnimations ?? true} onChange={(v) => update({ uiAnimations: v })} />
-              <SettingToggle label="Videoları Otomatik Oynat" description="Fareyle üzerine gelince videoları sessiz oynatmaya başla." state={settings?.autoPlayVideos ?? true} onChange={(v) => update({ autoPlayVideos: v })} />
+              <SettingToggle label={t("settings_data_saver_label")} description={t("settings_data_saver_desc")} state={settings?.dataSaver ?? false} onChange={(v) => update({ dataSaver: v })} />
+              <SettingToggle label={t("settings_prefetch_label")} description={t("settings_prefetch_desc")} state={settings?.prefetchLinks ?? false} onChange={(v) => update({ prefetchLinks: v })} />
+              <SettingToggle label={t("settings_animations_label")} description={t("settings_animations_desc")} state={settings?.uiAnimations ?? true} onChange={(v) => update({ uiAnimations: v })} />
+              <SettingToggle label={t("settings_autoplay_label")} description={t("settings_autoplay_desc")} state={settings?.autoPlayVideos ?? true} onChange={(v) => update({ autoPlayVideos: v })} />
+            </div>
+          </div>
+        );
+      case "privacy":
+        return (
+          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div>
+              <h3 className="text-xl font-bold text-white mb-2">{t("privacy_safety")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("safe_search_desc")}</p>
+            </div>
+            <div className="space-y-3">
+              <SettingToggle 
+                label={t("safe_search")} 
+                description={t("safe_search_desc")} 
+                state={settings?.safeSearch ?? false} 
+                onChange={(v) => update({ safeSearch: v })} 
+                color="bg-emerald-500"
+              />
+            </div>
+          </div>
+        );
+      case "language":
+        return (
+          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div>
+              <h3 className="text-xl font-bold text-white mb-2">{t("region_lang")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("settings_region_desc")}</p>
+            </div>
+            <div className="space-y-3">
+              <SettingSelect 
+                label={t("region")} 
+                options={REGIONS.map(r => ({ id: r.id, label: t(r.labelKey) }))} 
+                selected={settings?.region || "global"} 
+                onChange={(v) => update({ region: v })} 
+              />
+              <SettingSelect 
+                label={t("interface_lang")} 
+                options={LANGUAGES.map(l => ({ id: l.id, label: t(l.labelKey) }))} 
+                selected={settings?.language || "tr"} 
+                onChange={(v) => update({ language: v as UserSettings["language"] })} 
+              />
             </div>
           </div>
         );
@@ -307,18 +360,18 @@ export default function RovericSettingsPage() {
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div>
-              <h3 className="text-xl font-bold text-white mb-2">Geliştirici ve Özel</h3>
-              <p className="text-sm text-gray-500 mb-6">Sistemin sınırlarını zorlayan güç-kullanıcısı ayarları.</p>
+              <h3 className="text-xl font-bold text-white mb-2">{t("settings_cat_developer")}</h3>
+              <p className="text-sm text-gray-500 mb-6">{t("settings_dev_desc")}</p>
             </div>
             <div className="space-y-4">
-              <SettingToggle label="Geliştirici Modu (Debug)" description="Sonuçların JSON verilerini ve skorlarını ekranda göster." state={settings?.developerMode ?? false} onChange={(v) => update({ developerMode: v })} />
+              <SettingToggle label={t("settings_dev_mode_label")} description={t("settings_dev_mode_desc")} state={settings?.developerMode ?? false} onChange={(v) => update({ developerMode: v })} />
               
               <div className="bg-white/5 border border-white/5 rounded-2xl p-4 space-y-3">
-                <span className="text-sm font-medium text-gray-200">Özel CSS (Custom CSS)</span>
-                <p className="text-xs text-gray-500">Kendi stil kodunuzu yazarak arayüzü tamamen değiştirin.</p>
+                <span className="text-sm font-medium text-gray-200">{t("settings_custom_css_label")}</span>
+                <p className="text-xs text-gray-500">{t("settings_custom_css_desc")}</p>
                 <textarea 
                   className="w-full h-32 bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-gray-300 font-mono outline-none focus:border-white/30 resize-none placeholder:text-gray-700 transition-colors" 
-                  placeholder="/* Örnek: body { background: red !important; } */"
+                  placeholder={t("settings_custom_css_placeholder")}
                   value={settings?.customCSS || ""}
                   onChange={(e) => update({ customCSS: e.target.value })}
                 />
@@ -326,10 +379,10 @@ export default function RovericSettingsPage() {
 
               <div className="flex gap-4 pt-4">
                 <button className="flex-1 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm font-medium transition-colors">
-                  Ayarları Dışa Aktar (.json)
+                  {t("settings_export_json")}
                 </button>
                 <button className="flex-1 py-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/10 rounded-xl text-sm font-medium transition-colors">
-                  Fabrika Ayarlarına Dön
+                  {t("settings_factory_reset")}
                 </button>
               </div>
             </div>
@@ -348,7 +401,7 @@ export default function RovericSettingsPage() {
         <Link href="/roveric" className="p-2 hover:bg-white/5 rounded-full transition-colors">
           <ArrowLeft className="w-5 h-5 text-gray-400 hover:text-emerald-500 transition-colors" />
         </Link>
-        <span className="font-bold text-white">Gelişmiş Ayarlar</span>
+        <span className="font-bold text-white">{t("settings_advanced_title")}</span>
         <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="p-2 hover:bg-white/5 rounded-full transition-colors">
           <Layout className="w-5 h-5 text-gray-400 hover:text-emerald-500 transition-colors" />
         </button>
@@ -360,7 +413,7 @@ export default function RovericSettingsPage() {
           <Link href="/roveric" className="p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-gray-400 hover:text-emerald-500 transition-colors" />
           </Link>
-          <h1 className="text-2xl font-black tracking-tight text-white">Gelişmiş</h1>
+          <h1 className="text-2xl font-black tracking-tight text-white">{t("settings")}</h1>
         </div>
 
         <div className="flex-1 overflow-y-auto space-y-1.5 pr-2">
@@ -374,7 +427,7 @@ export default function RovericSettingsPage() {
                 className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all duration-200 text-left ${isActive ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}
               >
                 <Icon className={`w-5 h-5 ${isActive ? 'text-white' : 'text-gray-500'}`} />
-                <span className="font-medium text-[15px]">{cat.label}</span>
+                <span className="font-medium text-[15px]">{t(cat.labelKey)}</span>
                 {isActive && <ChevronRight className="w-4 h-4 ml-auto opacity-50" />}
               </button>
             );

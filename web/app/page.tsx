@@ -300,8 +300,21 @@ function NewsSection() {
   }>>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [enabled, setEnabled] = useState(false);
+
+  useEffect(() => {
+    const s = loadSettings();
+    setEnabled(s.enableNews ?? false);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) setEnabled(detail.enableNews ?? false);
+    };
+    window.addEventListener('rover-settings-changed', handler);
+    return () => window.removeEventListener('rover-settings-changed', handler);
+  }, []);
 
   const fetchNews = useCallback(async () => {
+    if (!enabled) return;
     console.log('[NEWS] Starting fetch...');
     try {
       // 1. Get signed URL for news JSON via Rover proxy
@@ -368,16 +381,21 @@ function NewsSection() {
       console.error('[NEWS] Fetch failed:', error);
       setLoading(false);
     }
-  }, [lang]);
+  }, [lang, enabled]);
 
   useEffect(() => {
-    fetchNews();
-  }, [fetchNews]);
+    if (enabled) {
+      setLoading(true);
+      fetchNews();
+    }
+  }, [fetchNews, enabled]);
+
+  if (!enabled) return null;
 
   if (loading) {
     return (
       <div className="w-full max-w-2xl mt-12 text-center">
-        <div className="text-gray-400">Haberler yükleniyor...</div>
+        <div className="text-gray-400">{t("news_loading")}</div>
       </div>
     );
   }
