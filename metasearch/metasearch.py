@@ -19,7 +19,7 @@ class MetaSearch:
     def __init__(self):
         self.rms = RMSrespect()
     
-    def search(self, query: str, debug: bool = False) -> List[Dict]:
+    def search(self, query: str, debug: bool = False, region: str = "global") -> List[Dict]:
         start_time = time.time()
         
         if debug:
@@ -28,7 +28,7 @@ class MetaSearch:
         # Get results from all sources concurrently
         slog(f"  [META] start query=\"{query}\"")
         executor = ThreadPoolExecutor(max_workers=3)
-        rms_future = executor.submit(self.rms.search, query, debug)
+        rms_future = executor.submit(self.rms.search, query, debug, region)
         reddit_future = executor.submit(get_reddit_result, query)
         mojeek_future = executor.submit(get_mojeek_result, query)
         slog(f"  [META] [+{time.time()-start_time:.4f}s] futures_submitted")

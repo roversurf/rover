@@ -38,7 +38,7 @@ from lib.db import Database
 from lib.search_engine import ensure_index, close_es_client
 from api.wiki import close_wiki_session
 
-from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track, submit, roveric
+from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track, submit, roveric, bangs
 
 # ─── Configuration ──────────────────────────────────────────
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "configs", "api.config")
@@ -94,9 +94,12 @@ class SecurityHeadersMiddleware:
 
         async def inject_headers(message):
             if message["type"] == "http.response.start":
-                headers = list(message.get("headers", []))
-                headers.extend(SECURITY_HEADERS_RAW)
-                message["headers"] = headers
+                # Bypass security headers for the proxy to prevent CSP blocks on external sites
+                path = scope.get("path", "")
+                if not path.startswith("/api/anonymous"):
+                    headers = list(message.get("headers", []))
+                    headers.extend(SECURITY_HEADERS_RAW)
+                    message["headers"] = headers
             await send(message)
 
         await self.app(scope, receive, inject_headers)
@@ -284,6 +287,13 @@ class AttackDetectionMiddleware:
             return
 
         path = scope.get("path", "")
+        
+        # Bypass attack detection for the proxy, since it fetches external URLs 
+        # that may legitimately contain javascript:, ../, etc.
+        if path.startswith("/api/anonymous"):
+            await self.app(scope, receive, send)
+            return
+
         query_string = scope.get("query_string", b"").decode("utf-8", errors="ignore").lower()
         headers = dict(scope.get("headers", []))
 
@@ -367,6 +377,7 @@ app.include_router(translate.router,     prefix="/api", tags=["Content"])
 # ─── Utility Endpoints ─────────────────────────────────────
 app.include_router(utils.router,         prefix="/api", tags=["Utility"])
 app.include_router(track.router,         prefix="/api", tags=["Tracking"])
+app.include_router(bangs.router,         prefix="/api", tags=["Utility"])
 
 # ─── Admin/Monitoring Endpoints ────────────────────────────
 app.include_router(admin.router,         prefix="/api", tags=["Admin"])

@@ -17,6 +17,7 @@ except ImportError:
 
 class HeaderManager:
     def __init__(self):
+        self.current_region = "global"
         self.user_agents = [
             # Chrome Windows
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -65,13 +66,6 @@ class HeaderManager:
             'en-US,en;q=0.9',
             'en-GB,en;q=0.9',
             'tr-TR,tr;q=0.9,en;q=0.8',
-            'de-DE,de;q=0.9,en;q=0.8',
-            'fr-FR,fr;q=0.9,en;q=0.8',
-            'es-ES,es;q=0.9,en;q=0.8',
-            'it-IT,it;q=0.9,en;q=0.8',
-            'pt-PT,pt;q=0.9,en;q=0.8',
-            'ru-RU,ru;q=0.9,en;q=0.8',
-            'ja-JP,ja;q=0.9,en;q=0.8',
         ]
         
         self.accept_encodings = [
@@ -96,10 +90,16 @@ class HeaderManager:
     
     def get_random_headers(self, engine_type: str = 'general') -> Dict[str, str]:
         """Generate randomized headers for different engines"""
+        if self.current_region == "global" or not self.current_region:
+            accept_lang = random.choice(self.accept_languages)
+        else:
+            reg = self.current_region
+            accept_lang = f'{reg.lower()}-{reg.upper()},{reg.lower()};q=0.9,en;q=0.8'
+
         base_headers = {
             'User-Agent': random.choice(self.user_agents),
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
-            'Accept-Language': random.choice(self.accept_languages),
+            'Accept-Language': accept_lang,
             'Accept-Encoding': random.choice(self.accept_encodings),
             'Cache-Control': random.choice(['no-cache', 'max-age=0', 'no-store']),
             'Pragma': 'no-cache',
@@ -1442,22 +1442,31 @@ class RMSrespect:
         self.brave = BraveParser()
         self.ecosia = EcosiaParser()
     
-    def search(self, query: str, debug: bool = False) -> List[Dict]:
+    def search(self, query: str, debug: bool = False, region: str = "global") -> List[Dict]:
         start_time = time.time()
+        
+        self.bing.header_manager.current_region = region
+        self.ddg.header_manager.current_region = region
+        self.startpage.header_manager.current_region = region
+        self.vuhuv.header_manager.current_region = region
+        self.yahoo.header_manager.current_region = region
+        self.brave.header_manager.current_region = region
+        self.ecosia.header_manager.current_region = region
+        self.ask.header_manager.current_region = region
         
         if debug:
             print(f"[DEBUG] Starting search for: {query}", file=sys.stderr)
         
-        executor = ThreadPoolExecutor(max_workers=None)
+        executor = ThreadPoolExecutor(max_workers=8)
         futures = {
-            'bing': executor.submit(self._search_bing, query, debug),
-            'ddg': executor.submit(self._search_ddg, query, debug),
-            'ask': executor.submit(self._search_ask, query, debug),
+            'bing': executor.submit(self._search_bing, query, debug, region),
+            'ddg': executor.submit(self._search_ddg, query, debug, region),
             'startpage': executor.submit(self._search_startpage, query, debug),
             'vuhuv': executor.submit(self._search_vuhuv, query, debug),
             'yahoo': executor.submit(self._search_yahoo, query, debug),
             'brave': executor.submit(self._search_brave, query, debug),
-            'ecosia': executor.submit(self._search_ecosia, query, debug)
+            'ecosia': executor.submit(self._search_ecosia, query, debug),
+            'ask': executor.submit(self._search_ask, query, debug),
         }
         slog(f"    [RMS] [+{time.time()-start_time:.4f}s] executor_created 8_futures_submitted")
         
@@ -1595,9 +1604,12 @@ class RMSrespect:
         
         return merged
     
-    def _search_bing(self, query: str, debug: bool = False) -> List[Dict]:
+    def _search_bing(self, query: str, debug: bool = False, region: str = "global") -> List[Dict]:
         _t0 = time.time()
-        url = f'https://www.bing.com/search?q={quote(query)}&setmkt=tr-TR&cc=TR&setlang=tr&first=0'
+        if region == "global":
+            url = f'https://www.bing.com/search?q={quote(query)}&setmkt=en-US&cc=US&setlang=en&first=0'
+        else:
+            url = f'https://www.bing.com/search?q={quote(query)}&setmkt={region.lower()}-{region.upper()}&cc={region.upper()}&setlang={region.lower()}&first=0'
         if debug:
             print(f"[DEBUG] Bing URL: {url}", file=sys.stderr)
         html = self.bing.fetch(url, debug)
@@ -1610,9 +1622,12 @@ class RMSrespect:
             return results
         return []
     
-    def _search_ddg(self, query: str, debug: bool = False) -> List[Dict]:
+    def _search_ddg(self, query: str, debug: bool = False, region: str = "global") -> List[Dict]:
         _t0 = time.time()
-        url = f'https://duckduckgo.com/html/?q={quote(query)}'
+        if region == "global":
+            url = f'https://duckduckgo.com/html/?q={quote(query)}&kl=wt-wt'
+        else:
+            url = f'https://duckduckgo.com/html/?q={quote(query)}&kl={region.lower()}-{region.lower()}'
         if debug:
             print(f"[DEBUG] DDG URL: {url}", file=sys.stderr)
         html = self.ddg.fetch(url, debug)

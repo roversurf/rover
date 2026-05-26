@@ -22,12 +22,12 @@ ROVER_POSITIONS = {5, 11, 14, 15}
 from metasearch.metasearch import MetaSearch
 _meta_search = MetaSearch()
 
-async def fetch_external_results(query: str) -> list:
+async def fetch_external_results(query: str, region: str = "global") -> list:
     """Fetch results from metasearch using in-process singleton (no subprocess)"""
-    slog(f"  [FETCH_EXTERNAL] start query=\"{query}\"")
+    slog(f"  [FETCH_EXTERNAL] start query=\"{query}\" region=\"{region}\"")
     try:
         slog(f"  [FETCH_EXTERNAL] calling _meta_search.search via to_thread")
-        raw = await asyncio.to_thread(_meta_search.search, query)
+        raw = await asyncio.to_thread(_meta_search.search, query, False, region)
         slog(f"  [FETCH_EXTERNAL] raw_results={len(raw)}")
         results = [
             {
@@ -161,8 +161,11 @@ async def search(
     background_tasks: BackgroundTasks,
     q: str = Query(..., min_length=1),
     page: int = Query(1, ge=1),
-    date_filter: Optional[str] = Query(None, description="anytime|day|week|month|year"),
-    sort: Optional[str] = Query(None, description="relevance|newest"),
+    date_filter: Optional[str] = Query(None, description="anytime|day|week|month|year|custom"),
+    from_date: Optional[str] = Query(None, description="YYYY-MM-DD"),
+    to_date: Optional[str] = Query(None, description="YYYY-MM-DD"),
+    mode: Optional[str] = Query(None, description="verbatim|personalized"),
+    sort: str = Query("relevance", description="relevance|newest"),
     safe_search: bool = Query(True, description="Filter explicit content"),
     region: Optional[str] = Query(None, description="Country code (e.g., tr, us, global)"),
     language: Optional[str] = Query(None, description="Language code (e.g., tr, en)"),
@@ -179,6 +182,12 @@ async def search(
     r_oq: Optional[str] = Query(None),
     r_lp: Optional[str] = Query(None),
     t_zero: Optional[str] = Query(None),
+    lens_sites: Optional[str] = Query(None),
+    lens_exclude_sites: Optional[str] = Query(None),
+    lens_keywords: Optional[str] = Query(None),
+    lens_exclude_keywords: Optional[str] = Query(None),
+    lens_file_type: Optional[str] = Query(None),
+    lens_region: Optional[str] = Query(None),
 ):
     start_time = time.time()
     backend_timings = {}
@@ -241,6 +250,29 @@ async def search(
                 }
             })
 
+        # Apply Lens Filters for ElasticSearch
+        if lens_sites:
+            sites_list = [s.strip() for s in lens_sites.split(",") if s.strip()]
+            if sites_list:
+                extra_filters.append({
+                    "bool": {
+                        "should": [{"wildcard": {"domain": f"*{s}*"}} for s in sites_list],
+                        "minimum_should_match": 1
+                    }
+                })
+        
+        if lens_exclude_sites:
+            ex_sites_list = [s.strip() for s in lens_exclude_sites.split(",") if s.strip()]
+            if ex_sites_list:
+                extra_filters.append({
+                    "bool": {
+                        "must_not": [{"wildcard": {"domain": f"*{s}*"}} for s in ex_sites_list]
+                    }
+                })
+                
+        # For region, we can override the query region if lens_region is provided
+        eff_region = lens_region if lens_region else region
+
         # History URLs (sync, no IO)
         boost_urls = []
         if history_urls:
@@ -292,9 +324,12 @@ async def search(
                 offset=offset,
                 size=20,
                 date_filter=date_filter,
+                from_date=from_date,
+                to_date=to_date,
+                mode=mode,
                 sort_by=sort if sort and sort != "relevance" else None,
                 extra_filters=extra_filters if extra_filters else None,
-                region=region,
+                region=eff_region,
                 language=language,
                 boost_urls=all_boost,
             )
@@ -315,7 +350,28 @@ async def search(
         async def get_meta():
             if page == 1:
                 try:
-                    res = await fetch_external_results(q)
+                    meta_q = f'"{q}"' if mode == "verbatim" and not (q.startswith('"') and q.endswith('"')) else q
+                    
+                    if lens_sites:
+                        sites_list = [s.strip() for s in lens_sites.split(",") if s.strip()]
+                        if sites_list:
+                            meta_q += " " + " OR ".join([f"site:{s}" for s in sites_list])
+                            
+                    if lens_exclude_sites:
+                        ex_sites_list = [s.strip() for s in lens_exclude_sites.split(",") if s.strip()]
+                        if ex_sites_list:
+                            meta_q += " " + " ".join([f"-site:{s}" for s in ex_sites_list])
+                            
+                    if lens_keywords:
+                        meta_q += " " + " ".join([f'"{k.strip()}"' for k in lens_keywords.split(",") if k.strip()])
+                        
+                    if lens_exclude_keywords:
+                        meta_q += " " + " ".join([f'-"{k.strip()}"' for k in lens_exclude_keywords.split(",") if k.strip()])
+
+                    if lens_file_type and lens_file_type.lower() not in ["", "any"]:
+                        meta_q += f" filetype:{lens_file_type.lower()}"
+
+                    res = await fetch_external_results(meta_q, eff_region)
                     if res:
                         asyncio.create_task(save_external_results_to_db(res, q, "metasearch"))
                     return res

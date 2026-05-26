@@ -2,13 +2,107 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { Search as SearchIcon, X, Loader2, Clock, ArrowUpRight, Camera, Mic, MicOff, Sparkles, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { clsx } from "clsx";
 import { motion, AnimatePresence } from "framer-motion";
-import { API, APP } from "../config";
+import { API, APP, API_BASE_URL } from "../config";
 import ReverseImageModal from "./ReverseImageModal";
 import { useTranslation } from "../lib/i18n";
 import { loadSettings, UserSettings } from "./SettingsModal";
+
+// Normalize URL for consistent cache key
+function normalizeUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.origin.replace(/\/$/, '').toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
+// Favicon with instant localStorage cache + background update
+function ShortcutFavicon({ sc, onInfoFound }: { sc: { id: string, name?: string, url?: string }, onInfoFound?: (color: string | null, logo: string | null) => void }) {
+  const [src, setSrc] = useState<string>("");
+  const [failed, setFailed] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!sc.url) return;
+
+    const normalizedUrl = normalizeUrl(sc.url);
+    const cacheKey = `favicon_${normalizedUrl}`;
+    const colorKey = `favicon_color_${normalizedUrl}`;
+    
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      const cachedColor = localStorage.getItem(colorKey);
+      if (cached) {
+        setSrc(cached);
+        if (cachedColor) onInfoFound?.(cachedColor, cached);
+      }
+    } catch {}
+
+    fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        if (data.url) {
+          try {
+            localStorage.setItem(cacheKey, data.url);
+            if (data.color) localStorage.setItem(colorKey, data.color);
+          } catch {}
+          
+          if (!src.includes('proxy=true')) {
+            setSrc(data.url);
+            if (data.color) onInfoFound?.(data.color, data.url);
+          }
+        }
+      })
+      .catch((err) => {
+        if (!src) setFailed(true);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sc.url, sc.id, onInfoFound]);
+
+  const handleError = () => {
+    if (src.includes('proxy=true')) {
+      setFailed(true);
+      return;
+    }
+    const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
+    setSrc(proxySrc);
+  };
+
+  const handleLoad = () => {
+    setIsLoaded(true);
+  };
+
+  return (
+    <div className="relative w-full h-full flex items-center justify-center">
+      {(!isLoaded || failed || !src) && (
+        <span className="absolute text-[12px] font-bold text-gray-400">
+          {(sc.name || '?').charAt(0).toUpperCase()}
+        </span>
+      )}
+      
+      {src && !failed && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          className={clsx(
+            "relative z-10 w-full h-full object-contain p-1.5 transition-opacity duration-200",
+            isLoaded ? "opacity-100" : "opacity-0"
+          )}
+          crossOrigin="anonymous"
+          onLoad={handleLoad}
+          onError={handleError}
+        />
+      )}
+    </div>
+  );
+}
 
 interface SearchBoxProps {
     initialValue?: string;
@@ -76,9 +170,46 @@ export function generateRoverParams(q: string) {
     return `&r_sv=${randStr(16)}&r_csrf=${r_csrf}&r_src=hp&r_ei=${r_ei}&r_sig=${r_sig}&r_vid=${r_vid}&r_ua=${r_ua}&r_oq=${encodeURIComponent(q)}&r_lp=${r_lp}&r_cli=r_sapi`;
 }
 
+export function parseBang(inputQuery: string) {
+    let q = inputQuery.trim();
+    let lens: string | null = null;
+    const match = q.match(/^\*([a-zA-Z0-9_]+)(?:\s+|$)/);
+    if (match) {
+        const potentialLens = match[1].toLowerCase();
+        const cleaned = q.substring(match[0].length).trim();
+        if (cleaned) {
+            lens = potentialLens;
+            q = cleaned;
+        }
+    }
+    return { q, lens };
+}
+
+export function parseRealBang(inputQuery: string) {
+    let q = inputQuery.trim();
+    let bang: string | null = null;
+    const match = q.match(/^!([a-zA-Z0-9_]+)(?:\s+|$)/);
+    if (match) {
+        bang = match[1].toLowerCase();
+        q = q.substring(match[0].length).trim();
+    }
+    return { q, bang };
+}
+
+export interface BangItem {
+    c?: string;
+    d: string;
+    r?: number;
+    s: string;
+    sc?: string;
+    t: string;
+    u: string;
+}
+
 export default function SearchBox({ initialValue = "", className, autoFocus = false, onChange }: SearchBoxProps) {
     const [query, setQuery] = useState(initialValue);
     const [suggestions, setSuggestions] = useState<string[]>([]);
+    const [bangSuggestions, setBangSuggestions] = useState<BangItem[]>([]);
     const [history, setHistory] = useState<string[]>([]);
     const [showDropdown, setShowDropdown] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -94,7 +225,6 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
     const { t } = useTranslation();
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
-    const router = useRouter();
     const [currentTab, setCurrentTab] = useState<string | null>(null);
     const [settings, setSettings] = useState<UserSettings | null>(null);
 
@@ -167,15 +297,52 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
     useEffect(() => {
         if (settings && settings.autoComplete === false) {
             setSuggestions([]);
+            setBangSuggestions([]);
             return;
         }
 
         let active = true;
-        if (query.length > 0 && query !== initialValue) {
+        const isBangQuery = query.startsWith("!");
+        const hasSpace = query.includes(" ");
+
+        if (isBangQuery && !hasSpace) {
+            // Fetch bang suggestions
+            if (query.length > 0) {
+                setIsLoading(true);
+                const delayDebounceFn = setTimeout(async () => {
+                    try {
+                        const res = await fetch(`${API_BASE_URL}/bangs/suggest?q=${encodeURIComponent(query)}`);
+                        if (active && res.ok) {
+                            const data = await res.json();
+                            setBangSuggestions(data);
+                            setShowDropdown(true);
+                        }
+                    } catch (e) {
+                        console.error("Bangs fetch error", e);
+                    } finally {
+                        if (active) setIsLoading(false);
+                    }
+                }, 100);
+                return () => {
+                    active = false;
+                    clearTimeout(delayDebounceFn);
+                };
+            } else {
+                setBangSuggestions([]);
+            }
+        } else if (query.length > 0 && query !== initialValue) {
             setIsLoading(true);
             const delayDebounceFn = setTimeout(async () => {
                 try {
-                    const res = await fetch(`${API.suggest}?q=${encodeURIComponent(query.toLowerCase())}`);
+                    const searchQ = isBangQuery && hasSpace ? parseRealBang(query).q : query;
+                    if (!searchQ) {
+                        if (active) {
+                            setSuggestions([]);
+                            setIsLoading(false);
+                        }
+                        return;
+                    }
+                    const res = await fetch(`${API.suggest}?q=${encodeURIComponent(searchQ.toLowerCase())}`);
                     if (!active || !res.body) return;
 
                     const reader = res.body.getReader();
@@ -215,9 +382,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
             }
         } else {
             setSuggestions([]);
-            if (query.length === 0) {
-                // Show history when input is empty and focused
-            }
+            setBangSuggestions([]);
             setIsLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -233,17 +398,41 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    const handleSearch = (q: string) => {
-        if (q.trim()) {
-            addToHistory(q.trim());
-            setHistory(getSearchHistory());
-            const params = generateRoverParams(q.trim());
-            const url = currentTab
-                ? `/search?q=${encodeURIComponent(q.trim())}&tab=${currentTab}${params}`
-                : `/search?q=${encodeURIComponent(q.trim())}${params}`;
-            window.location.href = url;
-            setShowDropdown(false);
+    const handleSearch = async (rawQuery: string) => {
+        if (!rawQuery.trim()) return;
+        
+        // External !bang redirect check
+        const { q: bangQ, bang: externalBang } = parseRealBang(rawQuery);
+        if (externalBang) {
+            try {
+                const res = await fetch(`${API_BASE_URL}/bangs/redirect?t=${encodeURIComponent(externalBang)}&q=${encodeURIComponent(bangQ)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.url) {
+                        window.location.href = data.url;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error("Bang redirect error", e);
+            }
         }
+        
+        const { q, lens } = parseBang(rawQuery);
+        
+        addToHistory(rawQuery.trim());
+        setHistory(getSearchHistory());
+        const params = generateRoverParams(q);
+        let url = currentTab
+            ? `/search?q=${encodeURIComponent(q)}&tab=${currentTab}${params}`
+            : `/search?q=${encodeURIComponent(q)}${params}`;
+            
+        if (lens) {
+            url += `&lens=${encodeURIComponent(lens)}`;
+        }
+        
+        window.location.href = url;
+        setShowDropdown(false);
     };
 
     const handleImageSearched = (file: File) => {
@@ -279,7 +468,12 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
             setSelectedIndex((prev: number) => Math.max(prev - 1, -1));
         } else if (e.key === "Enter") {
             if (selectedIndex >= 0 && selectedIndex < items.length) {
-                handleSearch(items[selectedIndex].text);
+                if (items[selectedIndex].type === "bang" && items[selectedIndex].data) {
+                    setQuery(`!${items[selectedIndex].data.t} `);
+                    // Do not search immediately, let them type
+                } else {
+                    handleSearch(items[selectedIndex].text);
+                }
             } else {
                 handleSearch(query);
             }
@@ -289,11 +483,18 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
     };
 
     // Combine suggestions and history into dropdown items
-    type DropdownItem = { text: string; type: "suggestion" | "history" };
+    type DropdownItem = { text: string; type: "suggestion" | "history" | "bang"; data?: BangItem };
 
     const allDropdownItems: DropdownItem[] = [];
 
-    if (query.length > 0 && suggestions.length > 0) {
+    const isBangQuery = query.startsWith("!");
+    const hasSpace = query.includes(" ");
+
+    if (isBangQuery && !hasSpace && bangSuggestions.length > 0) {
+        bangSuggestions.forEach(b => {
+            allDropdownItems.push({ text: `!${b.t} ${b.s}`, type: "bang", data: b });
+        });
+    } else if (query.length > 0 && suggestions.length > 0) {
         // When typing: show suggestions first
         suggestions.forEach((s: string) => allDropdownItems.push({ text: s, type: "suggestion" }));
         // Then matching history items not already in suggestions
@@ -416,12 +617,16 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                     <button
                         onClick={(e: React.MouseEvent) => {
                             e.preventDefault();
-                            const q = query.trim();
-                            if (!q) return;
+                            if (!query.trim()) return;
+                            const { q, lens } = parseBang(query);
                             addToHistory(q);
                             setHistory(getSearchHistory());
                             const params = generateRoverParams(q);
-                            window.location.href = `/search?q=${encodeURIComponent(q)}&tab=ai${params}`;
+                            let url = `/search?q=${encodeURIComponent(q)}&tab=ai${params}`;
+                            if (lens) {
+                                url += `&lens=${encodeURIComponent(lens)}`;
+                            }
+                            window.location.href = url;
                             setShowDropdown(false);
                         }}
                         title={t("ai_search")}
@@ -575,45 +780,73 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                             </div>
                         )}
 
-                        {allDropdownItems.map((item, index) => (
-                            <button
-                                key={`${item.type}-${index}`}
-                                onClick={() => handleSearch(item.text)}
-                                onMouseEnter={() => setSelectedIndex(index)}
-                                className={clsx(
-                                    "w-full text-left px-5 py-2.5 flex items-center gap-3.5 transition-colors",
-                                    index === selectedIndex ? "bg-blue-600/10 text-white" : "hover:bg-white/5 text-gray-400"
-                                )}
-                            >
-                                {item.type === "history" ? (
-                                    <Clock className={clsx("w-3.5 h-3.5 shrink-0", index === selectedIndex ? "text-blue-400" : "text-gray-600")} />
-                                ) : (
-                                    <SearchIcon className={clsx("w-3.5 h-3.5 shrink-0", index === selectedIndex ? "text-blue-400" : "text-gray-600")} />
-                                )}
-                                <span className="text-sm font-medium truncate flex-1">
-                                    {item.type === "suggestion" && query.length > 0 ? (
-                                        (() => {
-                                            const lowerText = item.text.toLowerCase();
-                                            const lowerQuery = query.toLowerCase();
-                                            const startIdx = lowerText.indexOf(lowerQuery);
-                                            if (startIdx !== -1) {
-                                                return (
-                                                    <>
-                                                        <span className="text-gray-500">{item.text.substring(0, startIdx)}</span>
-                                                        <span className="text-white">{item.text.substring(startIdx, startIdx + query.length)}</span>
-                                                        <span className="text-gray-400">{item.text.substring(startIdx + query.length)}</span>
-                                                    </>
-                                                );
-                                            }
-                                            return <span className="text-gray-300">{item.text}</span>;
-                                        })()
-                                    ) : (
-                                        <span className={index === selectedIndex ? "text-white" : "text-gray-300"}>{item.text}</span>
+                        {allDropdownItems.length > 0 && allDropdownItems[0].type === "bang" ? (
+                            <div className="grid grid-cols-2 gap-1 p-2">
+                                {allDropdownItems.map((item, index) => (
+                                    <button
+                                        key={`bang-${item.data?.t}-${index}`}
+                                        onClick={() => {
+                                            const existingQ = parseRealBang(query).q;
+                                            handleSearch(`!${item.data?.t} ${existingQ}`.trim());
+                                        }}
+                                        onMouseEnter={() => setSelectedIndex(index)}
+                                        className={clsx(
+                                            "w-full text-left px-3 py-2 rounded-xl flex items-center gap-3 transition-colors",
+                                            index === selectedIndex ? "bg-blue-600/20 shadow-inner" : "hover:bg-white/5"
+                                        )}
+                                    >
+                                        <div className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+                                            <ShortcutFavicon sc={{ id: item.data?.t || "", name: item.data?.s, url: 'https://' + item.data?.d }} />
+                                        </div>
+                                        <div className="flex flex-col flex-1 min-w-0">
+                                            <span className="text-[13px] font-bold text-gray-200 truncate">{item.data?.s}</span>
+                                            <span className="text-[10px] text-gray-500 font-medium tracking-wide">!{item.data?.t}</span>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                        ) : (
+                            allDropdownItems.map((item, index) => (
+                                <button
+                                    key={`${item.type}-${index}`}
+                                    onClick={() => handleSearch(item.text)}
+                                    onMouseEnter={() => setSelectedIndex(index)}
+                                    className={clsx(
+                                        "w-full text-left px-5 py-2.5 flex items-center gap-3.5 transition-colors",
+                                        index === selectedIndex ? "bg-blue-600/10 text-white" : "hover:bg-white/5 text-gray-400"
                                     )}
-                                </span>
-                                <ArrowUpRight className={clsx("w-3 h-3 shrink-0 opacity-0 transition-opacity", index === selectedIndex && "opacity-50")} />
-                            </button>
-                        ))}
+                                >
+                                    {item.type === "history" ? (
+                                        <Clock className={clsx("w-3.5 h-3.5 shrink-0", index === selectedIndex ? "text-blue-400" : "text-gray-600")} />
+                                    ) : (
+                                        <SearchIcon className={clsx("w-3.5 h-3.5 shrink-0", index === selectedIndex ? "text-blue-400" : "text-gray-600")} />
+                                    )}
+                                    <span className="text-sm font-medium truncate flex-1">
+                                        {item.type === "suggestion" && query.length > 0 ? (
+                                            (() => {
+                                                const searchQ = isBangQuery && hasSpace ? parseRealBang(query).q : query;
+                                                const lowerText = item.text.toLowerCase();
+                                                const lowerQuery = searchQ.toLowerCase();
+                                                const startIdx = lowerText.indexOf(lowerQuery);
+                                                if (startIdx !== -1 && searchQ) {
+                                                    return (
+                                                        <>
+                                                            <span className="text-gray-500">{item.text.substring(0, startIdx)}</span>
+                                                            <span className="text-white">{item.text.substring(startIdx, startIdx + searchQ.length)}</span>
+                                                            <span className="text-gray-400">{item.text.substring(startIdx + searchQ.length)}</span>
+                                                        </>
+                                                    );
+                                                }
+                                                return <span className="text-gray-300">{item.text}</span>;
+                                            })()
+                                        ) : (
+                                            <span className={index === selectedIndex ? "text-white" : "text-gray-300"}>{item.text}</span>
+                                        )}
+                                    </span>
+                                    <ArrowUpRight className={clsx("w-3 h-3 shrink-0 opacity-0 transition-opacity", index === selectedIndex && "opacity-50")} />
+                                </button>
+                            ))
+                        )}
                     </motion.div>
                 )}
             </AnimatePresence>

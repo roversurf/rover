@@ -2,7 +2,7 @@
 
 import { useSearchParams, useRouter } from "next/navigation";
 import { useEffect, useState, Suspense, useRef, useCallback } from "react";
-import { Search, Zap, ExternalLink, Clock, Globe, ChevronLeft, ChevronRight, Shield, Lock, Cpu, Loader2 } from "lucide-react";
+import { Search, Zap, ExternalLink, Clock, Globe, ChevronLeft, ChevronRight, Shield, Lock, Cpu, Loader2, X, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { API_BASE_URL, APP, API } from "../config";
 import { useTranslation } from "../lib/i18n";
@@ -12,6 +12,118 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { loadRovericSettings, UserSettings } from "../components/SettingsModal";
 import { aiSharedMemory } from "../search/components/AiSharedMemory";
+import { parseRealBang } from "../components/SearchBox";
+
+// Normalize URL for consistent cache key
+function normalizeUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.origin.replace(/\/$/, '').toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
+}
+
+// Favicon with instant localStorage cache + background update
+function ShortcutFavicon({ sc, onInfoFound }: { sc: { id: string, name?: string, url?: string }, onInfoFound?: (color: string | null, logo: string | null) => void }) {
+  const [src, setSrc] = useState<string>("");
+  const [failed, setFailed] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!sc.url) return;
+
+    const normalizedUrl = normalizeUrl(sc.url);
+    const cacheKey = `favicon_${normalizedUrl}`;
+    const colorKey = `favicon_color_${normalizedUrl}`;
+    
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      const cachedColor = localStorage.getItem(colorKey);
+      if (cached) {
+        setSrc(cached);
+        if (cachedColor) onInfoFound?.(cachedColor, cached);
+      }
+    } catch {}
+
+    fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        if (data.url) {
+          try {
+            localStorage.setItem(cacheKey, data.url);
+            if (data.color) localStorage.setItem(colorKey, data.color);
+          } catch {}
+          
+          if (!src.includes('proxy=true')) {
+            setSrc(data.url);
+            if (data.color) onInfoFound?.(data.color, data.url);
+          }
+        }
+      })
+      .catch((err) => {
+        if (!src) setFailed(true);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sc.url, sc.id, onInfoFound]);
+
+  const handleError = () => {
+    if (src.includes('proxy=true')) {
+      setFailed(true);
+      return;
+    }
+    const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
+    setSrc(proxySrc);
+  };
+
+  const handleLoad = () => {
+    setIsLoaded(true);
+  };
+
+  return (
+    <div className="relative w-full h-full flex items-center justify-center">
+      {(!isLoaded || failed || !src) && (
+        <span className="absolute text-[12px] font-bold text-gray-400">
+          {(sc.name || '?').charAt(0).toUpperCase()}
+        </span>
+      )}
+      
+      {src && !failed && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          className={clsx(
+            "relative z-10 w-full h-full object-contain p-1.5 transition-opacity duration-200",
+            isLoaded ? "opacity-100" : "opacity-0"
+          )}
+          crossOrigin="anonymous"
+          onLoad={handleLoad}
+          onError={handleError}
+        />
+      )}
+    </div>
+  );
+}
+
+interface BangData {
+  c: string;
+  d: string;
+  r: number;
+  s: string;
+  sc: string;
+  t: string;
+  u: string;
+}
+
+interface BangItem {
+  type: 'bang';
+  text: string;
+  data: BangData;
+}
 
 /* ─── Types ─────────────────────────────────────────────────── */
 interface RoverResult {
@@ -196,6 +308,7 @@ function Favicon({ url, favicon_url, style }: { url: string; favicon_url?: strin
 
 /* ─── Result Card ───────────────────────────────────────────── */
 function ResultCard({ result, index, settings }: { result: RoverResult; index: number; settings?: UserSettings | null }) {
+  const { t, lang } = useTranslation();
   const [prefetched, setPrefetched] = useState(false);
   let hostname = "";
   let breadcrumb = "";
@@ -273,13 +386,27 @@ function ResultCard({ result, index, settings }: { result: RoverResult; index: n
         </p>
       )}
 
-      {/* Score badge */}
-      <div className="flex items-center gap-3 mt-3">
-        <span className="text-[11px] font-mono text-gray-600">
-          #{index + 1}
-        </span>
-        <span className="text-[11px] font-mono text-gray-600">
-          score: {result.score.toFixed(2)}
+      {/* Score badge & Anonymous View */}
+      <div className="flex items-center justify-between mt-3">
+        <div className="flex items-center gap-3">
+          <span className="text-[11px] font-mono text-gray-600">
+            #{index + 1}
+          </span>
+          <span className="text-[11px] font-mono text-gray-600">
+            score: {result.score.toFixed(2)}
+          </span>
+        </div>
+        
+        <span 
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            window.open(`/anonymous?url=${encodeURIComponent(result.url)}`, '_blank');
+          }}
+          className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-500/70 hover:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+        >
+          <EyeOff className="w-3.5 h-3.5" />
+          {t("anonymous_view")}
         </span>
       </div>
 
@@ -314,7 +441,7 @@ function RovericController() {
   const [showFullAi, setShowFullAi] = useState(false);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [infinitePage, setInfinitePage] = useState(page);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<(string | BangItem)[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [isSuggestLoading, setIsSuggestLoading] = useState(false);
@@ -355,10 +482,24 @@ function RovericController() {
     let active = true;
     if (query.length > 0 && query !== q) {
       setIsSuggestLoading(true);
+      const isBang = query.startsWith("!");
+      const fetchUrl = isBang 
+        ? `${API_BASE_URL}/bangs/suggest?q=${encodeURIComponent(query)}`
+        : `${API.suggest}?q=${encodeURIComponent(query.toLowerCase())}`;
+
       const delayFn = setTimeout(async () => {
         try {
-          const res = await fetch(`${API.suggest}?q=${encodeURIComponent(query.toLowerCase())}`);
+          const res = await fetch(fetchUrl);
           if (!active || !res.body) return;
+
+          if (isBang) {
+            const data = await res.json();
+            if (active) {
+              setSuggestions(data.map((d: BangData) => ({ type: 'bang', text: `!${d.t}`, data: d })));
+              setShowDropdown(true);
+            }
+            return;
+          }
 
           const reader = res.body.getReader();
           const decoder = new TextDecoder();
@@ -688,8 +829,10 @@ function RovericController() {
         setSelectedIndex(prev => Math.max(prev - 1, -1));
       } else if (e.key === "Enter" && selectedIndex >= 0) {
         e.preventDefault();
-        setQuery(suggestions[selectedIndex]);
-        router.push(`/roveric?q=${encodeURIComponent(suggestions[selectedIndex])}`);
+        const sel = suggestions[selectedIndex];
+        const sug = typeof sel === 'string' ? sel : `!${sel.data.t} ${parseRealBang(query).q}`.trim();
+        setQuery(sug);
+        router.push(`/roveric?q=${encodeURIComponent(sug)}`);
         setShowDropdown(false);
       } else if (e.key === "Escape") {
         setShowDropdown(false);
@@ -735,23 +878,62 @@ function RovericController() {
               
               {/* Dropdown */}
               {showDropdown && suggestions.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-[#121212] border border-white/10 rounded-xl shadow-2xl py-2 z-50 overflow-hidden">
-                  {suggestions.map((sug, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setQuery(sug);
-                        router.push(`/roveric?q=${encodeURIComponent(sug)}`);
-                        setShowDropdown(false);
-                      }}
-                      onMouseEnter={() => setSelectedIndex(idx)}
-                      className={`w-full text-left px-4 py-2 flex items-center gap-3 ${settings?.uiAnimations !== false ? "transition-colors" : ""} ${idx === selectedIndex ? 'bg-emerald-500/10 text-white' : 'text-gray-400 hover:bg-white/5'}`}
-                    >
-                      <Search className={`w-3.5 h-3.5 shrink-0 ${idx === selectedIndex ? 'text-emerald-500' : 'text-gray-500'}`} />
-                      <span className="text-sm truncate font-medium">{sug}</span>
-                    </button>
-                  ))}
+                <div className="absolute top-full left-0 right-0 mt-2 bg-[#121212] border border-white/10 rounded-xl shadow-2xl py-2 z-50 overflow-hidden text-left">
+                  {(suggestions[0] as BangItem)?.type === 'bang' ? (
+                    <div className="grid grid-cols-2 gap-1 p-2">
+                        {(suggestions as BangItem[]).map((item, index) => (
+                            <button
+                                key={`bang-${item.data?.t}-${index}`}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    const existingQ = parseRealBang(query).q;
+                                    const targetQuery = `!${item.data?.t} ${existingQ}`.trim();
+                                    setQuery(targetQuery);
+                                    router.push(`/roveric?q=${encodeURIComponent(targetQuery)}`);
+                                    setShowDropdown(false);
+                                }}
+                                onMouseEnter={() => setSelectedIndex(index)}
+                                className={clsx(
+                                    "w-full text-left px-3 py-2.5 flex items-center gap-3 rounded-lg",
+                                    settings?.uiAnimations !== false ? "transition-colors" : "",
+                                    index === selectedIndex ? 'bg-emerald-500/10' : 'hover:bg-white/5'
+                                )}
+                            >
+                                <div className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+                                    <ShortcutFavicon sc={{ id: item.data?.t || "", name: item.data?.s, url: 'https://' + item.data?.d }} />
+                                </div>
+                                <div className="flex flex-col flex-1 min-w-0">
+                                    <span className="text-[13px] font-bold text-gray-200 truncate">{item.data?.s}</span>
+                                    <span className="text-[10px] text-gray-500 truncate">{item.data?.d}</span>
+                                </div>
+                                <span className="text-[10px] font-mono font-bold text-emerald-500/50 bg-emerald-500/10 px-1.5 py-0.5 rounded mr-2 shrink-0">
+                                    !{item.data?.t}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                  ) : (
+                    suggestions.map((sugObj, idx) => {
+                      const sug = typeof sugObj === 'string' ? sugObj : sugObj.text;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setQuery(sug);
+                            router.push(`/roveric?q=${encodeURIComponent(sug)}`);
+                            setShowDropdown(false);
+                          }}
+                          onMouseEnter={() => setSelectedIndex(idx)}
+                          className={`w-full text-left px-4 py-2 flex items-center gap-3 ${settings?.uiAnimations !== false ? "transition-colors" : ""} ${idx === selectedIndex ? 'bg-emerald-500/10 text-white' : 'text-gray-400 hover:bg-white/5'}`}
+                        >
+                          <Search className={`w-3.5 h-3.5 shrink-0 ${idx === selectedIndex ? 'text-emerald-500' : 'text-gray-500'}`} />
+                          <span className="text-sm truncate font-medium">{sug}</span>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               )}
             </div>
@@ -791,22 +973,61 @@ function RovericController() {
                 {/* Dropdown */}
                 {showDropdown && suggestions.length > 0 && (
                   <div className="absolute top-full left-0 right-0 mt-2 bg-[#121212] border border-white/10 rounded-xl shadow-2xl py-2 z-50 overflow-hidden text-left">
-                    {suggestions.map((sug, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          setQuery(sug);
-                          router.push(`/roveric?q=${encodeURIComponent(sug)}`);
-                          setShowDropdown(false);
-                        }}
-                        onMouseEnter={() => setSelectedIndex(idx)}
-                        className={`w-full text-left px-5 py-3 flex items-center gap-3 ${settings?.uiAnimations !== false ? "transition-colors" : ""} ${idx === selectedIndex ? 'bg-emerald-500/10 text-white' : 'text-gray-400 hover:bg-white/5'}`}
-                      >
-                        <Search className={`w-4 h-4 shrink-0 ${idx === selectedIndex ? 'text-emerald-500' : 'text-gray-500'}`} />
-                        <span className="text-base truncate font-medium">{sug}</span>
-                      </button>
-                    ))}
+                    {(suggestions[0] as BangItem)?.type === 'bang' ? (
+                      <div className="grid grid-cols-2 gap-1 p-2">
+                          {(suggestions as BangItem[]).map((item, index) => (
+                              <button
+                                  key={`bang-${item.data?.t}-${index}`}
+                                  onClick={(e) => {
+                                      e.preventDefault();
+                                      const existingQ = parseRealBang(query).q;
+                                      const targetQuery = `!${item.data?.t} ${existingQ}`.trim();
+                                      setQuery(targetQuery);
+                                      router.push(`/roveric?q=${encodeURIComponent(targetQuery)}`);
+                                      setShowDropdown(false);
+                                  }}
+                                  onMouseEnter={() => setSelectedIndex(index)}
+                                  className={clsx(
+                                      "w-full text-left px-3 py-2.5 flex items-center gap-3 rounded-lg",
+                                      settings?.uiAnimations !== false ? "transition-colors" : "",
+                                      index === selectedIndex ? 'bg-emerald-500/10' : 'hover:bg-white/5'
+                                  )}
+                              >
+                                  <div className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+                                      <ShortcutFavicon sc={{ id: item.data?.t || "", name: item.data?.s, url: 'https://' + item.data?.d }} />
+                                  </div>
+                                  <div className="flex flex-col flex-1 min-w-0">
+                                      <span className="text-[13px] font-bold text-gray-200 truncate">{item.data?.s}</span>
+                                      <span className="text-[10px] text-gray-500 truncate">{item.data?.d}</span>
+                                  </div>
+                                  <span className="text-[10px] font-mono font-bold text-emerald-500/50 bg-emerald-500/10 px-1.5 py-0.5 rounded mr-2 shrink-0">
+                                      !{item.data?.t}
+                                  </span>
+                              </button>
+                          ))}
+                      </div>
+                    ) : (
+                      suggestions.map((sugObj, idx) => {
+                        const sug = typeof sugObj === 'string' ? sugObj : sugObj.text;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              setQuery(sug);
+                              router.push(`/roveric?q=${encodeURIComponent(sug)}`);
+                              setShowDropdown(false);
+                            }}
+                            onMouseEnter={() => setSelectedIndex(idx)}
+                            className={`w-full text-left px-5 py-3 flex items-center gap-3 ${settings?.uiAnimations !== false ? "transition-colors" : ""} ${idx === selectedIndex ? 'bg-emerald-500/10 text-white' : 'text-gray-400 hover:bg-white/5'}`}
+                          >
+                            <Search className={`w-4 h-4 shrink-0 ${idx === selectedIndex ? 'text-emerald-500' : 'text-gray-500'}`} />
+                            <span className="text-base truncate font-medium">{sug}</span>
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                 )}
               </div>

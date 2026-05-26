@@ -2,14 +2,14 @@
 
 import { useSearchParams, useRouter } from "next/navigation";
 import { useEffect, useState, Suspense, useRef } from "react";
-import { Search as SearchIcon, Loader2, ExternalLink, ChevronRight } from "lucide-react";
+import { Search as SearchIcon, Loader2, ExternalLink, ChevronRight, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { motion, MotionConfig } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { aiSharedMemory } from "./components/AiSharedMemory";
-import { API, APP, SUPPORTED_LANGUAGES, LANG_NAME_MAP } from "../config";
+import { API, APP, API_BASE_URL, SUPPORTED_LANGUAGES, LANG_NAME_MAP } from "../config";
 
 // Tab components
 import ImageSearch from "./components/ImageSearch";
@@ -24,6 +24,7 @@ import PeopleAlsoAsk from "./components/PeopleAlsoAsk";
 import ReverseImageSearch from "./components/ReverseImageSearch";
 import { useTranslation } from "../lib/i18n";
 import { loadSettings, UserSettings } from "../components/SettingsModal";
+import { DEFAULT_LENSES } from "./components/LensSettingsModal";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const checkIsQuestion = (text: string) => {
@@ -406,7 +407,7 @@ function formatBreadcrumb(url: string): string {
 
 // Result card component
 function ResultCard({ result, query }: { result: Result, query: string }) {
-  const { t, isRtl } = useTranslation();
+  const { t, isRtl, lang } = useTranslation();
   let faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
   if (faviconUrl.startsWith('http://')) {
     faviconUrl = faviconUrl.replace('http://', 'https://');
@@ -544,6 +545,18 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
               <HighlightedText text={result.snippet} highlight={query} />
             </p>
           )}
+
+          <div className="mt-3 flex items-center">
+            <a
+              href={`/anonymous?url=${encodeURIComponent(result.url)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-400 hover:text-indigo-300 transition-colors bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-1 rounded-md"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              {t("anonymous_view")}
+            </a>
+          </div>
 
           {settings?.developerMode && (
             <div className="mt-4 p-4 bg-black/50 border border-white/10 rounded-xl overflow-x-auto">
@@ -1355,6 +1368,26 @@ function SearchController() {
         language: language,
         ...(historyUrlsStr ? { history_urls: historyUrlsStr } : {})
       });
+
+      // Inject Lens parameters if active
+      const activeLensId = searchParams.get("lens");
+      if (activeLensId && activeLensId !== "all") {
+        try {
+          const storedLenses = JSON.parse(localStorage.getItem("rover_lenses") || "[]");
+          const allLenses = [...storedLenses, ...DEFAULT_LENSES.filter(dl => !storedLenses.some((sl: { id: string }) => sl.id === dl.id))];
+          const activeLens = allLenses.find((l: { id: string; sites?: string; excludeSites?: string; keywords?: string; excludeKeywords?: string; fileType?: string; region?: string }) => l.id === activeLensId);
+          if (activeLens) {
+            if (activeLens.sites) webParams.set("lens_sites", activeLens.sites);
+            if (activeLens.excludeSites) webParams.set("lens_exclude_sites", activeLens.excludeSites);
+            if (activeLens.keywords) webParams.set("lens_keywords", activeLens.keywords);
+            if (activeLens.excludeKeywords) webParams.set("lens_exclude_keywords", activeLens.excludeKeywords);
+            if (activeLens.fileType) webParams.set("lens_file_type", activeLens.fileType);
+            if (activeLens.region) webParams.set("lens_region", activeLens.region);
+          }
+        } catch (e) {
+          console.error("Failed to inject lens params:", e);
+        }
+      }
 
       // Forward Rover Analytics & Protocol tracking mechanisms
       const rParams = ["r_src", "r_ua", "r_cli", "r_sv", "r_csrf", "r_ei", "r_sig", "r_vid", "r_oq", "r_lp"];

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { ArrowLeft, Palette, Search, Layout, Bot, Zap, Code, ChevronRight, Shield, Globe, Newspaper } from "lucide-react";
+import { ArrowLeft, Palette, Search, Layout, Bot, Zap, Code, ChevronRight, Shield, Globe } from "lucide-react";
 import Link from "next/link";
 import { loadSettings, saveSettings, UserSettings, REGIONS, LANGUAGES, DEFAULT_SETTINGS } from "../components/SettingsModal";
 import { useTranslation } from "../lib/i18n";
@@ -156,7 +156,7 @@ export default function RoverSettingsPage() {
           update(parsed);
           alert("Ayarlar başarıyla içe aktarıldı!");
         }
-      } catch (err) {
+      } catch {
         alert("Geçersiz JSON dosyası!");
       }
       // Reset input

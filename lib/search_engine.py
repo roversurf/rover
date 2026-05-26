@@ -134,91 +134,112 @@ async def bulk_index_pages(pages: list[dict]):
         logging.getLogger(__name__).error(f"ES bulk index failed: {e}")
 
 
-async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter: str | None = None, extra_filters: list | None = None, sort_by: str | None = None, region: str | None = None, language: str | None = None, boost_urls: list[str] | None = None) -> dict:
+async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter: str | None = None, from_date: str | None = None, to_date: str | None = None, mode: str | None = None, extra_filters: list | None = None, sort_by: str | None = None, region: str | None = None, language: str | None = None, boost_urls: list[str] | None = None) -> dict:
     """
     Full-text search with enhanced BM25 scoring + recency boost.
     Returns {"hits": [...], "total": int}
     """
     es = get_es_client()
 
-    must = {
-        "bool": {
-            "should": [
-                # Exact title match — highest priority
-                {
-                    "match_phrase": {
-                        "title": {
+    if mode == "verbatim":
+        # Strict exact term matching, disable fuzziness and partial matches
+        must = {
+            "bool": {
+                "must": [
+                    {
+                        "multi_match": {
                             "query": query,
+                            "fields": ["title", "description", "content"],
+                            "type": "cross_fields",
+                            "operator": "and",
                             "boost": 100,
                         }
                     }
-                },
-                # 2. STRICT AND MATCH: All words must exist (keeps things like 'enver pasha' strict over 'sasha pasha')
-                {
-                    "multi_match": {
-                        "query": query,
-                        "fields": ["title^10", "description^5"],
-                        "type": "most_fields",
-                        "operator": "and",
-                        "boost": 50,
-                    }
-                },
-                # 3. EXACT TERM MATCH (No fuzziness) - ensures exact words in any field beat fuzzy words in title
-                {
-                    "multi_match": {
-                        "query": query,
-                        "fields": ["title^10", "description^5", "content^2"],
-                        "type": "most_fields",
-                        "boost": 50,
-                    }
-                },
-                # 4. Best fields with fuzzy (Massive Recall layer, ensures 10k+ results)
-                {
-                    "multi_match": {
-                        "query": query,
-                        "fields": ["title^4", "description^2", "content"],
-                        "type": "best_fields",
-                        "fuzziness": "AUTO",
-                        "boost": 1,
-                    }
-                },
-                # 4. Phrase match in description too
-                {
-                    "multi_match": {
-                        "query": query,
-                        "fields": ["title^3", "description^2"],
-                        "type": "phrase",
-                        "boost": 10,
-                    }
-                },
-                # 5. Cross fields for multi-word queries
-                {
-                    "multi_match": {
-                        "query": query,
-                        "fields": ["title", "description", "content"],
-                        "type": "cross_fields",
-                        "operator": "and",
-                        "boost": 2,
-                    }
-                },
-                # 6. Phrase prefix for partial word matches
-                {
-                    "multi_match": {
-                        "query": query,
-                        "fields": ["title^2", "description"],
-                        "type": "phrase_prefix",
-                    }
-                },
-            ],
-            "minimum_should_match": 1,
+                ]
+            }
         }
-    }
+    else:
+        # Normal smart/fuzzy scoring
+        must = {
+            "bool": {
+                "should": [
+                    {
+                        "match_phrase": {
+                            "title": {
+                                "query": query,
+                                "boost": 100,
+                            }
+                        }
+                    },
+                    {
+                        "multi_match": {
+                            "query": query,
+                            "fields": ["title^10", "description^5"],
+                            "type": "most_fields",
+                            "operator": "and",
+                            "boost": 50,
+                        }
+                    },
+                    {
+                        "multi_match": {
+                            "query": query,
+                            "fields": ["title^10", "description^5", "content^2"],
+                            "type": "most_fields",
+                            "boost": 50,
+                        }
+                    },
+                    {
+                        "multi_match": {
+                            "query": query,
+                            "fields": ["title^4", "description^2", "content"],
+                            "type": "best_fields",
+                            "fuzziness": "AUTO",
+                            "boost": 1,
+                        }
+                    },
+                    {
+                        "multi_match": {
+                            "query": query,
+                            "fields": ["title^3", "description^2"],
+                            "type": "phrase",
+                            "boost": 10,
+                        }
+                    },
+                    {
+                        "multi_match": {
+                            "query": query,
+                            "fields": ["title", "description", "content"],
+                            "type": "cross_fields",
+                            "operator": "and",
+                            "boost": 2,
+                        }
+                    },
+                    {
+                        "multi_match": {
+                            "query": query,
+                            "fields": ["title^2", "description"],
+                            "type": "phrase_prefix",
+                        }
+                    },
+                ],
+                "minimum_should_match": 1,
+            }
+        }
 
     filters = []
     if date_filter and date_filter != "anytime":
-        date_map = {"day": "now-1d/d", "week": "now-7d/d", "month": "now-30d/d", "year": "now-365d/d"}
-        if date_filter in date_map:
-            filters.append({"range": {"crawled_at": {"gte": date_map[date_filter]}}})
+        if date_filter == "custom":
+            range_filter = {}
+            if from_date:
+                range_filter["gte"] = from_date
+            if to_date:
+                range_filter["lte"] = to_date
+            if range_filter:
+                filters.append({"range": {"crawled_at": range_filter}})
+        else:
+            date_map = {"day": "now-1d/d", "week": "now-7d/d", "month": "now-30d/d", "year": "now-365d/d"}
+            if date_filter in date_map:
+                filters.append({"range": {"crawled_at": {"gte": date_map[date_filter]}}})
 
     if extra_filters:
         filters.extend(extra_filters)
