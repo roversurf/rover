@@ -35,16 +35,24 @@ const nextConfig: NextConfig = {
     
     return config;
   },
-  
+  async rewrites() {
+    return [
+      {
+        source: '/~/sj/default/:url*',
+        destination: '/proxy?url=:url*',
+      },
+    ];
+  },
+
   // Security headers
   async headers() {
     return [
       {
-        source: '/(.*)',
+        source: '/:path((?!proxy|~).*)*',
         headers: [
           {
             key: 'X-Frame-Options',
-            value: 'DENY',
+            value: 'SAMEORIGIN',
           },
           {
             key: 'X-Content-Type-Options',
@@ -60,7 +68,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; prefetch-src https:; frame-src https:; media-src https:; object-src 'none'; base-uri 'self'; upgrade-insecure-requests;",
+            value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; prefetch-src https:; frame-src https:; media-src https:; object-src 'none'; base-uri 'self'; upgrade-insecure-requests;",
           },
         ],
       },
