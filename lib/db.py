@@ -70,6 +70,10 @@ class Database:
                         CREATE INDEX IF NOT EXISTS idx_api_analytics_r_src ON api_analytics(r_src);
                         CREATE INDEX IF NOT EXISTS idx_api_analytics_created ON api_analytics(created_at);
                         CREATE INDEX IF NOT EXISTS idx_api_keys_key ON api_keys(key);
+                        CREATE TABLE IF NOT EXISTS ai_reports (
+                            url TEXT PRIMARY KEY,
+                            report_count INT DEFAULT 1
+                        );
                     """)
                     print("[DB DEBUG] CREATE TABLE execution finished successfully.", flush=True)
             except Exception as e:

@@ -1,15 +1,15 @@
 "use client";
 
 import { useSearchParams, useRouter } from "next/navigation";
-import { useEffect, useState, Suspense, useRef } from "react";
-import { Search as SearchIcon, Loader2, ExternalLink, ChevronRight, EyeOff } from "lucide-react";
+import { useEffect, useState, Suspense, useRef, useMemo } from "react";
+import { Search as SearchIcon, Loader2, ExternalLink, ChevronRight, EyeOff, Languages, Shield, MoreVertical, Globe, Lock, X, Zap, Info, ShieldBan, ArrowDownCircle, ArrowUpCircle, Pin, LayoutDashboard } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { motion, MotionConfig } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { aiSharedMemory } from "./components/AiSharedMemory";
-import { API, APP, API_BASE_URL, SUPPORTED_LANGUAGES, LANG_NAME_MAP } from "../config";
+import { API, APP, SUPPORTED_LANGUAGES, LANG_NAME_MAP } from "../config";
 
 // Tab components
 import ImageSearch from "./components/ImageSearch";
@@ -407,7 +407,7 @@ function formatBreadcrumb(url: string): string {
 
 // Result card component
 function ResultCard({ result, query }: { result: Result, query: string }) {
-  const { t, isRtl, lang } = useTranslation();
+  const { t, isRtl } = useTranslation();
   let faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
   if (faviconUrl.startsWith('http://')) {
     faviconUrl = faviconUrl.replace('http://', 'https://');
@@ -421,6 +421,14 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
   const [openInNewTab, setOpenInNewTab] = useState(false);
   const [settings, setSettings] = useState<UserSettings | null>(null);
 
+  // Yeni Özellikler için State'ler
+  const [ranking, setRanking] = useState<'normal' | 'blocked' | 'downvoted' | 'shielded' | 'pinned' | 'upvoted'>('shielded');
+  const [showShieldMenu, setShowShieldMenu] = useState(false);
+  const [showDotMenu, setShowDotMenu] = useState(false);
+  const [quickSummary, setQuickSummary] = useState<string | null>(null);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [isHidden, setIsHidden] = useState(false);
+
   useEffect(() => {
     const s = loadSettings();
     setSettings(s);
@@ -432,7 +440,173 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
       const validClicks = clicks.filter((t: number) => t > threeDaysAgo);
       setVisitCount(validClicks.length);
     } catch { }
+    
+    // Yükleme sırasında Blocked listesini kontrol et
+    const blockedList = JSON.parse(localStorage.getItem("rover_blocked_sites") || "[]");
+    if (blockedList.includes(hostname)) {
+      setIsHidden(true);
+    }
+
+    // Ranking verisini yükle
+    const savedRanking = localStorage.getItem(`rover_ranking_${hostname}`);
+    if (savedRanking) setRanking(savedRanking as 'normal' | 'blocked' | 'downvoted' | 'shielded' | 'pinned' | 'upvoted');
+  }, [result.url, hostname]);
+
+  const updateRanking = (newRank: string) => {
+    setRanking(newRank as 'normal' | 'blocked' | 'downvoted' | 'shielded' | 'pinned' | 'upvoted');
+    localStorage.setItem(`rover_ranking_${hostname}`, newRank);
+    window.dispatchEvent(new CustomEvent('roverRankingUpdated', { detail: { hostname, ranking: newRank } }));
+    
+    if (newRank === 'blocked') {
+      setIsHidden(true);
+      const blockedList = JSON.parse(localStorage.getItem("rover_blocked_sites") || "[]");
+      if (!blockedList.includes(hostname)) {
+        blockedList.push(hostname);
+        localStorage.setItem("rover_blocked_sites", JSON.stringify(blockedList));
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handleSync = (e: Event) => {
+      const customEvent = e as CustomEvent<{hostname: string, ranking: 'normal' | 'blocked' | 'downvoted' | 'shielded' | 'pinned' | 'upvoted'}>;
+      if (customEvent.detail?.hostname === hostname) {
+        setRanking(customEvent.detail.ranking);
+        if (customEvent.detail.ranking === 'blocked') setIsHidden(true);
+      }
+    };
+    window.addEventListener('roverRankingUpdated', handleSync);
+    return () => window.removeEventListener('roverRankingUpdated', handleSync);
+  }, [hostname]);
+
+  const [siteAttributes, setSiteAttributes] = useState({
+    language: 'Analyzing...',
+    date: 'Analyzing...',
+    ads: 'Analyzing...',
+    adsColor: 'text-gray-500',
+    speed: 'Analyzing...',
+    https: result.url.startsWith('https://')
+  });
+  
+  const [hasFetchedAttributes, setHasFetchedAttributes] = useState(false);
+  const [hasReportedAi, setHasReportedAi] = useState(false);
+  const [reportCount, setReportCount] = useState(0);
+
+  useEffect(() => {
+    setHasReportedAi(localStorage.getItem(`rover_ai_report_${result.url}`) === 'true');
   }, [result.url]);
+
+  const handleAiReport = async () => {
+    const newAction = hasReportedAi ? 'undo' : 'report';
+    setHasReportedAi(!hasReportedAi);
+    setReportCount(prev => hasReportedAi ? Math.max(0, prev - 1) : prev + 1);
+    
+    if (newAction === 'report') {
+      localStorage.setItem(`rover_ai_report_${result.url}`, 'true');
+    } else {
+      localStorage.removeItem(`rover_ai_report_${result.url}`);
+    }
+
+    try {
+      await fetch('/api/ai-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: result.url, action: newAction })
+      });
+    } catch (e) {
+      console.error("Failed to report AI:", e);
+    }
+  };
+
+  useEffect(() => {
+    if (showShieldMenu && !hasFetchedAttributes) {
+        const fetchRealData = async () => {
+            console.log("Shield Menu: Starting to fetch data for URL:", result.url);
+            try {
+                const reqUrl = `/shield?url=${encodeURIComponent(result.url)}`;
+                console.log("Shield Menu: Sending request to:", reqUrl);
+                
+                const res = await fetch(reqUrl);
+                console.log("Shield Menu: Received response status:", res.status, res.statusText);
+                
+                if (res.ok) {
+                    const data = await res.json();
+                    console.log("Shield Menu: Successfully parsed JSON data:", data);
+                    setSiteAttributes({
+                        language: data.language || 'Unknown',
+                        date: data.date || 'Data unavailable',
+                        ads: data.ads || 'None detected',
+                        adsColor: data.ads?.includes('None') ? 'text-green-500' : 'text-yellow-500',
+                        speed: data.speed || 'Unknown',
+                        https: data.https
+                    });
+                } else {
+                    const errorText = await res.text();
+                    console.error("Shield Menu: API returned error status. Body:", errorText);
+                    setSiteAttributes(prev => ({
+                        ...prev,
+                        language: 'Unknown',
+                        date: 'Unavailable',
+                        ads: 'Unavailable',
+                        speed: 'Unavailable'
+                    }));
+                }
+                
+                try {
+                    const countRes = await fetch(`/api/ai-report?url=${encodeURIComponent(result.url)}`);
+                    if (countRes.ok) {
+                        const countData = await countRes.json();
+                        setReportCount(countData.report_count || 0);
+                    }
+                } catch (e) {
+                    console.error("Shield Menu: Failed to fetch report count", e);
+                }
+            } catch (error) {
+                console.error("Shield Menu: Network or Fetch exception occurred:", error);
+                setSiteAttributes(prev => ({
+                    ...prev,
+                    language: 'Error',
+                    date: 'Error',
+                    ads: 'Error',
+                    speed: 'Error'
+                }));
+            } finally {
+                setHasFetchedAttributes(true);
+            }
+        };
+        fetchRealData();
+    }
+  }, [showShieldMenu, hasFetchedAttributes, result.url]);
+
+  const handleQuickSummary = async () => {
+    setShowDotMenu(false);
+    if (quickSummary) return; // zaten varsa tekrar etme
+    setIsSummarizing(true);
+    setQuickSummary("");
+    try {
+      const qUrl = encodeURIComponent(`Briefly summarize the main purpose of this website in 2-3 sentences based on its URL: ${result.url}`);
+      const res = await fetch(`${API.ai}?q=${qUrl}`);
+      
+      if (!res.ok) throw new Error("Failed");
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No reader");
+      
+      const decoder = new TextDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        setQuickSummary(prev => (prev || "") + chunk);
+      }
+    } catch {
+      setQuickSummary("Özet çıkarılırken bir hata oluştu veya site analiz edilemedi.");
+    }
+    setIsSummarizing(false);
+  };
+
+  const [prefetched, setPrefetched] = useState(false);
+
+  if (isHidden) return null;
 
   const trackClick = () => {
     try {
@@ -460,7 +634,6 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     } catch { }
   };
 
-  const [prefetched, setPrefetched] = useState(false);
   const handleMouseEnter = () => {
     if (settings?.prefetchLinks !== false && !prefetched) {
       setPrefetched(true);
@@ -492,26 +665,206 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     >
       <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
         <div className={clsx("flex-1 min-w-0", isRtl && "text-right")}>
-          <div className="flex items-center gap-3 mb-2">
-            {sFavicon !== "hide" && (
-              <div
-                className={clsx("shortcut-container rounded-lg flex items-center justify-center overflow-hidden border border-white/5 shrink-0",
-                  sFavicon === "large" ? "h-10 w-10" : "h-7 w-7"
-                )}
-                style={{
-                  backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
-                } as React.CSSProperties}
-              >
-                <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
-              </div>
-            )}
-            <div className="flex flex-col overflow-hidden">
-              <span className="text-sm font-medium text-[#dadce0] leading-none mb-1 truncate">{hostname}</span>
-              {sUrl !== "hide" && (
-                <span className="text-[11px] text-gray-500 truncate max-w-xs md:max-w-md">
-                  {sUrl === "full" ? result.url : breadcrumb}
-                </span>
+          <div className="flex items-center justify-between mb-2 relative group/header">
+            <div className="flex items-center gap-3">
+              {sFavicon !== "hide" && (
+                <div
+                  className={clsx("shortcut-container rounded-lg flex items-center justify-center overflow-hidden border border-white/5 shrink-0",
+                    sFavicon === "large" ? "h-10 w-10" : "h-7 w-7"
+                  )}
+                  style={{
+                    backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
+                  } as React.CSSProperties}
+                >
+                  <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
+                </div>
               )}
+              <div className="flex flex-col overflow-hidden">
+                <span className="text-sm font-medium text-[#dadce0] leading-none mb-1 truncate">{hostname}</span>
+                {sUrl !== "hide" && (
+                  <span className="text-[11px] text-gray-500 truncate max-w-xs md:max-w-md">
+                    {sUrl === "full" ? result.url : breadcrumb}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 opacity-0 group-hover/header:opacity-100 transition-opacity">
+              <a 
+                href={`/translate?url=${encodeURIComponent(result.url)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Sayfayı Çevir"
+                className="p-1.5 text-gray-400 hover:text-white rounded-md hover:bg-white/10 transition-colors"
+              >
+                <Languages className="w-4 h-4" />
+              </a>
+
+              <div className="relative">
+                <button 
+                  onClick={() => setShowShieldMenu(!showShieldMenu)}
+                  title="Site Bilgisi"
+                  className={clsx(
+                    "p-1.5 rounded-md transition-colors", 
+                    ranking === 'pinned' ? "text-yellow-400 hover:bg-yellow-400/10" :
+                    ranking === 'blocked' ? "text-red-400 hover:bg-red-400/10" :
+                    ranking === 'downvoted' ? "text-orange-400 hover:bg-orange-400/10" :
+                    ranking === 'upvoted' ? "text-blue-400 hover:bg-blue-400/10" :
+                    "text-gray-400 hover:text-white hover:bg-white/10"
+                  )}
+                >
+                  {ranking === 'pinned' ? <Pin className="w-4 h-4" /> :
+                   ranking === 'blocked' ? <ShieldBan className="w-4 h-4" /> :
+                   ranking === 'downvoted' ? <ArrowDownCircle className="w-4 h-4" /> :
+                   ranking === 'upvoted' ? <ArrowUpCircle className="w-4 h-4" /> :
+                   <Shield className="w-4 h-4" />}
+                </button>
+                {showShieldMenu && (
+                  <div className="absolute top-full right-0 mt-2 w-80 bg-[#1e1e1e] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden text-left" onMouseLeave={() => setShowShieldMenu(false)}>
+                    <div className="p-4 flex items-center justify-between" style={{ backgroundColor: cardColor || '#3b82f6' }}>
+                      <div className="flex items-center gap-2 pr-4">
+                        <span className="text-white font-semibold mix-blend-difference line-clamp-1">{result.title}</span>
+                      </div>
+                      <button onClick={() => setShowShieldMenu(false)} className="text-white/70 hover:text-white mix-blend-difference shrink-0">
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="p-4 bg-[#252525] flex items-center gap-2 border-b border-white/5">
+                      <Globe className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span className="text-xs text-gray-300 truncate">{hostname}</span>
+                    </div>
+                    <div className="p-4">
+                      <div className="mb-5 pb-5 border-b border-white/5">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-semibold text-gray-300">{t('shield_about_result')}</span>
+                          <div title={t('shield_info_tooltip')} className="inline-flex cursor-default">
+                            <Info className="w-3.5 h-3.5 text-gray-500" />
+                          </div>
+                        </div>
+                        <p className="text-xs text-gray-400 leading-relaxed">
+                          {result.snippet ? result.snippet : t('shield_no_desc')}
+                        </p>
+                      </div>
+
+                      <div className="mb-4">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-semibold text-gray-300">{t('shield_personal_ranking')}</span>
+                        </div>
+                        <div className="flex bg-[#1a1a1a] rounded-lg border border-white/5 overflow-hidden">
+                          <button onClick={() => updateRanking('blocked')} className={clsx("flex-1 py-1.5 flex justify-center hover:bg-white/5 border-r border-white/5 transition-colors", ranking === 'blocked' ? "text-red-400" : "text-gray-400")}>
+                            <ShieldBan className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => updateRanking('downvoted')} className={clsx("flex-1 py-1.5 flex justify-center hover:bg-white/5 border-r border-white/5 transition-colors", ranking === 'downvoted' ? "text-orange-400" : "text-gray-400")}>
+                            <ArrowDownCircle className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => updateRanking('shielded')} className={clsx("flex-1 py-1.5 flex justify-center hover:bg-white/5 border-r border-white/5 transition-colors", ranking === 'shielded' ? "text-white" : "text-gray-400")}>
+                            <Shield className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => updateRanking('upvoted')} className={clsx("flex-1 py-1.5 flex justify-center hover:bg-white/5 border-r border-white/5 transition-colors", ranking === 'upvoted' ? "text-blue-400" : "text-gray-400")}>
+                            <ArrowUpCircle className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => updateRanking('pinned')} className={clsx("flex-1 py-1.5 flex justify-center hover:bg-white/5 transition-colors", ranking === 'pinned' ? "text-yellow-400" : "text-gray-400")}>
+                            <Pin className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="mb-4 pb-4 border-b border-white/5">
+                        <span className="text-xs text-gray-300 block mb-3 font-medium">
+                          {t('shield_report_ai')}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button 
+                            onClick={handleAiReport}
+                            className={clsx(
+                              "px-4 py-1.5 border rounded-full text-xs font-medium transition-all",
+                              hasReportedAi 
+                                ? "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20" 
+                                : "border-white/20 text-gray-300 hover:bg-white/5"
+                            )}
+                          >
+                            {hasReportedAi ? t('shield_undo_report_btn') : t('shield_report_btn')}
+                          </button>
+                          {reportCount > 0 && (
+                            <span className="text-[10px] text-gray-500 font-medium">
+                              {reportCount > 1 
+                                ? t('shield_users_reported').replace('{count}', reportCount.toString()) 
+                                : t('shield_user_reported').replace('{count}', reportCount.toString())}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3">
+                          <LayoutDashboard className="w-4 h-4 text-gray-500 mt-0.5" />
+                          <div className="flex flex-col">
+                            <span className="text-[11px] text-gray-500">Ads/Trackers</span>
+                            <span className={`text-xs font-semibold ${siteAttributes.adsColor}`}>{siteAttributes.ads}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-3">
+                          <Lock className="w-4 h-4 text-gray-500 mt-0.5" />
+                          <div className="flex flex-col">
+                            <span className="text-[11px] text-gray-500">Website Connection</span>
+                            <span className="text-xs text-gray-300">This site uses <span className={siteAttributes.https ? "text-green-500 font-semibold" : "text-yellow-500 font-semibold"}>{siteAttributes.https ? 'https' : 'http'}</span></span>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-3">
+                          <Globe className="w-4 h-4 text-gray-500 mt-0.5" />
+                          <div className="flex flex-col">
+                            <span className="text-[11px] text-gray-500">Domain Registration Date</span>
+                            <span className="text-xs text-gray-300">{siteAttributes.date}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-3">
+                          <Languages className="w-4 h-4 text-gray-500 mt-0.5" />
+                          <div className="flex flex-col">
+                            <span className="text-[11px] text-gray-500">Website Language</span>
+                            <span className="text-xs text-gray-300">{siteAttributes.language}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-3">
+                          <Zap className="w-4 h-4 text-gray-500 mt-0.5" />
+                          <div className="flex flex-col">
+                            <span className="text-[11px] text-gray-500">Website Speed</span>
+                            <span className="text-xs text-gray-300">{siteAttributes.speed}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative">
+                <button 
+                  onClick={() => setShowDotMenu(!showDotMenu)}
+                  className="p-1.5 text-gray-400 hover:text-white rounded-md hover:bg-white/10 transition-colors"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+                {showDotMenu && (
+                  <div className="absolute top-full right-0 mt-2 w-64 bg-[#1e1e1e] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden text-left py-2" onMouseLeave={() => setShowDotMenu(false)}>
+                    <a href={`/search?q=site:${hostname}`} className="px-4 py-2 text-sm text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2">
+                      {t('more_results_from_site')}
+                    </a>
+                    <button onClick={() => { updateRanking('blocked'); setIsHidden(true); }} className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2">
+                      {t('remove_results_from_site')}
+                    </button>
+                    <a href={`https://web.archive.org/web/*/${result.url}`} target="_blank" rel="noopener noreferrer" className="px-4 py-2 text-sm text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2">
+                      {t('open_in_web_archive')}
+                    </a>
+                    <div className="my-2 border-t border-white/5"></div>
+                    <button onClick={handleQuickSummary} className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2">
+                      {t('quick_summary')}
+                    </button>
+                    <a href={`/search?q=${encodeURIComponent('Summarize the page: ' + result.url)}&tab=ai`} className="w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2">
+                      {t('continue_in_assistant')}
+                    </a>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -557,6 +910,25 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
               {t("anonymous_view")}
             </a>
           </div>
+
+          {(isSummarizing || quickSummary) && (
+            <div className="mt-4 p-4 bg-white/5 border border-white/10 rounded-xl">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-xs font-semibold text-blue-400 uppercase tracking-widest">{t('ai_summary_title')}</span>
+              </div>
+              {isSummarizing && !quickSummary ? (
+                <div className="flex items-center gap-2 text-gray-400 text-sm">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Generating summary...
+                </div>
+              ) : (
+                <div className="text-sm text-gray-300 leading-relaxed prose prose-invert prose-p:my-1 prose-strong:text-white max-w-none">
+                  <ReactMarkdown>{quickSummary}</ReactMarkdown>
+                  {isSummarizing && <span className="inline-block w-1.5 h-4 ml-1 align-middle bg-blue-400 animate-pulse"></span>}
+                </div>
+              )}
+            </div>
+          )}
 
           {settings?.developerMode && (
             <div className="mt-4 p-4 bg-black/50 border border-white/10 rounded-xl overflow-x-auto">
@@ -714,6 +1086,44 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
   const [translatedWord, setTranslatedWord] = useState("");
   const [kpLoading, setKpLoading] = useState(false);
   const prevQRef = useRef<string | null>(null);
+
+  const [rankingUpdates, setRankingUpdates] = useState(0);
+
+  useEffect(() => {
+    const handleSync = () => setRankingUpdates(prev => prev + 1);
+    window.addEventListener('roverRankingUpdated', handleSync);
+    return () => window.removeEventListener('roverRankingUpdated', handleSync);
+  }, []);
+
+  const sortedResults = useMemo(() => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const _trigger = rankingUpdates;
+    
+    return [...results].filter(r => {
+      try {
+        const h = new URL(r.url).hostname.replace('www.', '');
+        return localStorage.getItem(`rover_ranking_${h}`) !== 'blocked';
+      } catch { return true; }
+    }).sort((a, b) => {
+      try {
+        const hA = new URL(a.url).hostname.replace('www.', '');
+        const hB = new URL(b.url).hostname.replace('www.', '');
+        const rankA = localStorage.getItem(`rover_ranking_${hA}`) || 'normal';
+        const rankB = localStorage.getItem(`rover_ranking_${hB}`) || 'normal';
+        
+        const scoreMap: Record<string, number> = {
+          'pinned': 3,
+          'upvoted': 2,
+          'shielded': 1,
+          'normal': 0,
+          'downvoted': -1,
+          'blocked': -99
+        };
+        
+        return (scoreMap[rankB] ?? 0) - (scoreMap[rankA] ?? 0);
+      } catch { return 0; }
+    });
+  }, [results, rankingUpdates]);
 
   const getTranslateIntent = (query: string) => {
     const qTrim = query.trim();
@@ -1113,15 +1523,15 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
               )}
 
               {/* Search results */}
-              {results.length > 0 ? (
+              {sortedResults.length > 0 ? (
                 <div className="space-y-16 max-w-2xl">
-                  {results.slice(0, 2).map((result, idx) => (
+                  {sortedResults.slice(0, 2).map((result, idx) => (
                     <ResultCard key={idx} result={result} query={q} />
                   ))}
 
-                  {settings?.enablePAA !== false && results.length > 0 && <PeopleAlsoAsk query={q} />}
+                  {settings?.enablePAA !== false && sortedResults.length > 0 && <PeopleAlsoAsk query={q} />}
 
-                  {results.slice(2).map((result, idx) => (
+                  {sortedResults.slice(2).map((result, idx) => (
                     <ResultCard key={idx + 2} result={result} query={q} />
                   ))}
                   {settings?.enablePAA !== false && <RelatedSearches query={q} />}
