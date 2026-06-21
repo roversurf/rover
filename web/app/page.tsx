@@ -479,19 +479,19 @@ export default function Home() {
   const router = useRouter();
   const [enableSlidingBar, setEnableSlidingBar] = useState(false);
   const [enableHomeSearchButtons, setEnableHomeSearchButtons] = useState(false);
-  const [enableGlowEffect, setEnableGlowEffect] = useState(true);
+  const [enableGlowEffect, setEnableGlowEffect] = useState(false);
 
   useEffect(() => {
     const s = loadSettings();
     setEnableSlidingBar(s.enableSlidingBar ?? false);
     setEnableHomeSearchButtons(s.enableHomeSearchButtons ?? false);
-    setEnableGlowEffect(s.enableGlowEffect ?? true);
+    setEnableGlowEffect(s.enableGlowEffect ?? false);
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       if (detail) {
         setEnableSlidingBar(detail.enableSlidingBar ?? false);
         setEnableHomeSearchButtons(detail.enableHomeSearchButtons ?? false);
-        setEnableGlowEffect(detail.enableGlowEffect ?? true);
+        setEnableGlowEffect(detail.enableGlowEffect ?? false);
       }
     };
     window.addEventListener('rover-settings-changed', handler);

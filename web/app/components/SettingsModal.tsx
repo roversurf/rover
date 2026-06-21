@@ -29,7 +29,6 @@ export interface UserSettings {
     safeSearch: boolean;
     region: string;
     language: string;
-    advancedFeatures: boolean;
     enableAiAnswers: boolean;
     aiTone: string;
     aiTypingEffect: boolean;
@@ -70,7 +69,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     language: "tr",
     enableSlidingBar: false,
     enableHomeSearchButtons: false,
-    enableGlowEffect: true,
+    enableGlowEffect: false,
     enableAiAnswers: true,
     aiTone: "balanced",
     aiTypingEffect: true,
@@ -589,7 +588,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                             <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_glow_effect_desc")}</p>
                                         </div>
                                     </div>
-                                    <Toggle enabled={settings.enableGlowEffect ?? true} onChange={(v) => update({ enableGlowEffect: v })} />
+                                    <Toggle enabled={settings.enableGlowEffect ?? false} onChange={(v) => update({ enableGlowEffect: v })} />
                                 </div>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
