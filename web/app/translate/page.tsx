@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Languages, Settings2, Share2, Check, ArrowRightLeft } from 'lucide-react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -45,26 +45,30 @@ export default function RoverTranslate() {
       } catch { }
   }, []);
 
-  const generateTranslateUrl = (url: string, slName: string, tlName: string) => {
+  const generateTranslateUrl = useCallback((url: string, slName: string, tlName: string, currentSpeed: string) => {
     let sl = 'auto';
     if (slName !== 'auto') {
        sl = SUPPORTED_LANGUAGES.find(l => l.name === slName)?.code || 'auto';
     }
     const tl = SUPPORTED_LANGUAGES.find(l => l.name === tlName)?.code || 'en';
-
-    const gtUrl = `https://translate.google.com/translate?hl=en&sl=${sl}&tl=${tl}&u=${encodeURIComponent(url)}`;
-    
-    return `/~/sj/default/${gtUrl}`;
-  };
+    const sep = url.includes('?') ? '&' : '?';
+    const finalUrl = `${url}${sep}rover_translate=1&rover_sl=${encodeURIComponent(sl)}&rover_tl=${encodeURIComponent(tl)}&rover_speed=${encodeURIComponent(currentSpeed)}`;
+    return `/~/sj/default/${finalUrl}`;
+  }, []);
 
   const applyTranslation = () => {
     if (!originalUrl) return;
     setIsLoaded(true);
-    setActiveUrl(generateTranslateUrl(originalUrl, sourceLang, targetLang));
+    setActiveUrl(generateTranslateUrl(originalUrl, sourceLang, targetLang, speed));
   };
+
+  const initializedRef = React.useRef(false);
 
 
   useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+
     const params = new URLSearchParams(window.location.search);
     let targetUrl = params.get('url');
 
@@ -83,7 +87,7 @@ export default function RoverTranslate() {
         }
         
         
-        setActiveUrl(generateTranslateUrl(targetUrl as string, sourceLang, targetLang));
+        setActiveUrl(generateTranslateUrl(targetUrl as string, sourceLang, targetLang, speed));
 
         const messageListener = (event: MessageEvent) => {
           if (event.data && event.data.type === 'PROXY_PROGRESS') {
@@ -130,7 +134,7 @@ export default function RoverTranslate() {
     } else {
       setIsLoaded(true);
     }
-  }, []);
+  }, [generateTranslateUrl, sourceLang, targetLang, speed]);
 
   return (
     <div style={{ 

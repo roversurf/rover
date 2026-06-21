@@ -144,14 +144,16 @@ self.addEventListener('fetch', (event) => {
 
   if (isProxyReferrer) {
     if (url.origin === location.origin) {
-      try {
-        const refUrl = new URL(request.referrer);
-        const baseTargetStr = refUrl.pathname.slice(PROXY_PREFIX.length);
-        if (baseTargetStr.startsWith('http')) {
-          const baseOrigin = new URL(baseTargetStr).origin;
-          targetUrlStr = baseOrigin + url.pathname + url.search;
-        }
-      } catch (e) { }
+      if (url.pathname !== '/api/translate/batch') {
+        try {
+          const refUrl = new URL(request.referrer);
+          const baseTargetStr = refUrl.pathname.slice(PROXY_PREFIX.length);
+          if (baseTargetStr.startsWith('http')) {
+            const baseOrigin = new URL(baseTargetStr).origin;
+            targetUrlStr = baseOrigin + url.pathname + url.search;
+          }
+        } catch (e) { }
+      }
     } else {
       targetUrlStr = url.href;
     }

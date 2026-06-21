@@ -55,6 +55,57 @@ def clean_json_response(text: str):
             
         return {"detected_source_language": lang, "translation": trans}
 
+from pydantic import BaseModel
+from typing import List
+
+class BatchTranslateRequest(BaseModel):
+    texts: List[str]
+    tl: str
+    speed: str = "Standard"
+
+@router.post("/translate/batch")
+async def translate_batch(req: BatchTranslateRequest):
+    if not req.texts:
+        return {"translations": []}
+
+    prompt = (
+        f"You are a professional translator. Translate the following JSON array of text snippets into {req.tl}. "
+        f"Return ONLY a raw, valid JSON array of strings in the exact same order. "
+        f"DO NOT include markdown formatting, conversational text, or any keys, just the array like [\"trans1\", \"trans2\"].\n\n"
+        f"{json.dumps(req.texts, ensure_ascii=False)}"
+    )
+
+    try:
+        if TRANSLATION_API_KEY and TRANSLATION_URL:
+            headers = {
+                "Authorization": f"{_get_auth_prefix(TRANSLATION_API_KEY)} {TRANSLATION_API_KEY}",
+                "Content-Type": "application/json"
+            }
+            if _is_prompt_style(TRANSLATION_URL):
+                payload = {"model": TRANSLATION_MODEL, "prompt": prompt, "temperature": 0.2}
+            else:
+                payload = {"model": TRANSLATION_MODEL, "messages": [{"role": "user", "content": prompt}], "temperature": 0.2}
+            
+            async with aiohttp.ClientSession() as session:
+                async with session.post(TRANSLATION_URL, headers=headers, json=payload) as resp:
+                    data = await resp.json(content_type=None)
+                    raw_response = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
+                    parsed = clean_json_response(raw_response)
+        else:
+            raw_response = await generate_ai_response(prompt)
+            parsed = clean_json_response(raw_response.strip())
+
+        if isinstance(parsed, list):
+            # Pad or truncate to match length
+            if len(parsed) < len(req.texts):
+                parsed += req.texts[len(parsed):]
+            return {"translations": parsed[:len(req.texts)]}
+        else:
+            return {"translations": req.texts} # Fallback to original if AI fails to return array
+    except Exception as e:
+        print(f"[Batch Translate] Error: {e}")
+        return {"translations": req.texts}
+
 @router.get("/translate/text")
 async def translate_text(
     q: str = Query("", description="Text to translate"),
