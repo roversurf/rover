@@ -11,7 +11,6 @@ from lib.constants import ADULT_DOMAINS
 import asyncio
 from datetime import datetime
 import hashlib
-from lib.search_logger import slog
 
 router = APIRouter()
 
@@ -24,11 +23,8 @@ _meta_search = MetaSearch()
 
 async def fetch_external_results(query: str, region: str = "global") -> list:
     """Fetch results from metasearch using in-process singleton (no subprocess)"""
-    slog(f"  [FETCH_EXTERNAL] start query=\"{query}\" region=\"{region}\"")
     try:
-        slog(f"  [FETCH_EXTERNAL] calling _meta_search.search via to_thread")
         raw = await asyncio.to_thread(_meta_search.search, query, False, region)
-        slog(f"  [FETCH_EXTERNAL] raw_results={len(raw)}")
         results = [
             {
                 'title': r.get('title', ''),
@@ -38,10 +34,8 @@ async def fetch_external_results(query: str, region: str = "global") -> list:
             }
             for r in raw
         ]
-        slog(f"  [FETCH_EXTERNAL] parsed_results={len(results)}")
         return results
     except Exception as e:
-        slog(f"  [FETCH_EXTERNAL] ERROR: {type(e).__name__}: {e}")
         print(f"[EXTERNAL] Error: {e}", flush=True)
         return []
 
@@ -124,7 +118,6 @@ async def save_external_results_to_db(results: list, query: str, engine: str = "
 
 def merge_results(rover_results: list, external_results: list) -> list:
     """Merge Rover and metasearch results"""
-    slog(f"  [MERGE] start rover={len(rover_results)} external={len(external_results)} ROVER_POSITIONS={ROVER_POSITIONS}")
     merged = []
     rover_idx = 0
     external_idx = 0
@@ -132,7 +125,6 @@ def merge_results(rover_results: list, external_results: list) -> list:
     for position in range(1, 21):
         if position in ROVER_POSITIONS and rover_idx < len(rover_results):
             merged.append(rover_results[rover_idx])
-            slog(f"  [MERGE] pos={position} -> ROVER[{rover_idx}] title=\"{rover_results[rover_idx].title[:40]}\"")
             rover_idx += 1
         elif external_idx < len(external_results):
             ext = external_results[external_idx]
@@ -143,16 +135,13 @@ def merge_results(rover_results: list, external_results: list) -> list:
                 score=0.0,
                 favicon_url=None,
             ))
-            slog(f"  [MERGE] pos={position} -> EXTERNAL[{external_idx}] source={ext.get('source','?')} title=\"{ext.get('title','')[:40]}\"")
             external_idx += 1
         elif rover_idx < len(rover_results):
             merged.append(rover_results[rover_idx])
-            slog(f"  [MERGE] pos={position} -> ROVER[{rover_idx}] (fallback) title=\"{rover_results[rover_idx].title[:40]}\"")
             rover_idx += 1
         else:
-            slog(f"  [MERGE] pos={position} -> EMPTY (no more results)")
+            pass
     
-    slog(f"  [MERGE] end total={len(merged)} rover_used={rover_idx} external_used={external_idx}")
     return merged
 
 @router.get("/search", response_model=SearchResponse)
@@ -198,10 +187,6 @@ async def search(
     
     backend_timings["bk_queue_network_wait"] = f"[{(start_time - t_zero_f):.3f}s] (Pre-route wait)"
     
-    slog(f"----------search-----------")
-    slog(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')}] query=\"{q}\" page={page} safe_search={safe_search} date_filter={date_filter} sort={sort} region={region} language={language} spell_check={spell_check}")
-    slog(f"[{(start_time - t_zero_f):.3f}s] bk_queue_network_wait (Pre-route wait)")
-    
     def log_t(name: str):
         nonlocal last_t
         now = time.time()
@@ -215,7 +200,6 @@ async def search(
         is_auto_corrected = False
         
         log_t("bk_init")
-        slog(f"[+{time.time()-start_time:.4f}s] bk_init done")
 
         from api.routers.utils import _log_api_analytics
         
@@ -287,10 +271,8 @@ async def search(
             try:
                 return await asyncio.wait_for(spell_checker.check(q, language or r_lp or "tr"), timeout=0.18)
             except asyncio.TimeoutError:
-                slog(f"[+{time.time()-start_time:.4f}s] spellcheck_TIMEOUT (0.18s)")
                 return None
             except Exception as e:
-                slog(f"[+{time.time()-start_time:.4f}s] spellcheck_ERROR: {e}")
                 return None
 
         async def do_db_boost():
@@ -309,15 +291,12 @@ async def search(
                         return [row["url"] for row in rows]
                 return await asyncio.wait_for(fetch_db(), timeout=0.15)
             except asyncio.TimeoutError:
-                slog(f"[+{time.time()-start_time:.4f}s] db_boost_TIMEOUT (0.15s)")
                 return []
             except Exception as e:
-                slog(f"[+{time.time()-start_time:.4f}s] db_boost_ERROR: {e}")
                 return []
 
         async def do_es_search(extra_boost_urls: list):
             t0 = time.time()
-            slog(f"[+{t0-start_time:.4f}s] rover_es_start")
             all_boost = list(set(boost_urls + extra_boost_urls)) if (boost_urls or extra_boost_urls) else None
             res = await search_pages(
                 query=q,
@@ -334,17 +313,13 @@ async def search(
                 boost_urls=all_boost,
             )
             t1 = time.time()
-            slog(f"[+{t1-start_time:.4f}s] rover_es_end elapsed={t1-t0:.4f}s hits={len(res['hits'])} total={res['total']}")
             backend_timings["bk_rover_es"] = f"[{(t0 - t_zero_f):.3f}s - {(t1 - t_zero_f):.3f}s]"
             return res
-
-        slog(f"[+{time.time()-start_time:.4f}s] parallel_start (spellcheck + db_boost + es)")
 
         # Phase 1: SpellCheck + DB Boost in parallel (both fast, ~50-180ms)
         correction, db_boost_urls = await asyncio.gather(do_spellcheck(), do_db_boost())
         
         log_t("bk_spellcheck_and_dbboost")
-        slog(f"[+{time.time()-start_time:.4f}s] spellcheck+db_boost done correction={correction} boost_urls={len(db_boost_urls)}")
 
         # Phase 2: ES search with boost URLs from DB & MetaSearch concurrently
         async def get_meta():
@@ -376,7 +351,7 @@ async def search(
                         asyncio.create_task(save_external_results_to_db(res, q, "metasearch"))
                     return res
                 except Exception as e:
-                    slog(f"[META] ERROR: {e}")
+                    pass
             return []
 
         rover_result, meta_results = await asyncio.gather(
@@ -385,7 +360,6 @@ async def search(
         )
 
         log_t("bk_es_and_meta_search")
-        slog(f"[+{time.time()-start_time:.4f}s] es_search and metasearch done")
 
         # ── Build response ──────────────────────────────────────────────
         spellcheck_data = None
@@ -431,16 +405,6 @@ async def search(
         now = time.time()
         backend_timings["bk_response_build"] = f"[{(last_t - t_zero_f):.3f}s - {(now - t_zero_f):.3f}s]"
         
-        slog(f"[+{time.time()-start_time:.4f}s] response_build total_took={time.time()-start_time:.4f}s results={len(rover_results[:20])} took_ms={round(took,2)}")
-        slog(f"--- BACKEND TIMINGS ---")
-        for k, v in backend_timings.items():
-            slog(f"  {k}: {v}")
-        slog(f"  total_results: {rover_result.get('total', 0) + len(meta_results)}")
-        slog(f"  took_ms: {round(took, 2)}")
-        slog(f"  backend_total: {time.time()-start_time:.4f}s")
-        slog(f"------------------------")
-        slog(f"")
-        
         return SearchResponse(
             query=q,
             results=rover_results[:20],
@@ -451,9 +415,6 @@ async def search(
             took_ms=round(took, 2),
         )
     except Exception as e:
-        slog(f"[+{time.time()-start_time:.4f}s] FATAL_ERROR: {type(e).__name__}: {e}")
-        slog(f"------------------------")
-        slog(f"")
         raise
 
 @router.get("/search/spellcheck", response_model=SpellCheckResponse)

@@ -477,14 +477,22 @@ export default function Home() {
 
   const [homeQuery, setHomeQuery] = useState("");
   const router = useRouter();
-  const [advancedFeatures, setAdvancedFeatures] = useState(false);
+  const [enableSlidingBar, setEnableSlidingBar] = useState(false);
+  const [enableHomeSearchButtons, setEnableHomeSearchButtons] = useState(false);
+  const [enableGlowEffect, setEnableGlowEffect] = useState(true);
 
   useEffect(() => {
     const s = loadSettings();
-    setAdvancedFeatures(s.advancedFeatures ?? false);
+    setEnableSlidingBar(s.enableSlidingBar ?? false);
+    setEnableHomeSearchButtons(s.enableHomeSearchButtons ?? false);
+    setEnableGlowEffect(s.enableGlowEffect ?? true);
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      if (detail) setAdvancedFeatures(detail.advancedFeatures ?? false);
+      if (detail) {
+        setEnableSlidingBar(detail.enableSlidingBar ?? false);
+        setEnableHomeSearchButtons(detail.enableHomeSearchButtons ?? false);
+        setEnableGlowEffect(detail.enableGlowEffect ?? true);
+      }
     };
     window.addEventListener('rover-settings-changed', handler);
     return () => window.removeEventListener('rover-settings-changed', handler);
@@ -578,8 +586,12 @@ export default function Home() {
   return (
     <main className="flex min-h-[100dvh] flex-col items-center justify-center p-4 bg-[#171717] text-white relative overflow-hidden font-sans">
       {/* Premium Glow Background */}
-      <div className="desktop-glow-1 absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-blue-600/5 blur-[120px] rounded-full transition-colors duration-700" />
-      <div className="desktop-glow-2 absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-cyan-600/5 blur-[120px] rounded-full transition-colors duration-700" />
+      {enableGlowEffect && (
+        <>
+          <div className="desktop-glow-1 absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-blue-600/5 blur-[120px] rounded-full transition-colors duration-700" />
+          <div className="desktop-glow-2 absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-cyan-600/5 blur-[120px] rounded-full transition-colors duration-700" />
+        </>
+      )}
 
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
 
@@ -651,7 +663,7 @@ export default function Home() {
               {APP.name}
             </h1>
           </Link>
-          {advancedFeatures && (
+          {enableSlidingBar && (
           <div className="h-1.5 w-36 bg-blue-500/20 rounded-full overflow-hidden">
             <motion.div
               initial={{ x: "-100%" }}
@@ -667,7 +679,7 @@ export default function Home() {
           <SearchBox autoFocus className="w-full shadow-2xl shadow-blue-500/10" onChange={setHomeQuery} />
         </div>
 
-        {advancedFeatures && (
+        {enableHomeSearchButtons && (
         <div className="hidden sm:flex gap-2 sm:gap-4 items-center">
           <button
             onClick={() => {

@@ -43,6 +43,9 @@ export interface UserSettings {
     developerMode?: boolean;
     customCSS?: string;
     enableNews: boolean;
+    enableSlidingBar: boolean;
+    enableHomeSearchButtons: boolean;
+    enableGlowEffect: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -65,7 +68,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
     safeSearch: false,
     region: "global",
     language: "tr",
-    advancedFeatures: false,
+    enableSlidingBar: false,
+    enableHomeSearchButtons: false,
+    enableGlowEffect: true,
     enableAiAnswers: true,
     aiTone: "balanced",
     aiTypingEffect: true,
@@ -88,7 +93,7 @@ export function loadSettings(): UserSettings {
         if (!raw) {
             // Automatic detection for first-time users
             const browserLang = navigator.language.split("-")[0];
-            const initialLang = ["tr", "it", "es", "nl", "ar", "ko", "de", "fr", "ku", "az", "en", "pt", "ja", "zh", "ru", "hi", "id"].includes(browserLang) 
+            const initialLang = ["tr", "it", "es", "nl", "ar", "ko", "de", "fr", "az", "en", "pt", "ja", "zh", "ru", "hi", "id"].includes(browserLang) 
                 ? (browserLang as UserSettings["language"])
                 : "en";
             
@@ -126,7 +131,7 @@ export function loadRovericSettings(): UserSettings {
         const raw = localStorage.getItem("roveric_settings");
         if (!raw) {
             const browserLang = navigator.language.split("-")[0];
-            const initialLang = ["tr", "it", "es", "nl", "ar", "ko", "de", "fr", "ku", "az", "en", "pt", "ja", "zh", "ru", "hi", "id"].includes(browserLang)
+            const initialLang = ["tr", "it", "es", "nl", "ar", "ko", "de", "fr", "az", "en", "pt", "ja", "zh", "ru", "hi", "id"].includes(browserLang)
                 ? (browserLang as UserSettings["language"])
                 : "en";
             return { ...ROVERIC_DEFAULT_SETTINGS, language: initialLang };
@@ -351,7 +356,6 @@ export const LANGUAGES = [
     { id: "ko", labelKey: "lang_ko" },
     { id: "de", labelKey: "lang_de" },
     { id: "fr", labelKey: "lang_fr" },
-    { id: "ku", labelKey: "lang_ku" },
     { id: "az", labelKey: "lang_az" },
     { id: "en", labelKey: "lang_en" },
     { id: "pt", labelKey: "lang_pt" },
@@ -569,6 +573,47 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                                         </div>
                                     </div>
                                     <Toggle enabled={settings.enableNews} onChange={(v) => update({ enableNews: v })} />
+                                </div>
+                            </div>
+
+                            {/* Home Features */}
+                            <div className="space-y-4">
+                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("appearance")}</h3>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-5 h-5 flex items-center justify-center rounded-md ${settings.enableGlowEffect ? (isRoveric ? 'bg-emerald-500/20' : 'bg-blue-500/20') : 'bg-gray-800'}`}>
+                                            <Sun className={`w-3.5 h-3.5 ${settings.enableGlowEffect ? (isRoveric ? 'text-emerald-400' : 'text-blue-400') : 'text-gray-500'}`} />
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-200">{t("settings_glow_effect")}</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_glow_effect_desc")}</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.enableGlowEffect ?? true} onChange={(v) => update({ enableGlowEffect: v })} />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-5 h-5 flex items-center justify-center rounded-md ${settings.enableSlidingBar ? (isRoveric ? 'bg-emerald-500/20' : 'bg-blue-500/20') : 'bg-gray-800'}`}>
+                                            <Zap className={`w-3.5 h-3.5 ${settings.enableSlidingBar ? (isRoveric ? 'text-emerald-400' : 'text-blue-400') : 'text-gray-500'}`} />
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-200">{t("settings_sliding_bar")}</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_sliding_bar_desc")}</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.enableSlidingBar ?? false} onChange={(v) => update({ enableSlidingBar: v })} />
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`w-5 h-5 flex items-center justify-center rounded-md ${settings.enableHomeSearchButtons ? (isRoveric ? 'bg-emerald-500/20' : 'bg-blue-500/20') : 'bg-gray-800'}`}>
+                                            <Newspaper className={`w-3.5 h-3.5 ${settings.enableHomeSearchButtons ? (isRoveric ? 'text-emerald-400' : 'text-blue-400') : 'text-gray-500'}`} />
+                                        </div>
+                                        <div>
+                                            <span className="text-gray-200">{t("settings_home_buttons")}</span>
+                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_home_buttons_desc")}</p>
+                                        </div>
+                                    </div>
+                                    <Toggle enabled={settings.enableHomeSearchButtons ?? false} onChange={(v) => update({ enableHomeSearchButtons: v })} />
                                 </div>
                             </div>
 

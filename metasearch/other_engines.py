@@ -9,10 +9,6 @@ import urllib3
 import time
 import random
 urllib3.disable_warnings()
-try:
-    from lib.search_logger import slog
-except ImportError:
-    def slog(msg): pass
 
 
 class HeaderManager:
@@ -1468,14 +1464,12 @@ class RMSrespect:
             'ecosia': executor.submit(self._search_ecosia, query, debug),
             'ask': executor.submit(self._search_ask, query, debug),
         }
-        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] executor_created 8_futures_submitted")
         
         # Track completion times and results
         engine_times = {}
         completed_engines = {}
         
         # Wait for engines and check early return conditions
-        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] as_completed_loop_start timeout=1.5")
         try:
             for completed in as_completed(futures.values(), timeout=1.5):
                 for engine_name, future in futures.items():
@@ -1489,7 +1483,6 @@ class RMSrespect:
                             
                             # Only count successful results (non-empty)
                             if len(result) > 0:
-                                slog(f"    [RMS] [+{elapsed:.4f}s] {engine_name} completed results={len(result)}")
                                 
                                 if debug:
                                     print(f"[DEBUG] {engine_name.capitalize()} completed in {elapsed:.2f}s - returned {len(result)} results", file=sys.stderr)
@@ -1556,8 +1549,6 @@ class RMSrespect:
                                         end_time = time.time()
                                         elapsed = end_time - start_time
                                         
-                                        slog(f"    [RMS] [+{elapsed:.4f}s] EARLY_RETURN merged={len(merged)} condition={condition if debug else 'n/a'}")
-                                        
                                         if debug:
                                             print(f"[DEBUG] Final merged results: {len(merged)} - Completed in {elapsed:.2f} seconds", file=sys.stderr)
                                         else:
@@ -1574,11 +1565,9 @@ class RMSrespect:
                             completed_engines[engine_name] = []
                         break
         except:
-            slog(f"    [RMS] [+{time.time()-start_time:.4f}s] as_completed_timeout_or_exception")
             pass
         
         # If no early return, use whatever completed so far (NO additional waiting)
-        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] FALLBACK using completed engines only")
         bing_results = completed_engines.get('bing', [])
         ddg_results = completed_engines.get('ddg', [])
         startpage_results = completed_engines.get('startpage', [])
@@ -1589,13 +1578,10 @@ class RMSrespect:
         ask_results = completed_engines.get('ask', [])
         
         executor.shutdown(wait=False)
-        slog(f"    [RMS] [+{time.time()-start_time:.4f}s] fallback_shutdown(wait=False) bing={len(bing_results)} ddg={len(ddg_results)} ask={len(ask_results)} startpage={len(startpage_results)} vuhuv={len(vuhuv_results)} yahoo={len(yahoo_results)} brave={len(brave_results)} ecosia={len(ecosia_results)}")
         
         merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, debug)
         end_time = time.time()
         elapsed = end_time - start_time
-        
-        slog(f"    [RMS] [+{elapsed:.4f}s] FALLBACK_RETURN merged={len(merged)}")
         
         if debug:
             print(f"[DEBUG] Final merged results: {len(merged)} - Completed in {elapsed:.2f} seconds", file=sys.stderr)
@@ -1613,12 +1599,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Bing URL: {url}", file=sys.stderr)
         html = self.bing.fetch(url, debug)
-        slog(f"      [ENGINE:bing] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Bing HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.bing.parse(html, debug)
-            slog(f"      [ENGINE:bing] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     
@@ -1631,12 +1615,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] DDG URL: {url}", file=sys.stderr)
         html = self.ddg.fetch(url, debug)
-        slog(f"      [ENGINE:ddg] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] DDG HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.ddg.parse(html, debug)
-            slog(f"      [ENGINE:ddg] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     
@@ -1646,12 +1628,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Startpage URL: {url}", file=sys.stderr)
         html = self.startpage.fetch(url, debug)
-        slog(f"      [ENGINE:startpage] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Startpage HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.startpage.parse(html, debug)
-            slog(f"      [ENGINE:startpage] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     
@@ -1661,12 +1641,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Ask URL: {url}", file=sys.stderr)
         html = self.ask.fetch(url, debug)
-        slog(f"      [ENGINE:ask] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Ask HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.ask.parse(html, debug)
-            slog(f"      [ENGINE:ask] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     
@@ -1676,12 +1654,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Vuhuv URL: {url}", file=sys.stderr)
         html = self.vuhuv.fetch(url, debug)
-        slog(f"      [ENGINE:vuhuv] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Vuhuv HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.vuhuv.parse(html, debug)
-            slog(f"      [ENGINE:vuhuv] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     
@@ -1691,12 +1667,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Yahoo URL: {url}", file=sys.stderr)
         html = self.yahoo.fetch(url, debug)
-        slog(f"      [ENGINE:yahoo] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Yahoo HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.yahoo.parse(html, debug)
-            slog(f"      [ENGINE:yahoo] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     
@@ -1706,12 +1680,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Brave URL: {url}", file=sys.stderr)
         html = self.brave.fetch(url, debug)
-        slog(f"      [ENGINE:brave] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Brave HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.brave.parse(html, debug)
-            slog(f"      [ENGINE:brave] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     
@@ -1721,12 +1693,10 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Ecosia URL: {url}", file=sys.stderr)
         html = self.ecosia.fetch(url, debug)
-        slog(f"      [ENGINE:ecosia] fetch elapsed={time.time()-_t0:.4f}s html={'ok' if html else 'none'}")
         if html:
             if debug:
                 print(f"[DEBUG] Ecosia HTML fetched: {len(html)} chars", file=sys.stderr)
             results = self.ecosia.parse(html, debug)
-            slog(f"      [ENGINE:ecosia] parse results={len(results)} total={time.time()-_t0:.4f}s")
             return results
         return []
     

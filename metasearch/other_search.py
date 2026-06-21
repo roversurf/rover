@@ -8,10 +8,7 @@ import urllib3
 import time
 import random
 urllib3.disable_warnings()
-try:
-    from lib.search_logger import slog
-except ImportError:
-    def slog(msg): pass
+
 
 
 class HeaderManager:
@@ -63,18 +60,14 @@ class RedditParser:
     def search(self, query: str) -> Optional[Dict]:
         start_time = time.time()
         headers = self.header_manager.get_random_headers()
-        slog(f"      [REDDIT] search_start query=\"{query}\"")
         
         try:
             # Try old Reddit first
             url = f'https://old.reddit.com/search?q={quote(query)}&sort=relevance&t=all'
-            slog(f"      [REDDIT] fetch_start url={url[:80]}")
             response = self.session.get(url, headers=headers, timeout=1.5, verify=False)
             fetch_elapsed = time.time() - start_time
-            slog(f"      [REDDIT] fetch_end status={response.status_code} elapsed={fetch_elapsed:.3f}s bytes={len(response.content)}")
             response.raise_for_status()
             
-            slog(f"      [REDDIT] parse_start html_chars={len(response.text)}")
             soup = BeautifulSoup(response.text, 'lxml')
             
             # Find first search result in old Reddit
@@ -83,7 +76,6 @@ class RedditParser:
                 result_elem = soup.find('div', {'class': 'thing'})
             
             if result_elem:
-                slog(f"      [REDDIT] result_elem_found")
                 # Extract title
                 title_elem = result_elem.find('a', {'class': 'search-title'})
                 if not title_elem:
@@ -102,7 +94,6 @@ class RedditParser:
                     
                     end_time = time.time()
                     elapsed = end_time - start_time
-                    slog(f"      [REDDIT] search_end FOUND elapsed={elapsed:.3f}s title=\"{title[:50]}\" url={url[:60]}")
                     print(f"Reddit search completed in {elapsed:.2f} seconds", file=sys.stderr)
                     
                     return {
@@ -112,20 +103,18 @@ class RedditParser:
                         'source': 'reddit'
                     }
                 else:
-                    slog(f"      [REDDIT] no_title_elem_found")
+                    pass
             else:
-                slog(f"      [REDDIT] no_result_elem_found")
+                pass
             
             end_time = time.time()
             elapsed = end_time - start_time
-            slog(f"      [REDDIT] search_end NO_RESULTS elapsed={elapsed:.3f}s")
             print(f"Reddit search completed in {elapsed:.2f} seconds (no results)", file=sys.stderr)
             return None
             
         except Exception as e:
             end_time = time.time()
             elapsed = end_time - start_time
-            slog(f"      [REDDIT] search_end FAILED elapsed={elapsed:.3f}s error={type(e).__name__}: {e}")
             print(f"Reddit search failed in {elapsed:.2f} seconds", file=sys.stderr)
             return None
 
@@ -138,24 +127,19 @@ class MojeekParser:
     def search(self, query: str) -> Optional[Dict]:
         start_time = time.time()
         headers = self.header_manager.get_random_headers()
-        slog(f"      [MOJEEK] search_start query=\"{query}\"")
         
         try:
             url = f'https://www.mojeek.com/search?q={quote(query)}&theme=dark'
-            slog(f"      [MOJEEK] fetch_start url={url[:80]}")
             response = self.session.get(url, headers=headers, timeout=1.5, verify=False)
             fetch_elapsed = time.time() - start_time
-            slog(f"      [MOJEEK] fetch_end status={response.status_code} elapsed={fetch_elapsed:.3f}s bytes={len(response.content)}")
             response.raise_for_status()
             
-            slog(f"      [MOJEEK] parse_start html_chars={len(response.text)}")
             soup = BeautifulSoup(response.text, 'lxml')
             
             # Find first search result
             result_elem = soup.select_one('ul.results-standard li')
             
             if result_elem:
-                slog(f"      [MOJEEK] result_elem_found")
                 # Extract title
                 title_elem = result_elem.select_one('h2 a.title')
                 if title_elem:
@@ -170,7 +154,6 @@ class MojeekParser:
                     
                     end_time = time.time()
                     elapsed = end_time - start_time
-                    slog(f"      [MOJEEK] search_end FOUND elapsed={elapsed:.3f}s title=\"{title[:50]}\" url={url[:60]}")
                     print(f"Mojeek search completed in {elapsed:.2f} seconds", file=sys.stderr)
                     
                     return {
@@ -180,39 +163,33 @@ class MojeekParser:
                         'source': 'mojeek'
                     }
                 else:
-                    slog(f"      [MOJEEK] no_title_elem_found")
+                    pass
             else:
-                slog(f"      [MOJEEK] no_result_elem_found")
+                pass
             
             end_time = time.time()
             elapsed = end_time - start_time
-            slog(f"      [MOJEEK] search_end NO_RESULTS elapsed={elapsed:.3f}s")
             print(f"Mojeek search completed in {elapsed:.2f} seconds (no results)", file=sys.stderr)
             return None
             
         except Exception as e:
             end_time = time.time()
             elapsed = end_time - start_time
-            slog(f"      [MOJEEK] search_end FAILED elapsed={elapsed:.3f}s error={type(e).__name__}: {e}")
             print(f"Mojeek search failed in {elapsed:.2f} seconds", file=sys.stderr)
             return None
 
 
 def get_reddit_result(query: str) -> Optional[Dict]:
     """Get single Reddit result for query"""
-    slog(f"    [REDDIT_WRAPPER] start query=\"{query}\"")
     parser = RedditParser()
     result = parser.search(query)
-    slog(f"    [REDDIT_WRAPPER] end result={'found' if result else 'none'}")
     return result
 
 
 def get_mojeek_result(query: str) -> Optional[Dict]:
     """Get single Mojeek result for query"""
-    slog(f"    [MOJEEK_WRAPPER] start query=\"{query}\"")
     parser = MojeekParser()
     result = parser.search(query)
-    slog(f"    [MOJEEK_WRAPPER] end result={'found' if result else 'none'}")
     return result
 
 

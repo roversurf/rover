@@ -3,10 +3,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict
-try:
-    from lib.search_logger import slog
-except ImportError:
-    def slog(msg): pass
+
 try:
     from metasearch.other_engines import RMSrespect
     from metasearch.other_search import get_reddit_result, get_mojeek_result
@@ -26,12 +23,10 @@ class MetaSearch:
             print(f"[DEBUG] Starting metasearch for: {query}", file=sys.stderr)
         
         # Get results from all sources concurrently
-        slog(f"  [META] start query=\"{query}\"")
         executor = ThreadPoolExecutor(max_workers=3)
         rms_future = executor.submit(self.rms.search, query, debug, region)
         reddit_future = executor.submit(get_reddit_result, query)
         mojeek_future = executor.submit(get_mojeek_result, query)
-        slog(f"  [META] [+{time.time()-start_time:.4f}s] futures_submitted")
         
         # Wait ONLY for RMS (the main source with 8 engines + early return)
         # Reddit and Mojeek are bonuses — take them only if already done
@@ -39,24 +34,20 @@ class MetaSearch:
             rms_results = rms_future.result(timeout=1.6)  # RMS has 2.5s internal timeout
         except Exception:
             rms_results = []
-        slog(f"  [META] [+{time.time()-start_time:.4f}s] rms_done results={len(rms_results)}")
         
         # Don't wait for unfinished threads
         executor.shutdown(wait=False)
-        slog(f"  [META] [+{time.time()-start_time:.4f}s] executor_shutdown(wait=False)")
         
         # Reddit/Mojeek: grab ONLY if already finished (zero wait)
         try:
             reddit_result = reddit_future.result(timeout=0) if reddit_future.done() else None
         except Exception:
             reddit_result = None
-        slog(f"  [META] [+{time.time()-start_time:.4f}s] reddit_result={'found' if reddit_result else 'none'}")
             
         try:
             mojeek_result = mojeek_future.result(timeout=0) if mojeek_future.done() else None
         except Exception:
             mojeek_result = None
-        slog(f"  [META] [+{time.time()-start_time:.4f}s] mojeek_result={'found' if mojeek_result else 'none'}")
         
         # Merge results: RMS results with Reddit at position 4 and Mojeek at position 14
         merged = []
@@ -91,8 +82,6 @@ class MetaSearch:
             print(f"[DEBUG] Metasearch completed: {len(merged)} results in {elapsed:.2f} seconds", file=sys.stderr)
         else:
             print(f"Metasearch completed in {elapsed:.2f} seconds", file=sys.stderr)
-        
-        slog(f"  [META] [+{elapsed:.4f}s] merged={len(merged)} DONE")
         
         import re
         for r in merged:
