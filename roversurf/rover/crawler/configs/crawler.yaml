@@ -1,0 +1,31 @@
+crawler:
+  max_depth: 6
+  max_pages_per_domain: 1000
+  total_max_pages: MAX
+  concurrency: DYNAMIC
+  request_timeout: 15
+  retry_count: 3
+  crawl_delay_fallback: 0.5
+  per_domain_delay: 0.3
+  save_to_db: true
+  index_images: true
+  index_videos: true
+  interval_hours: 0
+  batch_size: 50
+  max_content_length: 10485760
+  head_check: true
+  dedup_content: true
+  robots_ttl: 86400
+  canonical_urls: true
+  max_seen_urls: 5000000
+  evict_threshold: 4000000
+
+storage:
+  db_type: postgres
+  frontier_db: data/url_frontier.db
+
+network:
+  rotate_user_agents: true
+  verify_ssl: true
+  proxy_enabled: false
+  max_concurrent_connections: 3000
