@@ -1,3 +1,0 @@
-# Example proxy formats (remove the # to activate):
-# ip:port
-# ip:port:username:password
