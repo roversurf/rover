@@ -306,6 +306,35 @@ function raceFaviconImages(hostname: string): Promise<string> {
   });
 }
 
+// Safely parse hostname from URL
+function safeGetHostname(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    try {
+      const hostname = url.split('/')[2] || url;
+      return hostname.split(/[›\s]/)[0];
+    } catch {
+      return url;
+    }
+  }
+}
+
+// Safely parse origin from URL
+function safeGetOrigin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    try {
+      const raw = url.split('/')[2] || url;
+      const hostname = raw.split(/[›\s]/)[0];
+      return `https://${hostname}`;
+    } catch {
+      return "https://";
+    }
+  }
+}
+
 // Favicon component with race-to-fastest multi-provider strategy
 function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: {
   pageUrl: string,
@@ -314,13 +343,14 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
   onStatusChange?: (failed: boolean) => void
 }) {
   const [src, setSrc] = useState("");
-  const hostname = new URL(pageUrl).hostname;
+  const hostname = safeGetHostname(pageUrl);
 
   useEffect(() => {
     const normalizedUrl = normalizeUrl(pageUrl);
     const cacheKey = `favicon_${normalizedUrl}`;
     const colorKey = `favicon_color_${normalizedUrl}`;
     let cancelled = false;
+    let ourSystemResolved = false;
 
     // 1. INSTANT: localStorage cache
     try {
@@ -333,7 +363,7 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
       }
     } catch { }
 
-    // 2. INSTANT: DB favicon from backend
+    // 2. INSTANT: DB favicon from backend (if present)
     if (dbFaviconUrl) {
       const initial = dbFaviconUrl.startsWith('http://')
         ? dbFaviconUrl.replace('http://', 'https://')
@@ -341,23 +371,20 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
       setSrc(initial);
     }
 
-    // 3. RACE: HEAD request to find fastest provider, then load
+    // 3. RACE: External Providers
     const fallback = dbFaviconUrl || `https://${hostname}/favicon.ico`;
-
     raceFaviconImages(hostname)
       .then(winner => {
-        if (cancelled) return;
+        if (cancelled || ourSystemResolved) return;
         setSrc(winner);
-        try {
-          localStorage.setItem(cacheKey, winner);
-        } catch { }
+        // Do NOT cache the external winner immediately, wait for our system
       })
       .catch(() => {
-        if (cancelled) return;
+        if (cancelled || ourSystemResolved) return;
         if (!src) setSrc(fallback);
       });
 
-    // 4. BACKGROUND: Fetch color from backend (non-blocking)
+    // 4. OUR SYSTEM: Fetch from our backend
     fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
@@ -368,7 +395,8 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
             localStorage.setItem(colorKey, data.color);
           } catch { }
         }
-        if (data.url && !src.includes('proxy=true')) {
+        if (data.url) {
+          ourSystemResolved = true; // Our system won
           setSrc(data.url);
           try {
             localStorage.setItem(cacheKey, data.url);
@@ -448,11 +476,11 @@ function formatBreadcrumb(url: string): string {
 // Result card component
 function ResultCard({ result, query }: { result: Result, query: string }) {
   const { t, isRtl } = useTranslation();
-  let faviconUrl = result.favicon_url || `${new URL(result.url).origin}/favicon.ico`;
+  let faviconUrl = result.favicon_url || `${safeGetOrigin(result.url)}/favicon.ico`;
   if (faviconUrl.startsWith('http://')) {
     faviconUrl = faviconUrl.replace('http://', 'https://');
   }
-  const hostname = new URL(result.url).hostname.replace('www.', '');
+  const hostname = safeGetHostname(result.url).replace('www.', '');
   const breadcrumb = formatBreadcrumb(result.url);
 
   const [visitCount, setVisitCount] = useState(0);
@@ -1071,7 +1099,7 @@ function RelatedSearches({ query }: { query: string }) {
 
 // Pagination Component
 function Pagination({ total, query, currentPage }: { total: number, query: string, currentPage: number }) {
-  const itemsPerPage = 20;
+  const itemsPerPage = 10;
   const maxPages = Math.ceil(total / itemsPerPage) || 1;
 
   if (maxPages <= 1) return null;
@@ -1526,7 +1554,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                   <div className="p-8 bg-gradient-to-br from-blue-900/10 to-purple-900/10 border border-blue-500/20 rounded-[32px] relative overflow-hidden shadow-2xl">
                     <div className="flex items-center gap-3 mb-6 text-blue-400 font-medium">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/cortex-logo.png" alt={APP.aiName} className="w-6 h-6 rounded-md object-cover" />
+                      <img src="/commandra-logo.png" alt={APP.aiName} className="w-6 h-6 rounded-md object-cover" />
                       <span className="text-[10px] uppercase tracking-[0.2em] font-black">{t("ai_overview", { name: APP.aiName })}</span>
                     </div>
                     {aiLoading && (!aiResponse || aiResponse.length < 50) ? (
@@ -1883,10 +1911,9 @@ function SearchController() {
         const raw = sessionStorage.getItem(prefetchKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Date.now() - parsed.ts < 30000) {
+          if (Date.now() - parsed.ts < 60000) {
             cachedPrefetch = parsed.data;
           }
-          sessionStorage.removeItem(prefetchKey);
         }
       } catch {}
 
@@ -1924,8 +1951,33 @@ function SearchController() {
 
       if (cachedPrefetch) {
         handleSearchData(cachedPrefetch);
+        const freshKey = `fresh:${q.toLowerCase().trim()}`;
+        try { sessionStorage.setItem(freshKey, JSON.stringify({ data: cachedPrefetch, ts: Date.now() })); } catch {}
       } else {
-        fetch(`${API.search}?${webParams.toString()}`).then(r => r.json()).then(handleSearchData).catch(() => setLoading(false));
+        const freshKey = `fresh:${q.toLowerCase().trim()}`;
+        try {
+          const raw = sessionStorage.getItem(freshKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Date.now() - parsed.ts < 120000) {
+              handleSearchData(parsed.data);
+            }
+          }
+        } catch {}
+        const searchAbort = new AbortController();
+        const searchAbortTimer = setTimeout(() => searchAbort.abort(), 25000);
+        fetch(`${API.search}?${webParams.toString()}`, { signal: searchAbort.signal })
+          .then(r => r.json())
+          .then(data => {
+            clearTimeout(searchAbortTimer);
+            handleSearchData(data);
+            try { sessionStorage.setItem(freshKey, JSON.stringify({ data, ts: Date.now() })); } catch {}
+          })
+          .catch((err) => {
+            clearTimeout(searchAbortTimer);
+            if (err?.name !== 'AbortError') setLoading(false);
+            else setLoading(false);
+          });
       }
 
       // 2. Image Search
@@ -2003,7 +2055,7 @@ function SearchController() {
     };
 
     fetchAll();
-  }, [q, infinitePage, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter, searchParams, settings?.infiniteScroll]);
+  }, [q, infinitePage, dateFilter, sortFilter, sizeFilter, colorFilter, typeFilter, durationFilter, settings?.infiniteScroll]);
 
   if (!q && activeTab !== "reverse-image") {
     return (

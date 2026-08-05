@@ -21,9 +21,9 @@ export default function AiSearch({ q }: { q: string }) {
 
     const [aiResponse, setAiResponse] = useState<string | null>(hasMemory ? mem!.response : null);
     const [aiLoading, setAiLoading] = useState(!hasMemory && !mem?.isComplete);
-    const [cortexInput, setCortexInput] = useState("");
-    const [cortexHistory, setCortexHistory] = useState<{ q: string; a: string }[]>(hasMemory ? mem!.history : []);
-    const [cortexLoading, setCortexLoading] = useState(false);
+    const [commandraInput, setCommandraInput] = useState("");
+    const [commandraHistory, setCommandraHistory] = useState<{ q: string; a: string }[]>(hasMemory ? mem!.history : []);
+    const [commandraLoading, setCommandraLoading] = useState(false);
     const bottomRef = useRef<HTMLDivElement>(null);
 
     const scrollToBottom = useCallback(() => {
@@ -37,7 +37,7 @@ export default function AiSearch({ q }: { q: string }) {
 
     // Auto-scroll ONLY when a new message is added to history, not on every chunk.
     // We prevent scrolling on initial mount so switching tabs doesn't throw you to the bottom.
-    const historyLength = cortexHistory.length;
+    const historyLength = commandraHistory.length;
     const isFirstMount = useRef(true);
     useEffect(() => {
         if (isFirstMount.current) {
@@ -54,25 +54,25 @@ export default function AiSearch({ q }: { q: string }) {
         if (aiResponse) {
             aiSharedMemory.set(qKey, {
                 response: aiResponse,
-                history: cortexHistory,
+                history: commandraHistory,
                 // If it's no longer loading, generation is complete
                 isComplete: !aiLoading
             });
         }
-    }, [qKey, aiResponse, cortexHistory, aiLoading]);
+    }, [qKey, aiResponse, commandraHistory, aiLoading]);
 
     // Chat submit
-    const handleCortexSubmit = async () => {
-        if (!cortexInput.trim() || cortexLoading) return;
-        const userQ = cortexInput.trim();
-        setCortexInput("");
-        setCortexHistory(prev => [...prev, { q: userQ, a: "" }]);
-        setCortexLoading(true);
+    const handleCommandraSubmit = async () => {
+        if (!commandraInput.trim() || commandraLoading) return;
+        const userQ = commandraInput.trim();
+        setCommandraInput("");
+        setCommandraHistory(prev => [...prev, { q: userQ, a: "" }]);
+        setCommandraLoading(true);
         scrollToBottom();
         try {
             const res = await fetch(`${API.ai}?q=${encodeURIComponent(userQ)}`);
             if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
-                setCortexHistory(prev => {
+                setCommandraHistory(prev => {
                     const updated = [...prev];
                     updated[updated.length - 1] = { q: userQ, a: "Error: AI API returned an invalid response." };
                     return updated;
@@ -90,7 +90,7 @@ export default function AiSearch({ q }: { q: string }) {
                     const chunk = decoder.decode(value, { stream: true });
                     accumulatedA += chunk;
 
-                    setCortexHistory(prev => {
+                    setCommandraHistory(prev => {
                         const updated = [...prev];
                         updated[updated.length - 1] = { q: userQ, a: accumulatedA };
                         return updated;
@@ -98,14 +98,14 @@ export default function AiSearch({ q }: { q: string }) {
                     scrollToBottom();
                 }
                 // final state flush
-                setCortexHistory(prev => {
+                setCommandraHistory(prev => {
                     const updated = [...prev];
                     updated[updated.length - 1] = { q: userQ, a: accumulatedA };
                     return updated;
                 });
             }
         } catch (err) { console.error(err); }
-        finally { setCortexLoading(false); }
+        finally { setCommandraLoading(false); }
     };
 
     // Fetch AI response when query changes
@@ -123,7 +123,7 @@ export default function AiSearch({ q }: { q: string }) {
         const existing = aiSharedMemory.get(currentQKey);
         if (existing && existing.response) {
             setAiResponse(existing.response);
-            setCortexHistory(existing.history);
+            setCommandraHistory(existing.history);
             setAiLoading(false);
             return;
         }
@@ -131,8 +131,8 @@ export default function AiSearch({ q }: { q: string }) {
         // New query — full reset and fresh fetch
         setAiLoading(true);
         setAiResponse("");
-        setCortexHistory([]);
-        setCortexInput("");
+        setCommandraHistory([]);
+        setCommandraInput("");
 
         const controller = new AbortController();
 
@@ -183,11 +183,11 @@ export default function AiSearch({ q }: { q: string }) {
         <div className="w-full flex flex-col" style={{ minHeight: "calc(100vh - 200px)" }}>
             {/* Messages area */}
             <div className="flex-1 pb-40 px-4 sm:px-8 xl:px-10">
-                {/* Cortex Header */}
+                {/* Commandra Header */}
                 <div className="flex items-center gap-5 mb-10 mt-6">
                     <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-2xl shadow-blue-500/20 border border-white/10 shrink-0 relative">
                         <Image 
-                            src="/cortex-logo.png" 
+                            src="/commandra-logo.png" 
                             alt={APP.aiName} 
                             width={64} 
                             height={64} 
@@ -235,7 +235,7 @@ export default function AiSearch({ q }: { q: string }) {
                 )}
 
                 {/* Conversation history from chat input */}
-                {cortexHistory.map((item, i) => (
+                {commandraHistory.map((item, i) => (
                     <div key={`${i}-${item.q.slice(0, 10)}`} className="mb-8">
                         <div className="flex justify-end mb-3">
                             <div className="bg-blue-600/10 border border-blue-500/20 rounded-[24px] px-5 py-3 inline-block max-w-[85%]">
@@ -246,7 +246,7 @@ export default function AiSearch({ q }: { q: string }) {
                             <div className="bg-[#1a1a1a] border border-white/5 rounded-[24px] p-6 sm:p-8 shadow-2xl">
                                 <div className="text-[#dadce0] text-[14px] leading-relaxed font-medium prose prose-invert max-w-none [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mb-1 [&_strong]:text-white [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm">
                                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.a}</ReactMarkdown>
-                                    {cortexLoading && i === cortexHistory.length - 1 && (
+                                    {commandraLoading && i === commandraHistory.length - 1 && (
                                         <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-blue-500 animate-pulse align-middle" />
                                     )}
                                 </div>
@@ -255,7 +255,7 @@ export default function AiSearch({ q }: { q: string }) {
                     </div>
                 ))}
 
-                {(cortexLoading || aiLoading) && !aiResponse && (
+                {(commandraLoading || aiLoading) && !aiResponse && (
                     <div className="bg-[#1e1e1e] rounded-2xl p-6 mb-8 border border-[#333]">
                         <div className="flex items-center gap-3 text-blue-400 text-sm font-medium animate-pulse">
                             <Loader2 className="w-5 h-5 animate-spin" />
@@ -276,17 +276,17 @@ export default function AiSearch({ q }: { q: string }) {
                     <div className="bg-[#1e1e1e] border border-white/10 rounded-[24px] flex items-center gap-4 px-6 py-4 shadow-2xl shadow-black/80">
                         <input
                             type="text"
-                            value={cortexInput}
-                            onChange={e => setCortexInput(e.target.value)}
+                            value={commandraInput}
+                            onChange={e => setCommandraInput(e.target.value)}
                             onKeyDown={e => {
-                                if (e.key === "Enter") handleCortexSubmit();
+                                if (e.key === "Enter") handleCommandraSubmit();
                             }}
                             placeholder={t("ask_ai_anything").replace("{name}", APP.aiName)}
                             className="flex-1 bg-transparent text-white placeholder-gray-600 text-[15px] outline-none font-medium"
                         />
                         <button
-                            disabled={!cortexInput.trim() || cortexLoading}
-                            onClick={handleCortexSubmit}
+                            disabled={!commandraInput.trim() || commandraLoading}
+                            onClick={handleCommandraSubmit}
                             className="w-10 h-10 rounded-full bg-blue-600 hover:bg-blue-500 disabled:bg-white/5 disabled:text-gray-700 flex items-center justify-center transition-all shrink-0 text-white shadow-lg shadow-blue-500/20"
                         >
                             <ChevronRight className="w-5 h-5" />

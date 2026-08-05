@@ -78,7 +78,7 @@ export default function SearchHeader() {
                                                 <a href="https://heuronic.co" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                                                     <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
                                                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                        <img src="/heuronic-logo.png" alt="Heuronic" className="w-full h-full object-cover" />
+                                                        <img src="/corporation-logo.png" alt="Heuronic" className="w-full h-full object-cover" />
                                                     </div>
                                                     <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Heuronic</span>
                                                 </a>
@@ -127,7 +127,7 @@ export default function SearchHeader() {
                                             <a href="https://heuronic.co" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                                                 <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img src="/heuronic-logo.png" alt="Heuronic" className="w-full h-full object-cover" />
+                                                    <img src="/corporation-logo.png" alt="Heuronic" className="w-full h-full object-cover" />
                                                 </div>
                                                 <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Heuronic</span>
                                             </a>

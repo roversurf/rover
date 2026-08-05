@@ -76,8 +76,8 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: Shortcut; onInfoFound?: (col
 
   useEffect(() => {
     if (sc.id === 'heuronic') { 
-      setSrc("/heuronic-logo.png");
-      onInfoFound?.("#3b82f6", "/heuronic-logo.png"); 
+      setSrc("/corporation-logo.png");
+      onInfoFound?.("#3b82f6", "/corporation-logo.png"); 
       return; 
     }
     if (sc.id === 'commandra') { 
@@ -252,7 +252,7 @@ const ShortcutItem = React.memo(function ShortcutItem({ item, menuOpenId, setMen
           {item.id === 'heuronic' ? (
             <div className="w-full h-full p-0">
               <Image 
-                src="/heuronic-logo.png" 
+                src="/corporation-logo.png" 
                 alt={item.name || ""} 
                 width={48} 
                 height={48} 
@@ -545,7 +545,7 @@ export default function Home() {
 
   // Load shortcuts from localStorage directly
   const defaultShortcuts = useMemo(() => [
-    { id: "heuronic", name: "Heuronic", url: "https://heuronic.co", logo: "/heuronic-logo.png" },
+    { id: "heuronic", name: "Heuronic", url: "https://heuronic.co", logo: "/corporation-logo.png" },
     { id: "commandra", name: "Commandra", url: "https://commandra.net", logo: "/commandra-logo.png" },
   ], []);
   const [shortcuts, setShortcuts] = useState<Shortcut[]>(defaultShortcuts);
@@ -664,7 +664,7 @@ export default function Home() {
               >
                 <a href="https://heuronic.co" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                   <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
-                    <Image src="/heuronic-logo.png" alt="Heuronic" width={40} height={40} className="w-full h-full object-cover" unoptimized />
+                    <Image src="/corporation-logo.png" alt="Heuronic" width={40} height={40} className="w-full h-full object-cover" unoptimized />
                   </div>
                   <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Heuronic</span>
                 </a>

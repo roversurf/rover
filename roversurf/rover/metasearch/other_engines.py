@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 import sys
+import re
 import requests
 from bs4 import BeautifulSoup
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import quote, urlparse, parse_qs
+from urllib.parse import quote, urlparse, parse_qs, unquote
 from typing import List, Dict, Optional
 import urllib3
 import time
@@ -269,7 +270,7 @@ class BingParser:
                                 if cite_elem:
                                     cite_text = cite_elem.get_text(strip=True)
                                     if cite_text:
-                                        cite_text = cite_text.split(' › ')[0]
+                                        cite_text = re.split(r'\s*[\u203a>\u00bb]\s*', cite_text)[0].strip()
                                         if not cite_text.startswith('http'):
                                             url = 'https://' + cite_text
                                         else:
@@ -280,7 +281,7 @@ class BingParser:
                             if cite_elem:
                                 cite_text = cite_elem.get_text(strip=True)
                                 if cite_text:
-                                    cite_text = cite_text.split(' › ')[0]
+                                    cite_text = re.split(r'\s*[\u203a>\u00bb]\s*', cite_text)[0].strip()
                                     if not cite_text.startswith('http'):
                                         url = 'https://' + cite_text
                                     else:
@@ -291,7 +292,7 @@ class BingParser:
                         if cite_elem:
                             cite_text = cite_elem.get_text(strip=True)
                             if cite_text:
-                                cite_text = cite_text.split(' › ')[0]
+                                cite_text = re.split(r'\s*[\u203a>\u00bb]\s*', cite_text)[0].strip()
                                 if not cite_text.startswith('http'):
                                     url = 'https://' + cite_text
                                 else:

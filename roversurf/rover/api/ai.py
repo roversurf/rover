@@ -73,7 +73,7 @@ async def _ensure_ai_table():
 def _build_system() -> str:
     today = datetime.date.today().strftime("%B %d, %Y")
     return (
-        f"You are Cortex, a highly intelligent and fluent AI. Today: {today}.\n"
+        f"You are Commandra, a highly intelligent and fluent AI. Today: {today}.\n"
         "CORE DIRECTIVES:\n"
         "- Respond strictly in the SAME LANGUAGE as the user's input.\n"
         "- Provide detailed, accurate, and naturally flowing answers.\n"

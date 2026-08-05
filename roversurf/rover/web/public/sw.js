@@ -64,7 +64,7 @@ const STATIC_ASSETS = [
   '/manifest.json',
   '/rover-logo.png',
   '/vertex-logo.png',
-  '/cortex-logo.png',
+  '/commandra-logo.png',
   '/ally-logo.png'
 ];
 
@@ -194,12 +194,12 @@ self.addEventListener('fetch', (event) => {
     return; // Let browser handle external requests directly
   }
 
-  // Special handling for Next.js chunk files
+  // Special handling for Next.js chunk files — Network-first to prevent stale JS
   if (url.pathname.includes('/_next/static/chunks/')) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          // Cache successful response
+          // Cache successful response for offline fallback only
           if (response.ok) {
             const responseClone = response.clone();
             caches.open(CACHE_NAME).then((cache) => {
@@ -209,12 +209,11 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => {
-          // Return from cache on network error
+          // Only use cache as offline fallback (network failed)
           return caches.match(request).then((cachedResponse) => {
             if (cachedResponse) {
               return cachedResponse;
             }
-            // If not in cache either, redirect to home page
             return caches.match('/');
           });
         })

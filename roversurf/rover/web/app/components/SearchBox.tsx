@@ -415,7 +415,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                     }
                 }).catch(() => {});
             } catch {}
-        }, 350);
+        }, 150);
 
         return () => {
             active = false;

@@ -14,7 +14,31 @@ const nextConfig: NextConfig = {
         ...config.optimization,
         splitChunks: {
           chunks: 'all',
+          maxInitialRequests: 25,
+          maxAsyncRequests: 25,
           cacheGroups: {
+            // Heavy animation library — separate so it's cached independently
+            framerMotion: {
+              test: /[\\/]node_modules[\\/]framer-motion[\\/]/,
+              name: 'framer-motion',
+              chunks: 'all',
+              priority: 40,
+            },
+            // Markdown rendering — rarely changes
+            markdown: {
+              test: /[\\/]node_modules[\\/](react-markdown|remark|rehype|micromark|mdast|unist|vfile|hast)[\\/]/,
+              name: 'markdown',
+              chunks: 'all',
+              priority: 35,
+            },
+            // React core — most stable, longest cache
+            reactCore: {
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              name: 'react-core',
+              chunks: 'all',
+              priority: 30,
+            },
+            // Everything else in node_modules
             vendor: {
               test: /[\\/]node_modules[\\/]/,
               name: 'vendors',

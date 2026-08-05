@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import sys
 import time
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict
 
@@ -15,80 +16,45 @@ except ImportError:
 class MetaSearch:
     def __init__(self):
         self.rms = RMSrespect()
-    
+
     def search(self, query: str, debug: bool = False, region: str = "global") -> List[Dict]:
         start_time = time.time()
-        
-        if debug:
-            print(f"[DEBUG] Starting metasearch for: {query}", file=sys.stderr)
-        
-        # Get results from all sources concurrently
-        executor = ThreadPoolExecutor(max_workers=3)
-        rms_future = executor.submit(self.rms.search, query, debug, region)
-        reddit_future = executor.submit(get_reddit_result, query)
-        mojeek_future = executor.submit(get_mojeek_result, query)
-        
-        # Wait ONLY for RMS (the main source with 8 engines + early return)
-        # Reddit and Mojeek are bonuses — take them only if already done
-        try:
-            rms_results = rms_future.result(timeout=1.6)  # RMS has 2.5s internal timeout
-        except Exception:
-            rms_results = []
-        
-        # Don't wait for unfinished threads
-        executor.shutdown(wait=False)
-        
-        # Reddit/Mojeek: grab ONLY if already finished (zero wait)
-        try:
-            reddit_result = reddit_future.result(timeout=0) if reddit_future.done() else None
-        except Exception:
-            reddit_result = None
-            
-        try:
-            mojeek_result = mojeek_future.result(timeout=0) if mojeek_future.done() else None
-        except Exception:
-            mojeek_result = None
-        
-        # Merge results: RMS results with Reddit at position 4 and Mojeek at position 14
-        merged = []
-        
-        # Add first 3 RMS results
-        for i in range(min(3, len(rms_results))):
-            merged.append(rms_results[i])
-        
-        # Add Reddit result at position 4 if available
-        if reddit_result and len(merged) == 3:
-            merged.append(reddit_result)
-        
-        # Fill remaining slots with RMS results (positions 5-13)
-        rms_index = 3 if reddit_result else len(merged)
-        while len(merged) < 13 and rms_index < len(rms_results):
-            merged.append(rms_results[rms_index])
-            rms_index += 1
-        
-        # Add Mojeek result at position 14 if available and we have 13 results
-        if mojeek_result and len(merged) == 13:
-            merged.append(mojeek_result)
-        
-        # Fill any remaining slots with RMS results
-        while len(merged) < 15 and rms_index < len(rms_results):
-            merged.append(rms_results[rms_index])
-            rms_index += 1
-        
-        end_time = time.time()
-        elapsed = end_time - start_time
-        
-        if debug:
-            print(f"[DEBUG] Metasearch completed: {len(merged)} results in {elapsed:.2f} seconds", file=sys.stderr)
-        else:
-            print(f"Metasearch completed in {elapsed:.2f} seconds", file=sys.stderr)
-        
-        import re
-        for r in merged:
-            if 'url' in r and isinstance(r['url'], str):
-                r['url'] = re.sub(r'\s*[>›]\s*', '/', r['url'])
-                
-        return merged
+        results = []
+        lock = threading.Lock()
+        event = threading.Event()
+
+        def run_engine(name, search_fn):
+            try:
+                r = search_fn(query, debug, region)
+                if r:
+                    with lock:
+                        results.extend(r)
+                        if not event.is_set():
+                            event.set()
+            except:
+                pass
+
+        engines = [
+            ('bing', lambda q, d, r: self.rms._search_bing(q, d, r)),
+            ('ddg', lambda q, d, r: self.rms._search_ddg(q, d, r)),
+            ('startpage', lambda q, d, r: self.rms._search_startpage(q, d)),
+            ('yahoo', lambda q, d, r: self.rms._search_yahoo(q, d)),
+            ('brave', lambda q, d, r: self.rms._search_brave(q, d)),
+            ('ecosia', lambda q, d, r: self.rms._search_ecosia(q, d)),
+        ]
+
+        threads = []
+        for name, fn in engines:
+            t = threading.Thread(target=run_engine, args=(name, fn), daemon=True)
+            t.start()
+            threads.append(t)
+
+        event.wait(timeout=0.5)
+
+        elapsed = time.time() - start_time
+        print(f"Metasearch completed in {elapsed:.2f}s ({len(results)} results)", file=sys.stderr)
+
+        return results[:15]
 
 
 def main():

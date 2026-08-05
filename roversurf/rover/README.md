@@ -2,12 +2,12 @@
 
 Rover is a high-performance, privacy-first search engine architecture integrated with deep web crawling, generative AI, and a multi-dimensional search interface.
 
-Building on a robust stack of Next.js for the frontend and FastAPI for the backend, Rover delivers lightning-fast search results, intelligent "People Also Ask" (PAA) generation powered by Cortex AI, and rich knowledge panels.
+Building on a robust stack of Next.js for the frontend and FastAPI for the backend, Rover delivers lightning-fast search results, intelligent "People Also Ask" (PAA) generation powered by Commandra AI, and rich knowledge panels.
 
 ## Core Features
 
 - **Omni-Search Interface:** Specialized search tabs for Web, Images, Videos, News, and Shopping.
-- **Generative AI (Cortex):** Direct AI queries, PAA (People Also Ask) answers, and rich conversational search fallbacks.
+- **Generative AI (Commandra):** Direct AI queries, PAA (People Also Ask) answers, and rich conversational search fallbacks.
 - **Polyglot Dictionary:** Integrated translation and dictionary subsystem supporting 19 languages with intelligent rarity-based triggers.
 - **Autonomous Spider:** A highly concurrent, proxy-ready web crawler (`rover_bot`) dynamically populating the PostgreSQL and Elasticsearch indices.
 - **Privacy First:** Zero user tracking without consent.

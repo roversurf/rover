@@ -190,6 +190,13 @@ async def lifespan(app: FastAPI):
         print("Warm-up complete. All connections hot.")
     except Exception as e:
         print(f"[WARMUP] Warning: {e}")
+
+    # Warm cache with popular queries in background
+    try:
+        from lib.search_cache import warm_cache_on_startup
+        asyncio.create_task(warm_cache_on_startup())
+    except Exception as e:
+        print(f"[HOTCACHE] Warning: Could not start cache warming: {e}")
     
     # ── Keepalive: Ping roversurf.com every 60s to prevent cold starts ──
     import aiohttp

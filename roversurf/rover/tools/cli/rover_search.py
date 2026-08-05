@@ -320,7 +320,7 @@ async def search_shopping(query: str, limit: int):
 
 
 async def search_ai(query: str, limit: int):
-    header("AI SEARCH (Cortex)", C.CYAN)
+    header("AI SEARCH (Commandra)", C.CYAN)
     try:
         import httpx
         from dotenv import load_dotenv

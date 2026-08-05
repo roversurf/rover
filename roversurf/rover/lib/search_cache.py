@@ -58,7 +58,13 @@ async def get_cached(cache_key: str) -> Optional[dict]:
     entry = _memory_cache.get(cache_key)
     if entry:
         return entry["data"]
+    return None
 
+
+async def get_cached_any(cache_key: str) -> Optional[dict]:
+    entry = _memory_cache.get(cache_key)
+    if entry:
+        return entry["data"]
     try:
         from lib.db import Database
         pool = await Database.get_pool()
@@ -74,7 +80,6 @@ async def get_cached(cache_key: str) -> Optional[dict]:
                 return data
     except Exception as e:
         print(f"[HOTCACHE] DB read error: {e}", flush=True)
-
     return None
 
 
@@ -85,10 +90,8 @@ def is_stale(cache_key: str) -> bool:
     return (time.time() - entry["ts"]) >= STALE_TTL
 
 
-async def set_cached(cache_key: str, data: dict):
-    _memory_cache[cache_key] = {"data": data, "ts": time.time()}
-    _evict_if_needed()
-
+async def _write_cache_to_db(cache_key: str, data: dict):
+    """Fire-and-forget DB write — never blocks the search response."""
     try:
         from lib.db import Database
         pool = await Database.get_pool()
@@ -102,6 +105,14 @@ async def set_cached(cache_key: str, data: dict):
             """, cache_key, data.get("query", ""), json.dumps(data))
     except Exception as e:
         print(f"[HOTCACHE] DB write error: {e}", flush=True)
+
+
+def set_cached(cache_key: str, data: dict):
+    """Write to memory instantly and fire DB write in background."""
+    _memory_cache[cache_key] = {"data": data, "ts": time.time()}
+    _evict_if_needed()
+    # Background task — never awaited, never blocks the response
+    asyncio.create_task(_write_cache_to_db(cache_key, data))
 
 
 def _evict_if_needed():
@@ -130,3 +141,43 @@ def mark_refreshed(cache_key: str):
 def build_key(prefix: str, params: dict) -> str:
     raw = prefix + "|" + "|".join(str(params.get(k, "") or "") for k in sorted(params.keys()))
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
+WARM_QUERIES = [
+    "trump", "biden", "erdogan", "rust", "golang", "python",
+    "javascript", "react", "nodejs", "linux", "windows",
+    "world news", "technology", "sports", "economy",
+    "ataturk", "jahrein", "enver", "yazilim",
+    "hava durumu", "doviz kuru", "altin fiyati",
+]
+
+
+async def warm_cache_on_startup():
+    import asyncio as _aio
+    from api.routers.web import _execute_search, _build_cache_key
+    async def _warm_one(q: str):
+        try:
+            ck = _build_cache_key(q, 1, "", "", "", "", "relevance", "", "", "", "", "", "", "", "")
+            existing = await get_cached_any(ck)
+            if existing:
+                return
+            zero_f = _aio.get_event_loop().time()
+            result = await _execute_search(
+                q, 1, None, None, None, None, "relevance", True,
+                None, None, None, "1", None, None, None, None, None, None,
+                [], [], 0, zero_f,
+            )
+            set_cached(ck, result.model_dump())
+            print(f"[HOTCACHE] warmed: {q}", flush=True)
+        except Exception as e:
+            print(f"[HOTCACHE] warm error for {q}: {e}", flush=True)
+
+    sem = _aio.Semaphore(1)
+    async def _warm_with_sem(q):
+        async with sem:
+            await _warm_one(q)
+            await _aio.sleep(1.0)
+
+    print("[HOTCACHE] Warming cache for popular queries...", flush=True)
+    await _aio.gather(*[_warm_with_sem(q) for q in WARM_QUERIES])
+    print("[HOTCACHE] Cache warming complete.", flush=True)

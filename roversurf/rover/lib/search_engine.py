@@ -12,32 +12,37 @@ ES_PASSWORD = os.getenv("ES_PASSWORD")
 # Index name
 INDEX_NAME = "pages"
 
-# Singleton client
-_client: AsyncElasticsearch | None = None
+# Dictionary mapping event loops to their clients
+_clients = {}
 
 
 def get_es_client() -> AsyncElasticsearch:
-    global _client
-    if _client is None:
+    import asyncio
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    if loop not in _clients:
         import elasticsearch._async.client._base
         elasticsearch._async.client._base._COMPAT_MIMETYPE_SUB = r"application/vnd.elasticsearch+\g<1>; compatible-with=8"
-        _client = AsyncElasticsearch(
+        _clients[loop] = AsyncElasticsearch(
             ELASTICSEARCH_URL,
             basic_auth=(ES_USER, ES_PASSWORD) if ES_PASSWORD else None,
             verify_certs=False,
             ssl_show_warn=False,
-            request_timeout=30,
+            request_timeout=10,
             max_retries=3,
             retry_on_timeout=True,
+            connections_per_node=10,
         )
-    return _client
+    return _clients[loop]
 
 
 async def close_es_client():
-    global _client
-    if _client is not None:
-        await _client.close()
-        _client = None
+    for client in _clients.values():
+        await client.close()
+    _clients.clear()
 
 
 INDEX_SETTINGS = {
@@ -126,7 +131,7 @@ async def bulk_index_pages(pages: list[dict]):
         })
     
     try:
-        resp = await es.bulk(body=actions, refresh=False)
+        resp = await es.bulk(body=actions, refresh=False, request_timeout=10)
         if resp.get("errors"):
             error_count = sum(1 for item in resp["items"] if "error" in item.get("index", {}))
             logging.getLogger(__name__).warning(f"ES bulk: {error_count}/{len(pages)} errors")
@@ -331,8 +336,7 @@ async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter:
         body["sort"] = sort_clause
 
     try:
-        # Added strict 0.75s timeout to prevent ES from blocking the event loop or causing 525 errors
-        result = await es.search(index=INDEX_NAME, body=body, request_timeout=0.75)
+        result = await es.search(index=INDEX_NAME, body=body, request_timeout=10)
     except Exception as e:
         print(f"[ES] Search error for '{query}': {e}")
         return {"hits": [], "total": 0}

@@ -158,7 +158,7 @@ async function handleProxy(request: NextRequest) {
       let translatorScript = "";
       if (isRoverTranslate) {
           translatorScript = `<script>
-            // Rover Cortex AI Page Translation Engine
+            // Rover Commandra AI Page Translation Engine
             document.addEventListener("DOMContentLoaded", async () => {
                 const targetLang = "${translateTl}";
                 const speed = "${translateSpeed}";
@@ -166,7 +166,7 @@ async function handleProxy(request: NextRequest) {
                 // Show a small beautiful toast
                 const toast = document.createElement("div");
                 toast.style.cssText = "position:fixed;top:20px;right:20px;background:rgba(0,0,0,0.8);color:#fff;padding:12px 24px;border-radius:30px;z-index:2147483647;font-family:sans-serif;font-size:14px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,0.3);transition:all 0.3s ease;display:flex;align-items:center;gap:10px;";
-                toast.innerHTML = '<div style="width:16px;height:16px;border:2px solid #3b82f6;border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite;"></div>Translating page via Cortex AI...';
+                toast.innerHTML = '<div style="width:16px;height:16px;border:2px solid #3b82f6;border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite;"></div>Translating page via Commandra AI...';
                 document.body.appendChild(toast);
                 
                 const style = document.createElement("style");
@@ -220,7 +220,7 @@ async function handleProxy(request: NextRequest) {
                 
                 await Promise.all(promises);
                 
-                toast.innerHTML = '<div style="color:#22c55e;">✓</div> Translated via Cortex AI';
+                toast.innerHTML = '<div style="color:#22c55e;">✓</div> Translated via Commandra AI';
                 setTimeout(() => { toast.style.opacity = "0"; setTimeout(() => toast.remove(), 300); }, 3000);
             });
           </script>`;

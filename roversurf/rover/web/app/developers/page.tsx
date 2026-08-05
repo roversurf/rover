@@ -109,9 +109,9 @@ export default function DevelopersPage() {
               desc: t("open_source_desc") 
             },
             { 
-              icon: <div className="w-6 h-6 rounded-md overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center"><Image src="/cortex-logo.png" alt="Cortex" width={24} height={24} className="object-cover" /></div>, 
-              title: "Cortex", 
-              desc: t("cortex_desc") 
+              icon: <div className="w-6 h-6 rounded-md overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center"><Image src="/commandra-logo.png" alt="Commandra" width={24} height={24} className="object-cover" /></div>, 
+              title: "Commandra", 
+              desc: t("commandra_desc") 
             },
             { 
               icon: <GitFork className="w-6 h-6 text-emerald-400" />, 

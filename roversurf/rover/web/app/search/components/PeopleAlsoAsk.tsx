@@ -9,6 +9,35 @@ import { clsx } from "clsx";
 import { useTranslation } from "../../lib/i18n";
 import { APP, API } from "../../config";
 
+const getFaviconUrl = (url?: string) => {
+    if (!url) return "/favicon.ico";
+    try {
+        return `${new URL(url).origin}/favicon.ico`;
+    } catch {
+        try {
+            let hostname = url.split('/')[2] || url;
+            hostname = hostname.split(/[›\s]/)[0];
+            return `https://${hostname}/favicon.ico`;
+        } catch {
+            return "/favicon.ico";
+        }
+    }
+};
+
+const getHostname = (url?: string) => {
+    if (!url) return "";
+    try {
+        return new URL(url).hostname.replace('www.', '');
+    } catch {
+        try {
+            const hostname = url.split('/')[2] || url;
+            return hostname.split(/[›\s]/)[0].replace('www.', '');
+        } catch {
+            return url || "";
+        }
+    }
+};
+
 type QA = {
     question: string;
     answer: string;
@@ -603,7 +632,7 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                                                             className="flex items-center gap-2"
                                                         >
                                                             <Image
-                                                                src={`${new URL(src.url).origin}/favicon.ico`}
+                                                                src={getFaviconUrl(src.url)}
                                                                 alt=""
                                                                 width={14}
                                                                 height={14}
@@ -651,7 +680,7 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                                                             className="flex items-center gap-2"
                                                         >
                                                             <Image
-                                                                src={`${new URL(src.url).origin}/favicon.ico`}
+                                                                src={getFaviconUrl(src.url)}
                                                                 alt=""
                                                                 width={14}
                                                                 height={14}
@@ -689,24 +718,18 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                                                         >
                                                             <div className="flex items-center gap-2">
                                                                 <Image
-                                                                    src={`${new URL(qa.url).origin}/favicon.ico`}
+                                                                    src={getFaviconUrl(qa.url)}
                                                                     alt=""
                                                                     width={16}
                                                                     height={16}
                                                                     className="opacity-80"
                                                                 />
                                                                 <span className="text-[13px] font-semibold text-blue-400 group-hover:underline decoration-blue-400/30 underline-offset-4 truncate">
-                                                                    {qa.title || (new URL(qa.url).hostname.replace('www.', ''))}
+                                                                    {qa.title || getHostname(qa.url)}
                                                                 </span>
                                                             </div>
                                                             <span className="text-[11px] font-medium text-gray-500 uppercase tracking-widest pl-6">
-                                                                {(() => {
-                                                                    try {
-                                                                        return new URL(qa.url).hostname.replace('www.', '');
-                                                                    } catch {
-                                                                        return qa.url;
-                                                                    }
-                                                                })()}
+                                                                {getHostname(qa.url)}
                                                             </span>
                                                         </a>
                                                     </div>

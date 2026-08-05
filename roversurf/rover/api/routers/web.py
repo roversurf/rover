@@ -1,5 +1,6 @@
 import time
 import json
+import re
 from fastapi import APIRouter, Query, Request, BackgroundTasks
 from typing import Optional
 from lib.search_engine import search_pages
@@ -11,13 +12,39 @@ from lib.constants import ADULT_DOMAINS
 from lib.search_cache import (
     _build_cache_key, get_cached, set_cached,
     should_refresh, mark_refreshing, mark_refreshed,
-    _pending_refresh
+    _pending_refresh, _memory_cache
 )
 import asyncio
 from datetime import datetime
 import hashlib
 
 router = APIRouter()
+
+_BREADCRUMB_RE = re.compile(r'[\u203a\u00bb>]')
+
+def _clean_url(url: str) -> str:
+    """Strip breadcrumb chars and any whitespace from URL. Returns empty string if still invalid."""
+    if not url:
+        return ""
+    # Split on breadcrumb / arrow chars and take only the first part
+    url = re.split(r'\s*[\u203a>\u00bb]\s*', url)[0].strip()
+    # If url still contains spaces it's definitely invalid
+    if ' ' in url:
+        return ""
+    return url
+
+def _clean_title(title: str) -> str:
+    """Clean broken titles containing URL breadcrumbs.
+    Fixes e.g. 'domain.comhttps://domain.com › path... Actual Title'
+    """
+    if not title:
+        return ""
+    # Matches any leading string that contains an http URL followed by a breadcrumb char (›, », >)
+    # and optionally some path ending in '...'
+    match = re.match(r'^.*?https?://[^›»>]+[›»>].*?(?:\.\.\.)?\s*(.*)', title)
+    if match and match.group(1).strip():
+        return match.group(1).strip()
+    return title.strip()
 
 # Rover positions (5, 11, 14, 15)
 ROVER_POSITIONS = {5, 11, 14, 15}
@@ -26,10 +53,16 @@ ROVER_POSITIONS = {5, 11, 14, 15}
 from metasearch.metasearch import MetaSearch
 _meta_search = MetaSearch()
 
+# Semaphore: ES'e aynı anda sadece 1 yazma işlemi gider — write flood önlemi
+_es_write_sem = asyncio.Semaphore(1)
+
 async def fetch_external_results(query: str, region: str = "global") -> list:
     """Fetch results from metasearch using in-process singleton (no subprocess)"""
     try:
-        raw = await asyncio.to_thread(_meta_search.search, query, False, region)
+        raw = await asyncio.wait_for(
+            asyncio.to_thread(_meta_search.search, query, False, region),
+            timeout=5.0
+        )
         results = [
             {
                 'title': r.get('title', ''),
@@ -40,86 +73,67 @@ async def fetch_external_results(query: str, region: str = "global") -> list:
             for r in raw
         ]
         return results
-    except Exception as e:
-        print(f"[EXTERNAL] Error: {e}", flush=True)
+    except (asyncio.TimeoutError, Exception):
         return []
 
 async def save_external_results_to_db(results: list, query: str, engine: str = "metasearch"):
     """Save metasearch results to DB (background task)"""
     if not results:
         return
-    
-    try:
-        from lib.db import get_db_connection
-        from lib.search_engine import bulk_index_pages
-        from indexer.db_indexer import DBIndexer
-        
-        indexer = DBIndexer()
-        pages_to_index = []
-        
-        async with get_db_connection() as conn:
-            for result in results:
-                url = result.get('url', '')
-                title = result.get('title', '')
-                snippet = result.get('snippet', '')
-                source = result.get('source', 'unknown')
-                
-                if not url or not title:
-                    continue
-                
-                content_hash = hashlib.md5(snippet.encode()).hexdigest()
-                
-                try:
-                    page_id = await conn.fetchval("""
-                        INSERT INTO pages (url, title, description, content, content_hash, http_status, crawled_at, other_engine)
-                        VALUES ($1, $2, $3, $4, $5, 200, NOW(), $6)
-                        ON CONFLICT (url) DO UPDATE 
-                        SET title = EXCLUDED.title,
-                            description = EXCLUDED.description,
-                            crawled_at = NOW(),
-                            other_engine = COALESCE(pages.other_engine, EXCLUDED.other_engine)
-                        RETURNING id
-                    """, url, title, snippet, snippet, content_hash, source)
-                    
-                    if page_id:
-                        pages_to_index.append({
-                            "page_id": page_id,
-                            "url": url,
-                            "title": title,
-                            "description": snippet,
-                            "content": snippet,
-                            "crawled_at": datetime.now(),
-                            "http_status": 200,
-                            "price": None,
-                            "other_engine": source,
-                        })
-                except Exception as e:
-                    print(f"[EXTERNAL] Error saving {url}: {e}")
-                    continue
-        
-        if pages_to_index:
-            await bulk_index_pages(pages_to_index)
-            print(f"[EXTERNAL] Indexed {len(pages_to_index)} pages to ES")
+    async with _es_write_sem:  # Aynı anda sadece 1 ES yazması
+        try:
+            from lib.db import get_db_connection
+            from lib.search_engine import bulk_index_pages
+            
+            pages_to_index = []
             
             async with get_db_connection() as conn:
-                for page_data in pages_to_index:
+                for result in results:
+                    url = result.get('url', '')
+                    title = result.get('title', '')
+                    snippet = result.get('snippet', '')
+                    source = result.get('source', 'unknown')
+                    
+                    if not url or not title:
+                        continue
+                    
+                    content_hash = hashlib.md5(snippet.encode()).hexdigest()
+                    
                     try:
-                        await indexer.index_page(
-                            conn,
-                            page_data["page_id"],
-                            page_data["url"],
-                            page_data["title"],
-                            page_data["description"],
-                            page_data["content"],
-                            page_data["crawled_at"],
-                            page_data["price"]
-                        )
+                        page_id = await conn.fetchval("""
+                            INSERT INTO pages (url, title, description, content, content_hash, http_status, crawled_at, other_engine)
+                            VALUES ($1, $2, $3, $4, $5, 200, NOW(), $6)
+                            ON CONFLICT (url) DO UPDATE 
+                            SET title = EXCLUDED.title,
+                                description = EXCLUDED.description,
+                                crawled_at = NOW(),
+                                other_engine = COALESCE(pages.other_engine, EXCLUDED.other_engine)
+                            RETURNING id
+                        """, url, title, snippet, snippet, content_hash, source)
+                        
+                        if page_id:
+                            pages_to_index.append({
+                                "page_id": page_id,
+                                "url": url,
+                                "title": title,
+                                "description": snippet,
+                                "content": snippet,
+                                "crawled_at": datetime.now(),
+                                "http_status": 200,
+                                "price": None,
+                                "other_engine": source,
+                            })
                     except Exception as e:
-                        print(f"[EXTERNAL] Indexer error for {page_data['url']}: {e}")
-        
-        print(f"[EXTERNAL] Saved {len(pages_to_index)} metasearch results to DB")
-    except Exception as e:
-        print(f"[EXTERNAL] Error in save_external_results_to_db: {e}")
+                        print(f"[EXTERNAL] Error saving {url}: {e}")
+                        continue
+            
+            if pages_to_index:
+                await bulk_index_pages(pages_to_index)
+                print(f"[EXTERNAL] Indexed {len(pages_to_index)} pages to ES")
+            
+            print(f"[EXTERNAL] Saved {len(pages_to_index)} metasearch results to DB")
+        except Exception as e:
+            print(f"[EXTERNAL] Error in save_external_results_to_db: {e}")
 
 def merge_results(rover_results: list, external_results: list) -> list:
     """Merge Rover and metasearch results"""
@@ -161,19 +175,6 @@ async def _execute_search(
 ) -> SearchResponse:
     from api.models import SpellcheckData
 
-    backend_timings = {}
-    last_t = time.time()
-
-    def log_t(name: str):
-        nonlocal last_t
-        now = time.time()
-        backend_timings[name] = f"[{(last_t - zero_f):.3f}s - {(now - zero_f):.3f}s]"
-        last_t = now
-
-    original_q = q
-    is_auto_corrected = False
-    log_t("bk_init")
-
     async def do_spellcheck():
         if spell_check != "1":
             return None
@@ -196,62 +197,106 @@ async def _execute_search(
                         LIMIT 5
                     ''', q.lower().strip())
                     return [row["url"] for row in rows]
-            return await asyncio.wait_for(fetch_db(), timeout=0.15)
+            return await asyncio.wait_for(fetch_db(), timeout=0.3)
         except (asyncio.TimeoutError, Exception):
             return []
 
     async def do_es_search(extra_boost_urls: list):
-        t0 = time.time()
-        all_boost = list(set(boost_urls + extra_boost_urls)) if (boost_urls or extra_boost_urls) else None
-        res = await search_pages(
-            query=q, offset=offset, size=20,
+        all_boost = list(set((boost_urls or []) + (extra_boost_urls or [])))
+        return await search_pages(
+            query=q, offset=offset, size=10,
             date_filter=date_filter, from_date=from_date, to_date=to_date,
             mode=mode, sort_by=sort if sort and sort != "relevance" else None,
             extra_filters=extra_filters if extra_filters else None,
             region=eff_region, language=language, boost_urls=all_boost,
         )
-        t1 = time.time()
-        backend_timings["bk_rover_es"] = f"[{(t0 - zero_f):.3f}s - {(t1 - zero_f):.3f}s]"
-        return res
-
-    correction, db_boost_urls = await asyncio.gather(do_spellcheck(), do_db_boost())
-    log_t("bk_spellcheck_and_dbboost")
 
     async def get_meta():
-        if page == 1:
-            try:
-                meta_q = f'"{q}"' if mode == "verbatim" and not (q.startswith('"') and q.endswith('"')) else q
-                if lens_sites:
-                    sites_list = [s.strip() for s in lens_sites.split(",") if s.strip()]
-                    if sites_list:
-                        meta_q += " " + " OR ".join([f"site:{s}" for s in sites_list])
-                if lens_exclude_sites:
-                    ex_sites_list = [s.strip() for s in lens_exclude_sites.split(",") if s.strip()]
-                    if ex_sites_list:
-                        meta_q += " " + " ".join([f"-site:{s}" for s in ex_sites_list])
-                if lens_keywords:
-                    meta_q += " " + " ".join([f'"{k.strip()}"' for k in lens_keywords.split(",") if k.strip()])
-                if lens_exclude_keywords:
-                    meta_q += " " + " ".join([f'-"{k.strip()}"' for k in lens_exclude_keywords.split(",") if k.strip()])
-                if lens_file_type and lens_file_type.lower() not in ["", "any"]:
-                    meta_q += f" filetype:{lens_file_type.lower()}"
-                res = await fetch_external_results(meta_q, eff_region)
-                if res:
-                    asyncio.create_task(save_external_results_to_db(res, q, "metasearch"))
-                return res
-            except Exception:
-                pass
-        return []
+        if page != 1:
+            return []
+        try:
+            meta_q = f'"{q}"' if mode == "verbatim" and not (q.startswith('"') and q.endswith('"')) else q
+            if lens_sites:
+                sites_list = [s.strip() for s in lens_sites.split(",") if s.strip()]
+                if sites_list:
+                    meta_q += " " + " OR ".join([f"site:{s}" for s in sites_list])
+            if lens_exclude_sites:
+                ex_sites_list = [s.strip() for s in lens_exclude_sites.split(",") if s.strip()]
+                if ex_sites_list:
+                    meta_q += " " + " ".join([f"-site:{s}" for s in ex_sites_list])
+            if lens_keywords:
+                meta_q += " " + " ".join([f'"{k.strip()}"' for k in lens_keywords.split(",") if k.strip()])
+            if lens_exclude_keywords:
+                meta_q += " " + " ".join([f'-"{k.strip()}"' for k in lens_exclude_keywords.split(",") if k.strip()])
+            if lens_file_type and lens_file_type.lower() not in ["", "any"]:
+                meta_q += f" filetype:{lens_file_type.lower()}"
+            return await fetch_external_results(meta_q, eff_region)
+        except Exception:
+            return []
 
-    rover_result, meta_results = await asyncio.gather(
-        do_es_search(db_boost_urls), get_meta()
-    )
-    log_t("bk_es_and_meta_search")
+    # HER ŞEY AYNI ANDA BAŞLA — sıralı yok
+    spell_task = asyncio.ensure_future(do_spellcheck())
+    es_task = asyncio.ensure_future(do_es_search([]))
+
+    # Boost URLs: 0.3s bekliyoruz, sonra ES başlıyor
+    extra_boost = []
+    try:
+        extra_boost = await asyncio.wait_for(do_db_boost(), timeout=0.3)
+    except (asyncio.TimeoutError, Exception):
+        pass
+
+    # Meta search sonuçları arka planda, asla timeout olmaz
+    meta_task = asyncio.create_task(get_meta())
+
+    # İlk gelen sonucu al — max 1sn
+    rover_result = {"hits": [], "total": 0}
+    meta_results = []
+    es_done = False
+    meta_done = False
+    start = time.time()
+
+    while time.time() - start < 1.0:
+        if es_task.done() and not es_done:
+            es_done = True
+            try:
+                rover_result = es_task.result()
+            except:
+                pass
+
+        # Meta search arka planda, sonuç gelince kaydet ama timeout olmasın
+        if not meta_done:
+            try:
+                if meta_task.done():
+                    meta_results = meta_task.result()
+                    if meta_results:
+                        asyncio.create_task(save_external_results_to_db(meta_results, q, "metasearch"))
+                    meta_done = True
+            except:
+                meta_done = True
+
+        # ES sonucu geldiyse hemen çık (birincil kaynak)
+        if rover_result.get("hits"):
+            break
+        # İkisi de bittiyse çık
+        if es_done and meta_done:
+            break
+
+        await asyncio.sleep(0.02)
+
+    if not es_task.done():
+        es_task.cancel()
+
+    # Spellcheck arka planda bitsin
+    correction = None
+    try:
+        correction = await asyncio.wait_for(spell_task, timeout=0.1)
+    except:
+        pass
 
     spellcheck_data = None
-    if correction and correction.lower() != original_q.lower():
+    if correction and correction.lower() != q.lower():
         spellcheck_data = SpellcheckData(
-            correction=correction, originalQuery=original_q, isAutoCorrected=is_auto_corrected
+            correction=correction, originalQuery=q, isAutoCorrected=False
         )
 
     def normalize_url(url: str) -> str:
@@ -267,32 +312,35 @@ async def _execute_search(
     seen_urls = set()
     final_results = []
     for r in meta_results:
-        url = r.get("url", "")
+        url = _clean_url(r.get("url", ""))
+        if not url:
+            continue
         key = normalize_url(url)
         if url and key not in seen_urls:
             final_results.append(SearchResult(
-                title=r.get("title") or "No Title", url=url,
+                title=_clean_title(r.get("title") or "No Title"), url=url,
                 snippet=r.get("snippet", ""), score=100.0, favicon_url="",
             ))
             seen_urls.add(key)
-    for hit in rover_result["hits"]:
-        url = hit.get("url", "")
+    for hit in rover_result.get("hits", []):
+        url = _clean_url(hit.get("url", ""))
+        if not url:
+            continue
         key = normalize_url(url)
         if url and key not in seen_urls:
             final_results.append(SearchResult(
-                title=hit.get("title") or "No Title", url=url,
+                title=_clean_title(hit.get("title") or "No Title"), url=url,
                 snippet=(hit.get("snippet") or "")[:300],
                 score=hit.get("score") or 0.0, favicon_url=ensure_favicon(hit),
             ))
             seen_urls.add(key)
 
-    log_t("bk_parse_results")
     took = (time.time() - zero_f) * 1000
-    print(f"[HOTCACHE] p={page} meta={len(meta_results)} es={len(rover_result['hits'])} total={len(final_results)}", flush=True)
+    print(f"[FW] {len(final_results)}r {took:.0f}ms es={len(rover_result.get('hits',[]))} meta={len(meta_results)}", flush=True)
 
     return SearchResponse(
-        query=q, results=final_results[:20], knowledge_panel=None,
-        spellcheck=spellcheck_data, backend_timings=backend_timings,
+        query=q, results=final_results[:10], knowledge_panel=None,
+        spellcheck=spellcheck_data, backend_timings={},
         total_results=rover_result.get('total', 0) + len(meta_results),
         took_ms=round(took, 2),
     )
@@ -345,7 +393,7 @@ async def search(
 
     prewarm(q)
 
-    offset = (page - 1) * 20
+    offset = (page - 1) * 10
     extra_filters = []
     if safe_search:
         extra_filters.append({
@@ -376,7 +424,9 @@ async def search(
         lens_exclude_keywords or "", lens_file_type or "", lens_region or ""
     )
 
-    cached = await get_cached(cache_key)
+    cached = _memory_cache.get(cache_key)
+    if cached is not None:
+        cached = cached["data"]
     if cached is not None:
         if not should_refresh(cache_key):
             return SearchResponse(**cached)
@@ -410,7 +460,7 @@ async def search(
                         pass
 
                     if new_count > 0:
-                        await set_cached(cache_key, result.model_dump())
+                        set_cached(cache_key, result.model_dump())
                         print(f"[HOTCACHE] updated {old_count}->{len(result.results)}", flush=True)
                     else:
                         print(f"[HOTCACHE] skipped, kept {old_count}", flush=True)
@@ -429,7 +479,7 @@ async def search(
         extra_filters, offset, t_zero_f,
     )
 
-    await set_cached(cache_key, result.model_dump())
+    set_cached(cache_key, result.model_dump())
     return result
 
 @router.get("/search/spellcheck", response_model=SpellCheckResponse)

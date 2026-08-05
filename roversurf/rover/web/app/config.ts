@@ -35,7 +35,7 @@ export const API = {
 // App Branding
 export const APP = {
     name: "Rover",
-    aiName: "Cortex",
+    aiName: "Commandra",
     aiTagline: "Powered by Heuronic",
     version: "1.0.0",
     company1: "Heuronic",
