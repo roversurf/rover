@@ -19,5 +19,7 @@ async def knowledge(q: str = Query(..., min_length=1)):
         description=wiki_data['extract'],
         image_url=wiki_data['thumbnail'],
         url=wiki_data['url'],
-        facts=wiki_data.get('facts') or {}
+        facts=wiki_data.get('facts') or {},
+        subtitle=wiki_data.get('subtitle'),
+        lang=wiki_data.get('lang'),
     )

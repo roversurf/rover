@@ -57,14 +57,17 @@ async def _ensure_table():
 async def get_cached(cache_key: str) -> Optional[dict]:
     entry = _memory_cache.get(cache_key)
     if entry:
+        if entry["data"].get("took_ms", 0) > 60000:
+            _memory_cache.pop(cache_key, None)
+            return None
         return entry["data"]
     return None
 
 
 async def get_cached_any(cache_key: str) -> Optional[dict]:
-    entry = _memory_cache.get(cache_key)
+    entry = await get_cached(cache_key)
     if entry:
-        return entry["data"]
+        return entry
     try:
         from lib.db import Database
         pool = await Database.get_pool()
@@ -75,6 +78,8 @@ async def get_cached_any(cache_key: str) -> Optional[dict]:
             )
             if row:
                 data = json.loads(row["response_data"]) if isinstance(row["response_data"], str) else row["response_data"]
+                if data.get("took_ms", 0) > 60000:
+                    return None
                 _memory_cache[cache_key] = {"data": data, "ts": time.time()}
                 _evict_if_needed()
                 return data
@@ -165,7 +170,7 @@ async def warm_cache_on_startup():
             result = await _execute_search(
                 q, 1, None, None, None, None, "relevance", True,
                 None, None, None, "1", None, None, None, None, None, None,
-                [], [], 0, zero_f,
+                [], [], 0
             )
             set_cached(ck, result.model_dump())
             print(f"[HOTCACHE] warmed: {q}", flush=True)

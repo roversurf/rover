@@ -7,6 +7,7 @@ import { clsx } from "clsx";
 import { motion } from "framer-motion";
 import FilterBar, { NEWS_FILTERS } from "./FilterBar";
 import { useTranslation } from "../../lib/i18n";
+import { API } from "../../config";
 
 type NewsResult = {
     title: string;
@@ -16,6 +17,34 @@ type NewsResult = {
     source: string;
     favicon_url?: string;
 };
+
+// "5 saat önce", "2 gün önce"… for the last month; a plain date before that.
+function relativeTime(raw: string, lang: string): string {
+    if (!raw) return "";
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return raw;
+    const sec = (Date.now() - d.getTime()) / 1000;
+    const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+    if (sec < 0) return d.toLocaleDateString(lang, { day: "numeric", month: "short" });
+    if (sec < 3600) return rtf.format(-Math.max(1, Math.round(sec / 60)), "minute");
+    if (sec < 86400) return rtf.format(-Math.round(sec / 3600), "hour");
+    if (sec < 30 * 86400) return rtf.format(-Math.round(sec / 86400), "day");
+    return d.toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" });
+}
+
+// Validate if URL is safe for Next.js Image
+function isValidImageUrl(url: string): boolean {
+    try {
+        const urlObj = new URL(url);
+        // Check protocol
+        if (!['http:', 'https:'].includes(urlObj.protocol)) return false;
+        // Check for spaces or non-ASCII characters
+        if (url.includes(' ') || url.match(/[^\x00-\x7F]/)) return false;
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 function NewsPagination({ total, query, currentPage }: { total: number, query: string, currentPage: number }) {
     const itemsPerPage = 20;
@@ -64,7 +93,7 @@ export default function NewsSearch({ q, pageParam, results, stats, loading }: {
     stats: { total: number, time: number }, 
     loading: boolean 
 }) {
-    const { t, isRtl } = useTranslation();
+    const { t, isRtl, lang } = useTranslation();
 
     return (
         <div className={clsx("w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
@@ -88,7 +117,8 @@ export default function NewsSearch({ q, pageParam, results, stats, loading }: {
                 <>
                     <div className="space-y-3 max-w-3xl">
                         {results.map((news, index) => {
-                            const faviconUrl = news.favicon_url || `https://${news.source}/favicon.ico`;
+                            const cleanSource = news.source.replace(/^www\./i, '');
+                            const faviconUrl = news.favicon_url || `${API.favicon}?url=${encodeURIComponent(news.url.startsWith('http') ? news.url : `https://${news.url}`)}`;
                             return (
                                 <motion.a
                                     key={news.url}
@@ -103,22 +133,21 @@ export default function NewsSearch({ q, pageParam, results, stats, loading }: {
                                     {/* Source + Date */}
                                     <div className="flex items-center gap-2.5 mb-2.5">
                                         <div className="relative w-4 h-4 shrink-0">
-                                            <Image
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img
                                                 src={faviconUrl}
                                                 alt=""
                                                 width={16}
                                                 height={16}
                                                 className="rounded-sm object-contain"
-                                                onLoadingComplete={(img) => {
-                                                    if (img.naturalWidth === 0) {
-                                                        // Handle error
-                                                    }
+                                                onError={(e) => {
+                                                    e.currentTarget.style.display = 'none';
                                                 }}
                                             />
                                         </div>
                                         <span className="text-[12px] font-semibold text-blue-500 uppercase tracking-wide">{news.source}</span>
                                         <span className="text-gray-600">·</span>
-                                        <span className="text-[12px] text-gray-500">{news.date}</span>
+                                        <span className="text-[12px] text-gray-500" title={news.date}>{relativeTime(news.date, lang)}</span>
                                     </div>
 
                                     {/* Title */}

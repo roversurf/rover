@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Moon, Sun, Shield, Globe, Languages, Check, Zap, ArrowRight, Newspaper, EyeOff } from "lucide-react";
+import { X, Sun, Globe, Languages, Check, Zap, ArrowRight, Newspaper, EyeOff, Sparkles } from "lucide-react";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -41,10 +41,16 @@ export interface UserSettings {
     autoPlayVideos: boolean;
     developerMode?: boolean;
     customCSS?: string;
+    urlRedirects?: string;
     enableNews: boolean;
+    enableSmartResearch?: boolean;
     enableSlidingBar: boolean;
     enableHomeSearchButtons: boolean;
     enableGlowEffect: boolean;
+    enableShortcuts: boolean;
+    enableLogoHover: boolean;
+    enableAiSearchIcon: boolean;
+    enableLogoGlow: boolean;
     anonymousViewPosition: "header" | "below";
 }
 
@@ -71,6 +77,10 @@ export const DEFAULT_SETTINGS: UserSettings = {
     enableSlidingBar: false,
     enableHomeSearchButtons: false,
     enableGlowEffect: false,
+    enableShortcuts: false,
+    enableLogoHover: false,
+    enableAiSearchIcon: false,
+    enableLogoGlow: false,
     anonymousViewPosition: "header",
     enableAiAnswers: true,
     aiTone: "balanced",
@@ -84,7 +94,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
     autoPlayVideos: true,
     developerMode: false,
     customCSS: "",
-    enableNews: false
+    urlRedirects: "",
+    enableNews: false,
+    enableSmartResearch: false
 };
 
 export function loadSettings(): UserSettings {
@@ -475,23 +487,51 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     }, [isOpen, isRoveric]);
 
     // Region detection on first open if still global
+    // Birden fazla servis sırayla denenir; ilk başarılı olanın ülke kodu kullanılır
+    // (ipapi.co kimi ağlarda Cloudflare engeline takılıyor, o yüzden yedekler var)
     useEffect(() => {
-        if (isOpen && settings.region === "global" && !localStorage.getItem("rover_region_autodetected")) {
-            fetch("https://ipapi.co/json/")
-                .then(res => res.json())
-                .then(data => {
-                    if (data.country_code) {
-                        const code = data.country_code.toLowerCase();
-                        if (REGIONS.some(r => r.id === code)) {
-                            const updates: Partial<UserSettings> = { region: code };
-                            // If language is still default or matches first-time detection, try to sync it with region
-                            if (LANGUAGES.some(l => l.id === code)) {
-                                updates.language = code;
-                            }
-                            update(updates);
-                        }
+        const detectServices = [
+            { url: "https://ipapi.co/json/", pick: (d: Record<string, unknown>) => d.country_code },
+            { url: "https://ipwho.is/", pick: (d: Record<string, unknown>) => d.country_code },
+            { url: "https://ipinfo.io/json", pick: (d: Record<string, unknown>) => d.country },
+            { url: "https://freeipapi.com/api/json", pick: (d: Record<string, unknown>) => d.countryCode },
+        ];
+
+        const applyRegion = (code: string) => {
+            const lower = code.toLowerCase();
+            if (REGIONS.some(r => r.id === lower)) {
+                const updates: Partial<UserSettings> = { region: lower };
+                // If language is still default or matches first-time detection, try to sync it with region
+                if (LANGUAGES.some(l => l.id === lower)) {
+                    updates.language = lower;
+                }
+                update(updates);
+            }
+        };
+
+        const tryServices = async (index: number) => {
+            if (index >= detectServices.length) return;
+            try {
+                const { url, pick } = detectServices[index];
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const raw = pick(data);
+                if (raw) {
+                    const code = String(raw);
+                    if (code.length === 2) {
+                        applyRegion(code);
+                        return;
                     }
-                })
+                }
+            } catch {
+                // sıradaki servise geç
+            }
+            await tryServices(index + 1);
+        };
+
+        if (isOpen && settings.region === "global" && !localStorage.getItem("rover_region_autodetected")) {
+            tryServices(0)
                 .catch(() => {})
                 .finally(() => {
                     localStorage.setItem("rover_region_autodetected", "true");
@@ -525,57 +565,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                         </div>
 
                         <div className="p-6 space-y-8">
-                            {/* Home Features */}
-                            <div className="space-y-4">
-                                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("appearance")}</h3>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 flex items-center justify-center rounded-md ${settings.enableGlowEffect ? (isRoveric ? 'bg-emerald-500/20' : 'bg-blue-500/20') : 'bg-gray-800'}`}>
-                                            <Sun className={`w-3.5 h-3.5 ${settings.enableGlowEffect ? (isRoveric ? 'text-emerald-400' : 'text-blue-400') : 'text-gray-500'}`} />
-                                        </div>
-                                        <div>
-                                            <span className="text-gray-200">{t("settings_glow_effect")}</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_glow_effect_desc")}</p>
-                                        </div>
-                                    </div>
-                                    <Toggle enabled={settings.enableGlowEffect ?? false} onChange={(v) => update({ enableGlowEffect: v })} />
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 flex items-center justify-center rounded-md ${settings.enableSlidingBar ? (isRoveric ? 'bg-emerald-500/20' : 'bg-blue-500/20') : 'bg-gray-800'}`}>
-                                            <Zap className={`w-3.5 h-3.5 ${settings.enableSlidingBar ? (isRoveric ? 'text-emerald-400' : 'text-blue-400') : 'text-gray-500'}`} />
-                                        </div>
-                                        <div>
-                                            <span className="text-gray-200">{t("settings_sliding_bar")}</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_sliding_bar_desc")}</p>
-                                        </div>
-                                    </div>
-                                    <Toggle enabled={settings.enableSlidingBar ?? false} onChange={(v) => update({ enableSlidingBar: v })} />
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-5 h-5 flex items-center justify-center rounded-md ${settings.enableHomeSearchButtons ? (isRoveric ? 'bg-emerald-500/20' : 'bg-blue-500/20') : 'bg-gray-800'}`}>
-                                            <Newspaper className={`w-3.5 h-3.5 ${settings.enableHomeSearchButtons ? (isRoveric ? 'text-emerald-400' : 'text-blue-400') : 'text-gray-500'}`} />
-                                        </div>
-                                        <div>
-                                            <span className="text-gray-200">{t("settings_home_buttons")}</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_home_buttons_desc")}</p>
-                                        </div>
-                                    </div>
-                                    <Toggle enabled={settings.enableHomeSearchButtons ?? false} onChange={(v) => update({ enableHomeSearchButtons: v })} />
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <EyeOff className={`w-5 h-5 ${settings.anonymousViewPosition === 'header' ? (isRoveric ? "text-emerald-400" : "text-blue-400") : "text-gray-500"}`} />
-                                        <div>
-                                            <span className="text-gray-200">{t("settings_anonymous_view_position")}</span>
-                                            <p className="text-[11px] text-gray-500 mt-0.5">{t("settings_anonymous_view_position_desc")}</p>
-                                        </div>
-                                    </div>
-                                    <Toggle enabled={settings.anonymousViewPosition === 'header'} onChange={(v) => update({ anonymousViewPosition: v ? 'header' : 'below' })} />
-                                </div>
-                            </div>
-
                             {/* Language */}
                             <div className="space-y-4">
                                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{t("region_lang")}</h3>

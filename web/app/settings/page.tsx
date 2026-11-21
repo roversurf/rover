@@ -301,6 +301,12 @@ export default function RoverSettingsPage() {
                 state={settings?.enableNews ?? false} 
                 onChange={(v) => update({ enableNews: v })} 
               />
+              <SettingToggle 
+                label={t("settings_smart_research_label")} 
+                description={t("settings_smart_research_desc")} 
+                state={settings?.enableSmartResearch ?? false} 
+                onChange={(v) => update({ enableSmartResearch: v })} 
+              />
             </div>
           </div>
         );
@@ -336,12 +342,14 @@ export default function RoverSettingsPage() {
                 selected={settings?.linkUnderlineStyle || "hover"} 
                 onChange={(v) => update({ linkUnderlineStyle: v })} 
               />
-              <SettingSelect 
-                label={t("settings_separator_label")} 
-                options={[{id: "hidden", label: t("settings_sep_hidden")}, {id: "line", label: t("settings_sep_line")}, {id: "box", label: t("settings_sep_box")}]} 
-                selected={settings?.resultSeparatorStyle || "hidden"} 
-                onChange={(v) => update({ resultSeparatorStyle: v })} 
-              />
+              <div className="hidden md:block">
+                <SettingSelect 
+                  label={t("settings_separator_label")} 
+                  options={[{id: "hidden", label: t("settings_sep_hidden")}, {id: "line", label: t("settings_sep_line")}, {id: "box", label: t("settings_sep_box")}]} 
+                  selected={settings?.resultSeparatorStyle || "hidden"} 
+                  onChange={(v) => update({ resultSeparatorStyle: v })} 
+                />
+              </div>
             </div>
           </div>
         );
@@ -439,6 +447,17 @@ export default function RoverSettingsPage() {
                 />
               </div>
 
+              <div className="bg-white/5 border border-white/5 rounded-2xl p-4 space-y-3">
+                <span className="text-sm font-medium text-gray-200">{t("settings_redirects_label")}</span>
+                <p className="text-xs text-gray-500">{t("settings_redirects_desc")}</p>
+                <textarea
+                  className="w-full h-28 bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-gray-300 font-mono outline-none focus:border-white/30 resize-none placeholder:text-gray-700 transition-colors"
+                  placeholder={"reddit.com => old.reddit.com\ntwitter.com => x.com"}
+                  value={settings?.urlRedirects || ""}
+                  onChange={(e) => update({ urlRedirects: e.target.value })}
+                />
+              </div>
+
               <div className="flex gap-4 pt-4">
                 <input 
                   type="file" 
@@ -465,10 +484,6 @@ export default function RoverSettingsPage() {
 
   return (
     <div className="min-h-screen bg-[#171717] text-white flex flex-col md:flex-row relative">
-      {/* Background Glows */}
-      <div className="fixed top-[-20%] left-[-10%] w-[50%] h-[50%] bg-blue-600/5 blur-[120px] rounded-full pointer-events-none" />
-      <div className="fixed bottom-[-20%] right-[-10%] w-[50%] h-[50%] bg-cyan-600/5 blur-[120px] rounded-full pointer-events-none" />
-
       {/* Mobile Header */}
       <div className="md:hidden flex items-center justify-between p-4 border-b border-white/5 bg-[#171717]/80 backdrop-blur-md sticky top-0 z-50">
         <Link href="/" className="p-2 hover:bg-white/10 rounded-full transition-colors">

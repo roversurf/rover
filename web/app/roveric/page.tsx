@@ -24,41 +24,6 @@ function normalizeUrl(url: string): string {
   }
 }
 
-function raceRavicons(hostname: string): Promise<string> {
-  const providers = [
-    `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`,
-    `https://icon.horse/icon/${hostname}`,
-    `https://favicon.im/${hostname}`,
-  ];
-  const fallback = `https://${hostname}/favicon.ico`;
-
-  return new Promise<string>((resolve) => {
-    let resolved = false;
-    const cleanup = () => { imgs.forEach(i => { i.onload = null; i.onerror = null; i.src = ""; }); };
-
-    const imgs = providers.map((url) => {
-      const img = document.createElement("img");
-      img.onload = () => {
-        if (!resolved) { resolved = true; cleanup(); resolve(url); }
-      };
-      img.onerror = () => {};
-      img.src = url;
-      return img;
-    });
-
-    let errors = 0;
-    imgs.forEach((img) => {
-      img.onerror = () => {
-        errors++;
-        if (errors >= providers.length && !resolved) {
-          resolved = true;
-          cleanup();
-          resolve(fallback);
-        }
-      };
-    });
-  });
-}
 
 function ShortcutFavicon({ sc, onInfoFound }: { sc: { id: string, name?: string, url?: string }, onInfoFound?: (color: string | null, logo: string | null) => void }) {
   const [src, setSrc] = useState<string>("");
@@ -67,56 +32,24 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: { id: string, name?: string,
 
   useEffect(() => {
     if (!sc.url) return;
-
     const normalizedUrl = normalizeUrl(sc.url);
-    const hostname = new URL(sc.url).hostname;
-    const cacheKey = `favicon_${normalizedUrl}`;
     const colorKey = `favicon_color_${normalizedUrl}`;
     let cancelled = false;
 
-    // 1. INSTANT: localStorage cache
+    setSrc(`${API.favicon}?url=${encodeURIComponent(sc.url)}`);
+
     try {
-      const cached = localStorage.getItem(cacheKey);
       const cachedColor = localStorage.getItem(colorKey);
-      if (cached) {
-        setSrc(cached);
-        if (cachedColor) onInfoFound?.(cachedColor, cached);
-        return () => { cancelled = true; };
-      }
+      if (cachedColor) onInfoFound?.(cachedColor, null);
     } catch {}
 
-    // 2. RACE: HEAD request to find fastest provider
-    const fallback = `https://${hostname}/favicon.ico`;
-
-    raceRavicons(hostname)
-      .then(winner => {
-        if (cancelled) return;
-        setSrc(winner);
-        try {
-          localStorage.setItem(cacheKey, winner);
-        } catch {}
-      })
-      .catch(() => {
-        if (cancelled) return;
-        if (!src) setSrc(fallback);
-      });
-
-    // 3. BACKGROUND: Fetch color from backend
     fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (cancelled || !data) return;
         if (data.color) {
-          onInfoFound?.(data.color, data.url || null);
-          try {
-            localStorage.setItem(colorKey, data.color);
-          } catch {}
-        }
-        if (data.url && !src.includes('proxy=true')) {
-          setSrc(data.url);
-          try {
-            localStorage.setItem(cacheKey, data.url);
-          } catch {}
+          onInfoFound?.(data.color, null);
+          try { localStorage.setItem(colorKey, data.color); } catch {}
         }
       })
       .catch(() => {});
@@ -126,17 +59,7 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: { id: string, name?: string,
   }, [sc.url, sc.id, onInfoFound]);
 
   const handleError = () => {
-    if (src.includes('proxy=true') || src.includes('favicon.im') || src.includes('icon.horse') || src.includes('google.com/s2')) {
-      if (sc.url) {
-        const fallback = `https://${new URL(sc.url).hostname}/favicon.ico`;
-        setSrc(fallback);
-      } else {
-        setFailed(true);
-      }
-      return;
-    }
-    const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
-    setSrc(proxySrc);
+    setFailed(true);
   };
 
   const handleLoad = () => {
@@ -339,22 +262,24 @@ function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
 /* ─── Favicon Component ─────────────────────────────────────── */
 function Favicon({ url, favicon_url, style }: { url: string; favicon_url?: string; style?: string }) {
   const [err, setErr] = useState(false);
-  let domain = "";
-  try { domain = new URL(url).hostname; } catch { /* */ }
+  let cleanDomain = "";
+  try { cleanDomain = new URL(url).hostname.replace(/^www\./i, ''); } catch { cleanDomain = url.replace(/^www\./i, ''); }
 
   if (style === "Gizli") return null;
   const sizeClass = style === "Büyük" ? "w-8 h-8 rounded-md" : "w-5 h-5 rounded-sm";
   const dim = style === "Büyük" ? 32 : 20;
 
-  if (favicon_url && !err) {
+  const displayUrl = (!err && favicon_url) ? favicon_url : (err ? "" : `${API.favicon}?url=${encodeURIComponent(url)}`);
+
+  if (displayUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={favicon_url}
+        src={displayUrl}
         alt=""
         width={dim}
         height={dim}
-        className={`${sizeClass} shrink-0`}
+        className={`${sizeClass} shrink-0 object-contain`}
         onError={() => setErr(true)}
       />
     );
@@ -362,7 +287,7 @@ function Favicon({ url, favicon_url, style }: { url: string; favicon_url?: strin
 
   return (
     <div className={`${sizeClass} bg-white/10 flex items-center justify-center text-[10px] font-bold text-gray-500 shrink-0 uppercase`}>
-      {domain.charAt(0)}
+      {cleanDomain.charAt(0)}
     </div>
   );
 }
@@ -899,8 +824,8 @@ function RovericController() {
       <header className={`sticky top-0 z-50 bg-[#0a0a0a]/90 backdrop-blur-xl border-b border-white/[0.06] h-auto min-h-[90px] flex flex-col justify-center ${animAll}`}>
         <div className="w-full max-w-[1700px] mx-auto px-4 sm:px-8 xl:px-10 flex flex-col sm:flex-row items-center gap-4 sm:gap-6 py-4">
           {/* Logo */}
-          <Link href="/roveric" className={`flex items-center gap-3 text-3xl sm:text-[36px] font-black tracking-tighter shrink-0 hover:scale-105 ${animTransform} sm:mr-4`}>
-            <img src="/roveric-logo.png" alt="Roveric" className="w-8 h-8 sm:w-10 sm:h-10 object-contain" />
+          <Link href="/roveric" draggable={false} className={`flex items-center gap-3 text-3xl sm:text-[36px] font-black tracking-tighter shrink-0 hover:scale-105 ${animTransform} sm:mr-4`}>
+            <img src="/roveric-logo.png" alt="Roveric" draggable={false} className="w-8 h-8 sm:w-10 sm:h-10 object-contain select-none" />
             <span className="hidden sm:block">Roveric</span>
           </Link>
 
@@ -996,7 +921,7 @@ function RovericController() {
         {!q && !loading && !hasFetched && (
           <div className="flex flex-col items-center w-full max-w-2xl text-center py-20">
             <div className="flex items-center justify-center gap-5 mb-8">
-              <img src="/roveric-logo.png" alt="Roveric" className="w-16 h-16 sm:w-20 sm:h-20 object-contain" />
+              <img src="/roveric-logo.png" alt="Roveric" draggable={false} className="w-16 h-16 sm:w-20 sm:h-20 object-contain select-none" />
               <h1 className="text-6xl sm:text-7xl font-black text-white tracking-tighter">Roveric</h1>
             </div>
             

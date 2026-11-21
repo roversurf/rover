@@ -14,6 +14,20 @@ type ImageResult = {
     page_title: string;
 };
 
+// Validate if URL is safe for Next.js Image
+function isValidImageUrl(url: string): boolean {
+    try {
+        const urlObj = new URL(url);
+        // Only HTTPS is safe for Next.js Image optimization
+        if (urlObj.protocol !== 'https:') return false;
+        // Check for spaces or non-ASCII characters in URL
+        if (url.includes(' ') || url.match(/[^\x00-\x7F]/)) return false;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export default function ReverseImageSearch() {
     const { t } = useTranslation();
     const searchParams = useSearchParams();
@@ -104,7 +118,8 @@ export default function ReverseImageSearch() {
             <div className="flex items-center gap-4 bg-[#202124] p-4 rounded-2xl border border-white/5 inline-flex w-fit max-w-full">
                 <div className="w-16 h-16 bg-[#303134] rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
                     {previewUrl ? (
-                        <Image 
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
                             src={previewUrl} 
                             alt="Uploaded" 
                             width={64} 
@@ -131,18 +146,28 @@ export default function ReverseImageSearch() {
                 <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-4 space-y-4">
                     {results.map((result) => (
                         <div key={result.url} className="break-inside-avoid shadow-lg rounded-2xl overflow-hidden bg-[#202124] group relative cursor-pointer border border-white/5 hover:border-white/20 transition-all">
-                            <Image
-                                src={result.url}
-                                alt={result.alt || t("similar_image")}
-                                width={300}
-                                height={200}
-                                className="w-full h-auto object-cover group-hover:scale-105 transition-transform duration-500 ease-in-out"
-                                onLoadingComplete={(img) => {
-                                    if (img.naturalWidth === 0) {
-                                        // Error
-                                    }
-                                }}
-                            />
+                            {isValidImageUrl(result.url) ? (
+                                <Image
+                                    src={result.url}
+                                    alt={result.alt || t("similar_image")}
+                                    width={300}
+                                    height={200}
+                                    className="w-full h-auto object-cover group-hover:scale-105 transition-transform duration-500 ease-in-out"
+                                    onError={(e) => {
+                                        e.currentTarget.style.display = 'none';
+                                    }}
+                                />
+                            ) : (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={result.url}
+                                    alt={result.alt || t("similar_image")}
+                                    className="w-full h-auto object-cover group-hover:scale-105 transition-transform duration-500 ease-in-out"
+                                    onError={(e) => {
+                                        e.currentTarget.style.display = 'none';
+                                    }}
+                                />
+                            )}
                             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-4 pt-12 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                                 <span className="text-xs font-medium text-white line-clamp-2">{result.page_title || result.alt}</span>
                             </div>

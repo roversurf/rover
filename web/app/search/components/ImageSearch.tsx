@@ -18,10 +18,19 @@ type ImageResult = {
     page_url: string;
     page_title: string;
     is_adult?: boolean;
+    thumbnail_url?: string;
+    source?: string;
+    width?: number | null;
+    height?: number | null;
 };
 
+// Row height of the justified grid. Each tile keeps the image's real aspect
+// ratio: width = ROW_HEIGHT * (w / h), and rows stretch to fill the line.
+const ROW_HEIGHT = 190;
+const ROW_HEIGHT_MOBILE = 130;
+
 function ImagePagination({ total, query, currentPage }: { total: number, query: string, currentPage: number }) {
-    const itemsPerPage = 50;
+    const itemsPerPage = 100;
     const maxPages = Math.ceil(total / itemsPerPage) || 1;
     if (maxPages <= 1) return null;
     const startPage = Math.max(1, currentPage - 2);
@@ -61,9 +70,15 @@ function ImagePagination({ total, query, currentPage }: { total: number, query: 
     );
 }
 
-// Image component with loading state + error handling
-function LazyImage({ src, alt, className, onError }: { src: string; alt: string; className?: string; onError?: () => void }) {
+// Image component with loading state + error handling + Brave fallback
+function LazyImage({ src, fallbackSrc, alt, className, onError, onSize }: { src: string; fallbackSrc?: string; alt: string; className?: string; onError?: () => void; onSize?: (w: number, h: number) => void }) {
+    const [currentSrc, setCurrentSrc] = useState(src);
     const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
+
+    useEffect(() => {
+        setCurrentSrc(src);
+        setState('loading');
+    }, [src]);
 
     return (
         <>
@@ -73,15 +88,23 @@ function LazyImage({ src, alt, className, onError }: { src: string; alt: string;
             {state !== 'error' ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                    src={src}
+                    src={currentSrc}
                     alt={alt}
                     loading="lazy"
                     decoding="async"
                     className={clsx(className, state === 'loading' && 'opacity-0')}
-                    onLoad={() => setState('loaded')}
+                    onLoad={(e) => {
+                        setState('loaded');
+                        const el = e.currentTarget;
+                        if (el.naturalWidth && el.naturalHeight) onSize?.(el.naturalWidth, el.naturalHeight);
+                    }}
                     onError={() => {
-                        setState('error');
-                        onError?.();
+                        if (fallbackSrc && currentSrc !== fallbackSrc) {
+                            setCurrentSrc(fallbackSrc);
+                        } else {
+                            setState('error');
+                            onError?.();
+                        }
                     }}
                 />
             ) : (
@@ -106,6 +129,19 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
     const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
     const [unblurredImages, setUnblurredImages] = useState<Set<string>>(new Set());
     const [safeSearch, setSafeSearch] = useState(true);
+    // Real sizes learned when an image without known dimensions loads.
+    const [learnedSizes, setLearnedSizes] = useState<Record<string, number>>({});
+    const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
+    useEffect(() => {
+        const update = () => setRowHeight(window.innerWidth < 640 ? ROW_HEIGHT_MOBILE : ROW_HEIGHT);
+        update();
+        window.addEventListener("resize", update);
+        return () => window.removeEventListener("resize", update);
+    }, []);
+    const aspectOf = (img: ImageResult) => {
+        if (img.width && img.height) return Math.min(3, Math.max(0.4, img.width / img.height));
+        return learnedSizes[img.url] ?? 1.33;
+    };
 
 
     useEffect(() => {
@@ -156,17 +192,17 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
             />
 
             {loading ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-6 animate-pulse mt-8">
-                    {[...Array(12)].map((_, i) => (
-                        <div key={i} className="aspect-square bg-white/5 rounded-3xl relative overflow-hidden">
-                            <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-transparent -translate-x-full animate-[shimmer_2s_infinite]" />
-                        </div>
+                <div className="flex flex-wrap gap-2 animate-pulse mt-8">
+                    {[1.5, 0.75, 1.33, 1, 1.78, 0.8, 1.2, 1.5, 0.67, 1.33, 1.78, 1].map((ar, i) => (
+                        <div key={i} style={{ flexGrow: ar * 100, flexBasis: `${ar * rowHeight}px`, height: rowHeight }} className="bg-white/5 rounded-xl" />
                     ))}
+                    <div style={{ flexGrow: 1e6 }} />
                 </div>
             ) : visibleImages.length > 0 ? (
                 <>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <div className="flex flex-wrap gap-2">
                         {visibleImages.map((img, index) => {
+                            const ar = aspectOf(img);
                             const displayTitle = img.alt || img.page_title || '';
                             let hostname = '';
                             try { hostname = new URL(img.page_url).hostname; } catch { hostname = ''; }
@@ -187,13 +223,22 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                                         }
                                         openImageModal(img);
                                     }}
-                                    className="group relative aspect-square bg-tertiary rounded-2xl overflow-hidden cursor-pointer border border-white/5 hover:border-blue-500/40 transition-all hover:shadow-lg hover:shadow-blue-500/10"
+                                    style={{ flexGrow: ar * 100, flexBasis: `${ar * rowHeight}px`, maxWidth: `${ar * rowHeight * 1.6}px` }}
+                                    className="group relative bg-tertiary rounded-xl overflow-hidden cursor-pointer border border-white/5 hover:border-blue-500/40 transition-colors"
                                 >
+                                    <i className="block" style={{ paddingBottom: `${100 / ar}%` }} />
+                                    {/* Grid shows the small thumbnail (fast CDN); the modal shows the original. */}
                                     <LazyImage
-                                        src={img.url}
+                                        src={img.thumbnail_url || img.url}
+                                        fallbackSrc={img.thumbnail_url ? img.url : undefined}
                                         alt={img.alt}
+                                        onSize={(w, h) => {
+                                            if (!img.width || !img.height) {
+                                                setLearnedSizes(prev => ({ ...prev, [img.url]: Math.min(3, Math.max(0.4, w / h)) }));
+                                            }
+                                        }}
                                         className={clsx(
-                                            "w-full h-full object-cover transition-transform duration-500 group-hover:scale-105",
+                                            "absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105",
                                             safeSearch && img.is_adult && !unblurredImages.has(img.url) && "blur-xl scale-125"
                                         )}
                                         onError={() => handleImageError(img.url)}
@@ -216,6 +261,8 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                                 </motion.div>
                             );
                         })}
+                        {/* Absorbs the leftover space so the last row keeps natural sizes. */}
+                        <div style={{ flexGrow: 1e6 }} />
                     </div>
                     <ImagePagination total={stats.total} query={q} currentPage={pageParam} />
                 </>
@@ -254,18 +301,11 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                             {/* Image area */}
                             <div className="flex-1 bg-black/50 p-4 flex items-center justify-center min-h-[300px] md:min-h-[60vh]">
                                 <div className="relative w-full h-full flex items-center justify-center">
-                                    <Image
+                                    <LazyImage
                                         src={selectedImage.url}
+                                        fallbackSrc={selectedImage.source === 'braveapi' ? selectedImage.thumbnail_url : undefined}
                                         alt={selectedImage.alt || ""}
-                                        width={800}
-                                        height={600}
-                                        unoptimized={true}
                                         className="max-w-full max-h-[80vh] object-contain rounded-lg"
-                                        onLoadingComplete={(img) => {
-                                            if (img.naturalWidth === 0) {
-                                                // Handle error case if needed
-                                            }
-                                        }}
                                     />
                                 </div>
                             </div>
@@ -312,18 +352,11 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                                                     className="aspect-square rounded-xl overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500/50 hover:scale-[1.02] transition-all relative group bg-[#111]"
                                                     onClick={() => openImageModal(img)}
                                                 >
-                                                    <Image
+                                                    <LazyImage
                                                         src={img.url}
+                                                        fallbackSrc={img.source === 'braveapi' ? img.thumbnail_url : undefined}
                                                         alt={img.alt || ""}
-                                                        width={150}
-                                                        height={150}
-                                                        unoptimized={true}
                                                         className="w-full h-full object-cover"
-                                                        onLoadingComplete={(result) => {
-                                                            if (result.naturalWidth === 0) {
-                                                                // Handle hidden
-                                                            }
-                                                        }}
                                                     />
                                                 </div>
                                             ))}

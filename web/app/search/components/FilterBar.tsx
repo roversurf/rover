@@ -635,10 +635,12 @@ export default function FilterBar({
     filters,
     total,
     timeSecs,
+    metasearch,
 }: {
     filters: FilterDef[];
     total: number;
     timeSecs: number;
+    metasearch?: boolean;
 }) {
     const { t } = useTranslation();
     const router = useRouter();

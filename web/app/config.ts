@@ -3,7 +3,7 @@
  * All API endpoints and app-wide settings are centralized here.
  */
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://roversurf.com/api";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 // API Endpoints
 export const API = {
@@ -30,15 +30,37 @@ export const API = {
     faviconColor: `${API_BASE_URL}/favicon/color`,
     submitUrl: `${API_BASE_URL}/submit-url`,
     fetch: `${API_BASE_URL}/fetch`,
+    mapsGeocode: `${API_BASE_URL}/maps/geocode`,
+    mapsSearch: `${API_BASE_URL}/maps/search`,
+    mapsPoi: `${API_BASE_URL}/maps/poi`,
+    mapsReverseGeocode: `${API_BASE_URL}/maps/reverse-geocode`,
+};
+
+// Mapbox Configuration
+export const MAPBOX = {
+    // Public (pk.) token from web/.env.local, never in the code. Restrict it to your domain in the Mapbox dashboard.
+    token: process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "",
+    styles: {
+        streets: "mapbox://styles/mapbox/streets-v12",
+        outdoors: "mapbox://styles/mapbox/outdoors-v12",
+        light: "mapbox://styles/mapbox/light-v11",
+        dark: "mapbox://styles/mapbox/dark-v11",
+        satellite: "mapbox://styles/mapbox/satellite-v9",
+        satelliteStreets: "mapbox://styles/mapbox/satellite-streets-v12",
+        navigationDay: "mapbox://styles/mapbox/navigation-day-v1",
+        navigationNight: "mapbox://styles/mapbox/navigation-night-v1",
+    },
 };
 
 // App Branding
 export const APP = {
     name: "Rover",
     aiName: "Commandra",
-    aiTagline: "Powered by Heuronic",
+    aiTagline: "Powered by TurcoLabs",
     version: "1.0.0",
-    company1: "Heuronic",
+    company1: "TurcoLabs",
+    companyUrl: process.env.NEXT_PUBLIC_COMPANY_URL || "https://turcolabs.co",
+    contactEmail: "mail@turcolabs.co",
 };
 
 export const SUPPORTED_LANGUAGES = [

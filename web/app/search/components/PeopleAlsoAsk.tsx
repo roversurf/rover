@@ -10,18 +10,8 @@ import { useTranslation } from "../../lib/i18n";
 import { APP, API } from "../../config";
 
 const getFaviconUrl = (url?: string) => {
-    if (!url) return "/favicon.ico";
-    try {
-        return `${new URL(url).origin}/favicon.ico`;
-    } catch {
-        try {
-            let hostname = url.split('/')[2] || url;
-            hostname = hostname.split(/[›\s]/)[0];
-            return `https://${hostname}/favicon.ico`;
-        } catch {
-            return "/favicon.ico";
-        }
-    }
+    if (!url) return `${API.favicon}?url=https://roversurf.com`;
+    return `${API.favicon}?url=${encodeURIComponent(url)}`;
 };
 
 const getHostname = (url?: string) => {
@@ -83,11 +73,15 @@ function savePAACache(cache: Record<string, { timestamp: number; qas: QA[]; rich
     } catch {}
 }
 
-export default function PeopleAlsoAsk({ query }: { query: string }) {
-    const { t } = useTranslation();
-    const qKey = query.toLowerCase().trim();
+// `initial` comes with the search response. When it is given the component never
+// fetches or shows a loading state on its own: questions are either there with
+// the results, or the box isn't shown (they are built for the next search).
+export default function PeopleAlsoAsk({ query, initial }: { query: string; initial?: QA[] | null }) {
+    const { t, lang } = useTranslation();
+    // Questions and answers come in the interface language, so the cache is per language.
+    const qKey = `${lang}:${query.toLowerCase().trim()}`;
     const [qas, setQas] = useState<QA[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(initial === undefined);
     const [openIndex, setOpenIndex] = useState<number | null>(null);
     const [showAll, setShowAll] = useState(false);
     const [richAnswers, setRichAnswers] = useState<Record<string, RichAnswer>>({});
@@ -102,6 +96,13 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
             const cache = getPAACache();
             const cachedItem = cache[qKey];
 
+            if (initial !== undefined) {
+                setQas(initial || []);
+                setRichAnswers(cachedItem?.richAnswers || {});
+                setLoading(false);
+                return;
+            }
+
             if (cachedItem && Date.now() - cachedItem.timestamp < THIRTY_DAYS_MS) {
                 setQas(cachedItem.qas || []);
                 setRichAnswers(cachedItem.richAnswers || {});
@@ -111,7 +112,7 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
 
             setLoading(true);
             try {
-                const res = await fetch(`${API.relatedQuestions}?q=${encodeURIComponent(query)}`, { signal });
+                const res = await fetch(`${API.relatedQuestions}?q=${encodeURIComponent(query)}&lang=${lang}`, { signal });
                 if (!res.ok) throw new Error("PAA API failed");
 
                 const reader = res.body?.getReader();
@@ -182,13 +183,17 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                 if (signal.aborted) return;
 
                 // Initial cache save
-                const currentCache = getPAACache();
-                currentCache[qKey] = {
-                    timestamp: Date.now(),
-                    qas: finalQAs,
-                    richAnswers: {}
-                };
-                savePAACache(currentCache);
+                // Only remember real answers: an empty list means the server is still
+                // building them, and they must show up on the next search.
+                if (finalQAs.length > 0) {
+                    const currentCache = getPAACache();
+                    currentCache[qKey] = {
+                        timestamp: Date.now(),
+                        qas: finalQAs,
+                        richAnswers: {}
+                    };
+                    savePAACache(currentCache);
+                }
 
             } catch (error) {
                 if (error instanceof Error && error.name !== 'AbortError') {
@@ -201,7 +206,8 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
 
         fetchPAA();
         return () => abort.abort();
-    }, [query, qKey]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query, qKey, initial]);
 
     const triggerRecursion = async (index: number, qa: QA | { url: string, answer: string }) => {
         if (expandedIndices.has(index)) return;
@@ -273,7 +279,9 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
 
         setFetchingRich(prev => ({ ...prev, [question]: true }));
         try {
-            const res = await fetch(`${API.relatedQuestions}/rich-answer?q=${encodeURIComponent(question)}`);
+            let region = "global";
+            try { region = JSON.parse(localStorage.getItem("rover_settings") || "{}").region || "global"; } catch { }
+            const res = await fetch(`${API.relatedQuestions}/rich-answer?q=${encodeURIComponent(question)}&lang=${lang}&parent=${encodeURIComponent(query)}&region=${region}`);
             if (!res.ok) throw new Error("Fetch failed");
 
             const reader = res.body?.getReader();
@@ -679,13 +687,14 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                                                             }}
                                                             className="flex items-center gap-2"
                                                         >
-                                                            <Image
-                                                                src={getFaviconUrl(src.url)}
-                                                                alt=""
-                                                                width={14}
-                                                                height={14}
-                                                                className="opacity-60"
-                                                            />
+                                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                                <img
+                                                                    src={getFaviconUrl(src.url)}
+                                                                    alt=""
+                                                                    width={14}
+                                                                    height={14}
+                                                                    className="opacity-60 object-contain"
+                                                                />
                                                             <span className="text-[11px] font-bold text-blue-400/80 truncate group-hover:text-blue-400 transition-colors uppercase tracking-wider">
                                                                 {src.domain}
                                                             </span>
@@ -750,7 +759,7 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
         <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="w-full max-w-4xl my-6"
+            className="w-full max-w-4xl my-12"
         >
             <div className="flex items-center gap-2 mb-4 text-[#dadce0]">
                 <HelpCircle className="w-5 h-5 text-gray-500" />
@@ -771,20 +780,8 @@ export default function PeopleAlsoAsk({ query }: { query: string }) {
                 </div>
             ) : (
                 <div className="flex flex-col gap-2">
-                    {/* Render first 4 slots: actual items or skeletons if missing */}
-                    {Array.from({ length: 4 }).map((_, i) => {
-                        const qa = qas[i];
-                        if (qa) return renderQAItem(qa, i);
-                        return (
-                            <div
-                                key={`skeleton-${i}`}
-                                className="px-5 py-4 flex items-center justify-between gap-4 h-[60px] border border-white/5 rounded-2xl bg-white/[0.01] animate-pulse"
-                            >
-                                <div className="h-2.5 bg-white/5 rounded w-[55%]" />
-                                <div className="w-6 h-6 rounded-full bg-white/5" />
-                            </div>
-                        );
-                    })}
+                    {/* As many rows as there are questions (up to 4): no placeholder rows that never fill. */}
+                    {qas.slice(0, 4).map((qa, i) => renderQAItem(qa, i))}
 
                     {qas.length > 4 && (
                         <AnimatePresence initial={false}>

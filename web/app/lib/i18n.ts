@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 
 import tr from "./locales/tr.json";
 import en from "./locales/en.json";
@@ -40,13 +41,45 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
     id,
 };
 
+const LANG_CODES = Object.keys(translations) as LanguageCode[];
+
+function readLanguage(isRoveric: boolean): LanguageCode {
+    try {
+        const raw = localStorage.getItem(isRoveric ? "roveric_settings" : "rover_settings");
+        if (raw) {
+            const s = JSON.parse(raw);
+            if (s.language && (s.language as LanguageCode) in translations) {
+                return s.language as LanguageCode;
+            }
+        }
+    } catch {}
+    if (typeof navigator !== "undefined") {
+        const browserLang = navigator.language.split("-")[0];
+        if (LANG_CODES.includes(browserLang as LanguageCode)) {
+            return browserLang as LanguageCode;
+        }
+    }
+    return "tr";
+}
+
 export function useTranslation() {
+    const pathname = usePathname();
+    const isRoveric = pathname?.includes("/roveric") || false;
     const [lang, setLang] = useState<LanguageCode>("tr");
 
     useEffect(() => {
-        const saved = localStorage.getItem("lang") as LanguageCode;
-        if (saved && saved in translations) setLang(saved);
-    }, []);
+        setLang(readLanguage(isRoveric));
+
+        const apply = () => setLang(readLanguage(isRoveric));
+        window.addEventListener("rover-settings-changed", apply);
+        window.addEventListener("roveric-settings-changed", apply);
+        window.addEventListener("storage", apply);
+        return () => {
+            window.removeEventListener("rover-settings-changed", apply);
+            window.removeEventListener("roveric-settings-changed", apply);
+            window.removeEventListener("storage", apply);
+        };
+    }, [isRoveric]);
 
     const t = (key: string, params?: Record<string, string | number>): string => {
         let value = translations[lang]?.[key] || translations["en"]?.[key] || key;
@@ -60,7 +93,6 @@ export function useTranslation() {
 
     const switchLanguage = (newLang: LanguageCode) => {
         setLang(newLang);
-        localStorage.setItem("lang", newLang);
     };
 
     const isRtl = lang === "ar";

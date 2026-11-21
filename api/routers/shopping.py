@@ -29,35 +29,81 @@ SHOPPING_DOMAINS = [
 
 @router.get("/search/shopping", response_model=ShoppingSearchResponse)
 async def search_shopping(
-    background_tasks: BackgroundTasks,
-    q: str = Query(..., min_length=1),
-    page: int = Query(1, ge=1),
+    q: str = Query(..., min_length=1, max_length=300),
+    page: int = Query(1, ge=1, le=10),
     price: Optional[str] = Query(None, description="any|under25|25to50|50to100|100to200|over200"),
     condition: Optional[str] = Query(None, description="any|new|used|refurbished"),
     sort: Optional[str] = Query(None, description="relevance|price_low|price_high|newest"),
+    region: Optional[str] = Query(None),
+    language: Optional[str] = Query(None),
 ):
-    cache_key = build_key("shop", {"q": q, "page": page, "price": price, "cond": condition, "sort": sort})
+    """Products: Google Shopping (SerpAPI, cached 24 h so each query is paid once)
+    plus pages with prices from Rover's own index."""
+    import time as _t
+    from lib import cache
+    from metasearch.engines import serpapi
+    t0 = _t.time()
+    region = (region or "global").lower()
+    key = cache.make_key("shop", q.strip(), region)
+    entry = await cache.get("shop", key)
+    if entry and entry["quality"] > 0 and entry["age"] < 24 * 3600:
+        items = entry["data"]["results"]
+    else:
+        from lib import quota
+        g_task = asyncio.ensure_future(serpapi.google_shopping(q.strip(), region, language))
+        r_task = asyncio.ensure_future(_rover_products(q, condition, sort))
+        await asyncio.wait({g_task, r_task}, timeout=quota.search_deadline(30.0))
+        if not g_task.done() and not (r_task.done() and r_task.result()):
+            await asyncio.wait({g_task}, timeout=30.0)  # nothing to show yet: never an empty page
 
-    cached = await get_cached(cache_key)
-    if cached is not None:
-        if not should_refresh(cache_key):
-            return ShoppingSearchResponse(**cached)
-        if should_refresh(cache_key) and cache_key not in _pending_refresh:
-            mark_refreshing(cache_key)
-            async def _bg():
-                try:
-                    result = await _execute_shopping_search(q, page, price, condition, sort)
-                    await set_cached(cache_key, result.model_dump())
-                except Exception:
-                    pass
-                finally:
-                    mark_refreshed(cache_key)
-            asyncio.create_task(_bg())
-            return ShoppingSearchResponse(**cached)
+        async def store():
+            google = await g_task if not g_task.cancelled() else []
+            rover = await r_task
+            got = (google or []) + (rover or [])
+            if got:
+                await cache.put("shop", key, q.strip(), {"results": got}, quality=len(got))
+            return got
 
-    result = await _execute_shopping_search(q, page, price, condition, sort)
-    await set_cached(cache_key, result.model_dump())
-    return result
+        if g_task.done() and r_task.done():
+            items = await store()
+        else:  # Google is late: answer now, it lands in the cache for the next search
+            items = r_task.result() if r_task.done() else []
+            asyncio.create_task(store())
+    items = _filter_products(items, price, sort)
+    per = 20
+    page_items = items[(page - 1) * per: page * per]
+    from urllib.parse import urlparse
+    results = [ShoppingResult(
+        title=i.get("title", ""), url=i.get("url", ""), snippet=i.get("snippet", ""), score=float(i.get("score") or 0),
+        domain=i.get("domain") or (urlparse(i.get("url", "")).hostname or "").removeprefix("www."),
+        price=i.get("price"), price_text=i.get("price_text") or "", old_price_text=i.get("old_price_text") or "",
+        image=i.get("image") or "", store=i.get("store") or "", rating=i.get("rating"), reviews=i.get("reviews"),
+        delivery=i.get("delivery") or "",
+    ) for i in page_items]
+    return ShoppingSearchResponse(query=q, results=results, total_results=len(items), took_ms=round((_t.time() - t0) * 1000, 2))
+
+
+_PRICE_RANGES = {"under25": (0, 25), "25to50": (25, 50), "50to100": (50, 100), "100to200": (100, 200), "over200": (200, 1e12)}
+
+
+def _filter_products(items: list, price: Optional[str], sort: Optional[str]) -> list:
+    if price in _PRICE_RANGES:
+        lo, hi = _PRICE_RANGES[price]
+        items = [i for i in items if i.get("price") is not None and lo <= i["price"] < hi]
+    if sort == "price_low":
+        items = sorted(items, key=lambda i: (i.get("price") is None, i.get("price") or 0))
+    elif sort == "price_high":
+        items = sorted(items, key=lambda i: -(i.get("price") or 0))
+    return items
+
+
+async def _rover_products(q, condition, sort) -> list:
+    try:
+        r = await asyncio.wait_for(_execute_shopping_search(q, 1, None, condition, sort), 1.5)
+        return [{"title": x.title, "url": x.url, "snippet": x.snippet, "domain": x.domain, "price": x.price,
+                 "price_text": f"{x.price:,.2f}" if x.price else "", "source": "rover"} for x in r.results]
+    except Exception:
+        return []
 
 
 async def _execute_shopping_search(q, page, price, condition, sort):
@@ -86,22 +132,41 @@ async def _execute_shopping_search(q, page, price, condition, sort):
     if condition and condition != "any":
         search_query = f"{q} {condition}"
 
-    result = await search_pages(
-        query=search_query,
-        offset=offset,
-        size=20,
-        date_filter=None,
-        extra_filters=extra_filters,
-        sort_by=sort if sort and sort != "relevance" else None,
-    )
+    result = {"hits": [], "total": 0}
+    try:
+        result = await search_pages(
+            query=search_query,
+            offset=offset,
+            size=20,
+            date_filter=None,
+            extra_filters=extra_filters,
+            sort_by=sort if sort and sort != "relevance" else None,
+        )
+    except Exception as e:
+        print(f"[SHOPPING SEARCH] ES price search error: {e}")
+
+    # Fallback: Search without strict price filter if 0 hits
+    if not result.get("hits"):
+        try:
+            shop_boost_filter = [{"terms": {"domain": SHOPPING_DOMAINS}}]
+            result = await search_pages(
+                query=f"{search_query} buy price store",
+                offset=offset,
+                size=20,
+                date_filter=None,
+                extra_filters=None,
+                sort_by=sort if sort and sort != "relevance" else None,
+            )
+        except Exception as e:
+            print(f"[SHOPPING SEARCH] ES fallback search error: {e}")
 
     results = []
-    for hit in result["hits"]:
+    for hit in result.get("hits", []):
         results.append(ShoppingResult(
-            title=hit["title"] or "No Title",
-            url=hit["url"],
-            snippet=hit["snippet"] or "",
-            score=hit["score"] or 0.0,
+            title=hit.get("title") or "No Title",
+            url=hit.get("url", ""),
+            snippet=hit.get("snippet") or "",
+            score=hit.get("score") or 0.0,
             domain=hit.get("domain", ""),
             price=hit.get("price"),
             favicon_url=ensure_favicon(hit),
@@ -111,6 +176,7 @@ async def _execute_shopping_search(q, page, price, condition, sort):
     return ShoppingSearchResponse(
         query=q,
         results=results,
-        total_results=result["total"],
+        total_results=result.get("total", 0),
         took_ms=round(took, 2),
     )
+

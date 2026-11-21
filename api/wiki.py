@@ -1,3 +1,4 @@
+import re
 import aiohttp
 import asyncio
 import time
@@ -65,15 +66,30 @@ WIKIDATA_PROPS = {
     "P3373": "Siblings"
 }
 
-def _format_date(raw: str) -> str:
-    try:
-        s = raw.lstrip("+").split("T")[0]
-        dt = datetime.strptime(s, "%Y-%m-%d")
-        return dt.strftime("%B %d, %Y")
-    except Exception:
-        return raw.lstrip("+").split("T")[0]
+_MONTHS = {
+    "tr": ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December"],
+    "de": ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
+           "November", "Dezember"],
+}
 
-def _parse_entity_facts(entity: dict, all_entities: dict) -> dict:
+
+def _format_date(raw: str, lang: str = "en") -> str:
+    """Wikidata time ('+1881-05-19T00:00:00Z', month/day may be 00) in the article's language."""
+    m = re.match(r"^[+-]?(\d{1,4})-(\d{2})-(\d{2})", raw or "")
+    if not m:
+        return (raw or "").lstrip("+").split("T")[0]
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    months = _MONTHS.get(lang, _MONTHS["en"])
+    if not mo:
+        return str(y)
+    if not d:
+        return f"{months[mo - 1]} {y}"
+    return f"{d} {months[mo - 1]} {y}" if lang != "en" else f"{months[mo - 1]} {d}, {y}"
+
+
+def _parse_entity_facts(entity: dict, all_entities: dict, lang: str = "en") -> dict:
     claims = entity.get("claims", {})
     # First, collect all raw property values
     raw_facts: dict[str, list[str]] = {}
@@ -89,12 +105,13 @@ def _parse_entity_facts(entity: dict, all_entities: dict) -> dict:
             if val is None: continue
 
             if dtype == "time":
-                formatted = _format_date(val.get("time", ""))
+                formatted = _format_date(val.get("time", ""), lang)
                 if formatted: values.append(formatted)
             elif dtype == "wikibase-entityid":
                 qid = val.get("id", "")
                 ref_entity = all_entities.get(qid, {})
-                lbl = ref_entity.get("labels", {}).get("en", {}).get("value") or qid
+                labels = ref_entity.get("labels", {})
+                lbl = (labels.get(lang) or labels.get("en") or {}).get("value") or qid
                 if lbl and lbl != qid: values.append(lbl)
             elif dtype == "string":
                 values.append(str(val))
@@ -145,11 +162,13 @@ def _parse_entity_facts(entity: dict, all_entities: dict) -> dict:
 
     return final_facts
 
-async def _fetch_wikidata_facts(qid: str, session: aiohttp.ClientSession) -> dict:
+async def _fetch_wikidata_facts(qid: str, session: aiohttp.ClientSession, lang: str = "en") -> dict:
+    """{"facts": {...}, "subtitle": "short description"} with labels in `lang` (English fallback)."""
     base = "https://www.wikidata.org/w/api.php"
+    langs = f"{lang}|en" if lang != "en" else "en"
 
-    params1 = {"action": "wbgetentities", "ids": qid, "props": "claims|labels",
-               "languages": "en", "format": "json"}
+    params1 = {"action": "wbgetentities", "ids": qid, "props": "claims|labels|descriptions",
+               "languages": langs, "format": "json"}
     try:
         async with session.get(base, params=params1) as r:
             if r.status != 200:
@@ -168,18 +187,70 @@ async def _fetch_wikidata_facts(qid: str, session: aiohttp.ClientSession) -> dic
 
         all_entities: dict = {qid: entity}
         if ref_qids:
-            params2 = {"action": "wbgetentities", "ids": "|".join(ref_qids),
-                       "props": "labels", "languages": "en", "format": "json"}
+            params2 = {"action": "wbgetentities", "ids": "|".join(list(ref_qids)[:50]),
+                       "props": "labels", "languages": langs, "format": "json"}
             async with session.get(base, params=params2) as r2:
                 if r2.status == 200:
                     resp_json = await r2.json(content_type=None)
                     all_entities.update(resp_json.get("entities", {}))
 
-        return _parse_entity_facts(entity, all_entities)
+        desc = entity.get("descriptions", {})
+        subtitle = (desc.get(lang) or desc.get("en") or {}).get("value")
+        # Official website (P856): lets "hacker news" put news.ycombinator.com first.
+        website = None
+        for claim in claims.get("P856", [])[:3]:
+            val = claim.get("mainsnak", {}).get("datavalue", {}).get("value")
+            if isinstance(val, str) and val.startswith("http"):
+                website = val
+                break
+        return {"facts": _parse_entity_facts(entity, all_entities, lang), "subtitle": subtitle, "website": website}
 
     except Exception as e:
         print(f"Wikidata error: {e}")
-        return {}
+        return {"facts": {}, "subtitle": None}
+
+# Queries that ask to *do* something (watch, download, buy, log in, an episode...)
+# are not looking for an encyclopedia entry: no knowledge panel for them.
+_ACTION = re.compile(
+    r"\b(izle|seyret|indir|download|watch|stream|online|bölüm|bolum|sezon|episode|season|ep\s?\d+|s\d+e\d+|"
+    r"fiyat|fiyatı|price|satın|buy|kampanya|indirim|giriş|giris|login|sign in|nasıl|nasil|how to|tarifi|"
+    r"yakınımda|near me|apk|crack|torrent|full hd|1080p|720p|altyazılı|türkçe dublaj|lyrics|şarkı sözleri)\b",
+    re.I)
+_STOP = {"the", "a", "an", "of", "and", "ve", "ile", "bir", "de", "da", "in", "on", "for", "to", "is"}
+
+
+def _tokens(text: str) -> list[str]:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (text or "").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c)).replace("ı", "i")
+    return [w for w in re.findall(r"[a-z0-9]+", t) if w not in _STOP]
+
+
+_GREETING = {"sa", "as", "selam", "merhaba", "slm", "mrb", "hi", "hello", "hey", "naber", "nbr", "test", "deneme"}
+
+
+def is_entity_query(q: str) -> bool:
+    """Short, noun-like queries (a person, place, thing) get a panel; tasks,
+    greetings and 1-2 letter queries don't."""
+    q = (q or "").strip()
+    if not q or _ACTION.search(q) or q.lower() in _GREETING:
+        return False
+    if len(re.sub(r"\W", "", q)) < 3:
+        return False
+    toks = _tokens(q)
+    return 0 < len(toks) <= 5 and not re.search(r"\d+\s*\.\s*(sezon|bölüm|season|episode)", q, re.I)
+
+
+def title_matches(query: str, title: str) -> bool:
+    """The article must be *about* the query: most title words appear in the query,
+    or every query word appears in the title (Atatürk -> Mustafa Kemal Atatürk)."""
+    # Every word of the query must be in the title: "qwant junior" is not "Qwant",
+    # "attack on titan 2. sezon" is not a season page of another show.
+    qt, tt = set(_tokens(query)), set(_tokens(re.sub(r"\(.*?\)", "", title or "")))
+    if not qt or not tt:
+        return False
+    return qt <= tt
+
 
 def _clean_query(q: str) -> str:
     q_lower = q.lower().strip()
@@ -288,6 +359,8 @@ async def _do_fetch(query: str, force_network: bool = False) -> dict | None:
                 for page in pages_list:
                     if "missing" in page:
                         continue
+                    if not title_matches(query, page.get("title", "")):
+                        continue
                     extract = page.get("extract", "")
                     if not extract or len(extract) < 40:
                         continue
@@ -306,9 +379,10 @@ async def _do_fetch(query: str, force_network: bool = False) -> dict | None:
                 qid = valid_page.get("pageprops", {}).get("wikibase_item")
                 page_url = f"https://{lang}.wikipedia.org/wiki/{title.replace(' ', '_')}"
 
-                facts = {}
+                facts, subtitle, website = {}, None, None
                 if qid:
-                    facts = await _fetch_wikidata_facts(qid, session)
+                    wd = await _fetch_wikidata_facts(qid, session, lang)
+                    facts, subtitle, website = wd.get("facts") or {}, wd.get("subtitle"), wd.get("website")
 
                 return {
                     "title": title,
@@ -316,6 +390,9 @@ async def _do_fetch(query: str, force_network: bool = False) -> dict | None:
                     "thumbnail": thumbnail,
                     "url": page_url,
                     "facts": facts,
+                    "subtitle": subtitle,
+                    "website": website,
+                    "lang": lang,
                     "_lang": lang,
                 }
             except Exception:
@@ -366,9 +443,33 @@ async def _trigger_background_update_if_needed(query: str):
 
 def prewarm(query: str) -> None:
     # Fire and forget the update check instantly
-    asyncio.create_task(_trigger_background_update_if_needed(query))
+    if is_entity_query(query):
+        asyncio.create_task(_trigger_background_update_if_needed(query))
+
+async def cached_summary(query: str) -> dict | None:
+    """Knowledge panel from the database only (no network). Used inside the search response."""
+    if not is_entity_query(query):
+        return None
+    key = _clean_query(query).lower().strip()
+    try:
+        await _init_db_once()
+        async with get_db_connection() as conn:
+            row = await conn.fetchval("SELECT data FROM knowledge_graph WHERE query = $1", key)
+    except Exception:
+        return None
+    if not row:
+        return None
+    import json
+    data = json.loads(row) if isinstance(row, str) else row
+    if data and ("lang" not in data or "website" not in data) and key not in _in_flight:
+        # Stored before facts were localised: refetch once in the background.
+        _in_flight[key] = asyncio.create_task(_do_fetch(query, force_network=True))
+    return data if data and title_matches(query, data.get("title", "")) else None
+
 
 async def fetch_wikipedia_summary(query: str) -> dict | None:
+    if not is_entity_query(query):
+        return None
     query = _clean_query(query)
     key = query.lower().strip()
     
@@ -379,9 +480,11 @@ async def fetch_wikipedia_summary(query: str) -> dict | None:
         row = await conn.fetchval("SELECT data FROM knowledge_graph WHERE query = $1", key)
         if row:
             import json
-            if isinstance(row, str):
-                return json.loads(row)
-            return row
+            data = json.loads(row) if isinstance(row, str) else row
+            # Older entries were matched loosely; drop the ones about something else.
+            if data and title_matches(query, data.get("title", "")):
+                return data
+            return None
 
     # 2. Wait for in-flight task ONLY if we have absolutely nothing in DB
     task = _in_flight.get(key)

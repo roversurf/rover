@@ -17,7 +17,14 @@ type ShoppingResult = {
     snippet: string;
     score: number;
     domain: string;
-    price?: number;
+    price?: number | null;
+    price_text?: string;
+    old_price_text?: string;
+    image?: string;
+    store?: string;
+    rating?: number | null;
+    reviews?: number | null;
+    delivery?: string;
     favicon_url?: string;
 };
 
@@ -78,7 +85,12 @@ export default function ShoppingSearch({ q, pageParam }: { q: string, pageParam:
         let active = true;
         setLoading(true);
 
-        const params = new URLSearchParams({ q, page: String(pageParam) });
+        let region = "global", language = "tr";
+        try {
+            const st = JSON.parse(localStorage.getItem("rover_settings") || "{}");
+            region = st.region || "global"; language = st.language || "tr";
+        } catch { }
+        const params = new URLSearchParams({ q, page: String(pageParam), region, language });
         if (priceFilter && priceFilter !== "any") params.set("price", priceFilter);
         if (conditionFilter && conditionFilter !== "any") params.set("condition", conditionFilter);
         if (sort && sort !== "relevance") params.set("sort", sort);
@@ -121,74 +133,43 @@ export default function ShoppingSearch({ q, pageParam }: { q: string, pageParam:
                 </div>
             ) : results.length > 0 ? (
                 <>
-                    <div className="space-y-4 max-w-3xl">
-                        {results.map((result, index) => {
-                            const faviconUrl = result.favicon_url || `https://${result.domain}/favicon.ico`;
+                    {/* Product cards: picture, title, price, store, rating. */}
+                    <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                        {results.map(result => {
+                            const store = result.store || result.domain;
                             return (
-                                <motion.div
-                                    key={result.url}
-                                    initial={{ opacity: 0, y: 8 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: Math.min(index * 0.04, 0.4) }}
-                                >
-                                    <a
-                                        href={result.url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="flex items-start gap-5 p-5 bg-[#161616] border border-white/8 rounded-3xl hover:border-blue-500/30 hover:bg-tertiary transition-all group"
-                                    >
-                                        {/* Favicon / Store logo */}
-                                        <div className="w-14 h-14 shrink-0 rounded-2xl bg-[#1e1e1e] border border-white/5 flex items-center justify-center overflow-hidden relative">
-                                            <Image
-                                                src={faviconUrl}
-                                                alt=""
-                                                width={32}
-                                                height={32}
-                                                className="object-contain"
-                                                onLoadingComplete={(img) => {
-                                                    if (img.naturalWidth === 0) {
-                                                        // Handle error
-                                                    }
-                                                }}
-                                            />
-                                        </div>
-
-                                        <div className="flex-1 min-w-0">
-                                            {/* Store name */}
-                                            <div className="flex items-center gap-2 mb-1.5">
-                                                <span className="text-[11px] font-black text-emerald-500/80 uppercase tracking-widest">
-                                                    {result.domain}
-                                                </span>
-                                                <ExternalLink className="w-3 h-3 text-gray-600 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                <a key={result.url} href={result.url} target="_blank" rel="noopener noreferrer"
+                                    className="group flex flex-col rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] transition-colors overflow-hidden">
+                                    <div className="aspect-square bg-white flex items-center justify-center p-3">
+                                        {result.image ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img src={result.image} alt="" loading="lazy" decoding="async" className="max-w-full max-h-full object-contain" />
+                                        ) : (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img src={result.favicon_url || `${API.favicon}?url=${encodeURIComponent(result.domain)}`} alt="" className="w-10 h-10 object-contain" />
+                                        )}
+                                    </div>
+                                    <div className="p-3 flex-1 flex flex-col">
+                                        <h3 className="text-[14px] leading-snug text-gray-100 line-clamp-2 group-hover:underline">{result.title}</h3>
+                                        {(result.price_text || result.price != null) && (
+                                            <div className="mt-2 flex items-baseline gap-2">
+                                                <span className="text-[16px] font-semibold text-white">{result.price_text || result.price?.toLocaleString()}</span>
+                                                {result.old_price_text && <span className="text-[12px] text-gray-500 line-through">{result.old_price_text}</span>}
                                             </div>
-
-                                            {/* Title */}
-                                            <h3 className="text-[16px] font-semibold text-[#8ab4f8] group-hover:text-blue-300 transition-colors leading-snug mb-2 line-clamp-2">
-                                                {result.title}
-                                            </h3>
-
-                                            {/* Price */}
-                                            {result.price != null && (
-                                                <div className="mb-2">
-                                                    <span className="text-[18px] font-black text-emerald-400">
-                                                        ${result.price.toFixed(2)}
-                                                    </span>
-                                                </div>
-                                            )}
-
-                                            {/* Snippet */}
-                                            <p className="text-[13px] text-gray-500 line-clamp-2 leading-relaxed">
-                                                {result.snippet}
-                                            </p>
-
-                                            {/* Visit store badge */}
-                                            <div className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-bold text-gray-600 group-hover:text-blue-400 transition-colors">
-                                                <ShoppingBag className="w-3.5 h-3.5" />
-                                                {t("visit_store")}
-                                            </div>
+                                        )}
+                                        <div className="mt-auto pt-2 flex items-center gap-1.5 text-[12px] text-gray-400 min-w-0">
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img src={`${API.favicon}?url=${encodeURIComponent(result.domain || store)}`} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
+                                            <span className="truncate">{store}</span>
                                         </div>
-                                    </a>
-                                </motion.div>
+                                        {result.rating != null && (
+                                            <div className="mt-1 text-[12px] text-gray-400">
+                                                <span className="text-amber-300">★</span> {result.rating}{result.reviews ? ` (${result.reviews.toLocaleString()})` : ""}
+                                            </div>
+                                        )}
+                                        {result.delivery && <div className="mt-1 text-[11px] text-emerald-400/80 truncate">{result.delivery}</div>}
+                                    </div>
+                                </a>
                             );
                         })}
                     </div>

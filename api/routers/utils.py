@@ -3,13 +3,14 @@ import json
 import asyncio
 import aiohttp
 import os
+import urllib.parse
 from dotenv import load_dotenv
 from fastapi import APIRouter, Query, Request, Response
 from typing import Optional
 from lib.db import get_db_connection
 from lib.search_engine import get_es_client, INDEX_NAME
 
-load_dotenv(override=True)
+load_dotenv()  # real environment variables win over .env
 
 # --- Configuration Loading ---
 _CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "configs", "api.config")
@@ -186,114 +187,262 @@ def _make_fallback_suggestions(raw_titles: list[str], query: str) -> list[str]:
     return results
 
 
+async def _fetch_internal_suggest(q: str) -> list[str]:
+    """Fetch suggestions from internal DB (click_logs history + keywords) and ES titles."""
+    import time as _time
+    t0 = _time.perf_counter()
+    q_lower = q.strip().lower()
+    results = []
+    seen = set()
+
+    # 1. click_logs — kullanıcıların daha önce aradığı sorgular (en çok tıklananlar önce)
+    try:
+        async with get_db_connection() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT query, COUNT(*) as cnt
+                FROM click_logs
+                WHERE LOWER(query) LIKE $1
+                GROUP BY query
+                ORDER BY cnt DESC, LENGTH(query) ASC
+                LIMIT 5
+                """,
+                f"{q_lower}%"
+            )
+            for r in rows:
+                w = _normalize(r['query'])
+                if w and w not in seen:
+                    seen.add(w)
+                    results.append(w)
+    except Exception:
+        pass
+
+    # 2. keywords tablosu (varsa)
+    try:
+        async with get_db_connection() as conn:
+            rows = await conn.fetch(
+                "SELECT word FROM keywords WHERE LOWER(word) LIKE $1 ORDER BY LENGTH(word) ASC LIMIT 5",
+                f"{q_lower}%"
+            )
+            for r in rows:
+                w = _normalize(r['word'])
+                if w and w not in seen:
+                    seen.add(w)
+                    results.append(w)
+    except Exception:
+        pass
+
+    # 3. ElasticSearch titles
+    try:
+        es = get_es_client()
+        res = await es.search(
+            index=INDEX_NAME,
+            request_timeout=0.25,
+            body={
+                "query": {
+                    "bool": {
+                        "should": [
+                            {"prefix": {"title.raw": {"value": q_lower, "boost": 2.0}}},
+                            {"match": {"title": {"query": q, "operator": "and", "fuzziness": "AUTO", "boost": 1.5}}},
+                        ]
+                    }
+                },
+                "size": 8,
+                "_source": ["title"],
+            },
+        )
+        for hit in res["hits"]["hits"]:
+            title = (hit["_source"].get("title") or "").strip()
+            cleaned = _clean_title(title)
+            norm = _normalize(cleaned)
+            if norm and norm not in seen:
+                seen.add(norm)
+                results.append(norm)
+    except Exception:
+        pass
+
+    return results
+
+async def _fetch_ddg_suggest(session: aiohttp.ClientSession, q: str) -> list[str]:
+    """Fetch suggestions from DuckDuckGo (Primary external provider)."""
+    try:
+        url = f"https://duckduckgo.com/ac/?q={urllib.parse.quote(q)}&type=list"
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=1.5)) as resp:
+            if resp.status == 200:
+                data = await resp.json(content_type=None)
+                if isinstance(data, list) and len(data) >= 2 and isinstance(data[1], list):
+                    return [_normalize(x) for x in data[1] if _normalize(x)]
+    except Exception:
+        pass
+    return []
+
+async def _fetch_google_suggest(session: aiohttp.ClientSession, q: str) -> list[str]:
+    """Fetch suggestions from Google Autosuggest."""
+    try:
+        url = f"https://suggestqueries.google.com/complete/search?client=chrome&q={urllib.parse.quote(q)}"
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=1.5)) as resp:
+            if resp.status == 200:
+                data = await resp.json(content_type=None)
+                if isinstance(data, list) and len(data) >= 2 and isinstance(data[1], list):
+                    return [_normalize(x) for x in data[1] if _normalize(x)]
+    except Exception:
+        pass
+    return []
+
+async def _fetch_yandex_suggest(session: aiohttp.ClientSession, q: str) -> list[str]:
+    """Fetch suggestions from Yandex Suggest."""
+    try:
+        url = f"https://suggest.yandex.ru/suggest-ff.cgi?part={urllib.parse.quote(q)}"
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=1.5)) as resp:
+            if resp.status == 200:
+                data = await resp.json(content_type=None)
+                if isinstance(data, list) and len(data) >= 2 and isinstance(data[1], list):
+                    return [_normalize(x) for x in data[1] if _normalize(x)]
+    except Exception:
+        pass
+    return []
+
+async def _fetch_yahoo_suggest(session: aiohttp.ClientSession, q: str) -> list[str]:
+    """Fetch suggestions from Yahoo Suggest."""
+    try:
+        url = f"https://search.yahoo.com/sugg/gossip/gossip-us-fast/?output=sd1&command={urllib.parse.quote(q)}"
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=1.5)) as resp:
+            if resp.status == 200:
+                data = await resp.json(content_type=None)
+                if isinstance(data, dict) and "gossip" in data and "results" in data["gossip"]:
+                    return [_normalize(r.get("key", "")) for r in data["gossip"]["results"] if _normalize(r.get("key", ""))]
+    except Exception:
+        pass
+    return []
+
+
+_suggest_session: aiohttp.ClientSession | None = None
+
+
+def _get_suggest_session() -> aiohttp.ClientSession:
+    """One keep-alive session per worker: no TLS handshake per keystroke."""
+    global _suggest_session
+    if _suggest_session is None or _suggest_session.closed:
+        _suggest_session = aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(limit=100, ttl_dns_cache=600, keepalive_timeout=60),
+            timeout=aiohttp.ClientTimeout(total=1.2),
+        )
+    return _suggest_session
+
+
+SUGGEST_DEADLINE = 0.35  # seconds: after this, whatever arrived is final
+
+
+async def warm_suggest_connections():
+    """Keep TLS connections to suggestion providers open (cold ~0.5 s, warm ~0.08 s)."""
+    while True:
+        try:
+            session = _get_suggest_session()
+            await asyncio.gather(
+                _fetch_google_suggest(session, "a"), _fetch_ddg_suggest(session, "a"),
+                _fetch_yandex_suggest(session, "a"), _fetch_yahoo_suggest(session, "a"),
+                return_exceptions=True)
+        except Exception:
+            pass
+        await asyncio.sleep(45)
+
+
 @router.get("/suggest")
-async def suggest(q: str = Query(..., min_length=1)):
+async def suggest(q: str = Query(..., min_length=1, max_length=200)):
     """
-    Streaming progressive autocomplete suggestions.
-    1. Instantly yields raw titles/keywords.
-    2. Yields AI-refined suggestions in stage 2.
+    Autocomplete. Streams NDJSON lines; the search box shows each line as it arrives:
+      1. cached answer (shared across workers) -> one line, done
+      2. otherwise the first provider that answers is sent immediately,
+         then one merged line when the rest arrive (max SUGGEST_DEADLINE).
+    Order: Rover's own popular searches, Google, DuckDuckGo, Yandex, Yahoo.
     """
-    async def suggestion_generator():
-        q_lower = q.strip().lower()
-        
-        # ── Stage 0: Cache ───────────────────────────────────
-        if q_lower in _suggestion_cache:
-            yield json.dumps({"type": "initial", "suggestions": _suggestion_cache[q_lower]}) + "\n"
+    from lib import cache as _cache
+    q_lower = q.strip().lower()
+    key = _cache.make_key("sug", q_lower)
+
+    async def gen():
+        mem = _suggestion_cache.get(q_lower)
+        if mem:
+            yield json.dumps({"type": "initial", "suggestions": mem}) + "\n"
+            return
+        entry = await _cache.get("sug", key, timeout=0.05)
+        if entry and entry["age"] < 86400:
+            _suggestion_cache[q_lower] = entry["data"]["s"]
+            yield json.dumps({"type": "initial", "suggestions": entry["data"]["s"]}) + "\n"
             return
 
-        # ── Stage 1: Raw Extraction (Fast) ───────────────────
-        raw_titles = []
-        try:
-            es = get_es_client()
-            result = await es.search(
-                index=INDEX_NAME,
-                body={
-                    "query": {
-                        "bool": {
-                            "should": [
-                                {"prefix": {"title.raw": {"value": q_lower, "boost": 2.0}}},
-                                {"match": {"title": {"query": q, "operator": "and", "fuzziness": "AUTO", "boost": 1.5}}},
-                            ]
-                        }
-                    },
-                    "size": 15,
-                    "_source": ["title"],
-                },
-            )
-            seen_raw = set()
-            for hit in result["hits"]["hits"]:
-                title = (hit["_source"].get("title") or "").strip()
-                t_lower = title.lower()
-                cleaned = _clean_title(title)
-                if cleaned and cleaned.lower() not in seen_raw:
-                    seen_raw.add(cleaned.lower())
-                    raw_titles.append(cleaned)
-                if len(raw_titles) >= 10: break
-        except Exception: pass
+        session = _get_suggest_session()
+        order = ["internal", "google", "ddg", "yandex", "yahoo"]
+        tasks = {
+            "internal": asyncio.ensure_future(asyncio.wait_for(_fetch_internal_suggest(q), 0.3)),
+            "google": asyncio.ensure_future(_fetch_google_suggest(session, q)),
+            "ddg": asyncio.ensure_future(_fetch_ddg_suggest(session, q)),
+            "yandex": asyncio.ensure_future(_fetch_yandex_suggest(session, q)),
+            "yahoo": asyncio.ensure_future(_fetch_yahoo_suggest(session, q)),
+        }
+        got: dict[str, list] = {}
 
-        if not raw_titles:
-            async with get_db_connection() as conn:
-                rows = await conn.fetch("SELECT word FROM keywords WHERE word LIKE $1 LIMIT 10", f"{q_lower}%")
-                raw_titles = [r['word'] for r in rows]
+        def merged() -> list[str]:
+            seen, out = set(), []
+            for name in order:
+                for item in got.get(name) or []:
+                    norm = _normalize(item)
+                    if norm and norm not in seen:
+                        seen.add(norm)
+                        out.append(norm)
+            return out[:10]
 
-        yield json.dumps({"type": "initial", "suggestions": raw_titles}) + "\n"
-
-        # ── Stage 2: AI Refinement (Claude-3-Haiku) ──────────
-        if SECONDARY_AI_API_KEY and raw_titles:
-            try:
-                prompt = (
-                    f"Transform these raw search titles into 10 diverse, natural search autocomplete suggestions starting with or strongly related to '{q}'. "
-                    "Respond ONLY with a JSON list of 10 strings in the same language."
-                )
-                async with aiohttp.ClientSession() as session:
-                    if _is_prompt_style(SECONDARY_AI_URL):
-                        payload = {
-                            "model": SECONDARY_AI_MODEL,
-                            "prompt": prompt,
-                            "temperature": 0.7,
-                        }
-                    else:
-                        payload = {
-                            "model": SECONDARY_AI_MODEL,
-                            "messages": [{"role": "user", "content": prompt}],
-                            "temperature": 0.7,
-                            "response_format": {"type": "json_object"}
-                        }
-                    if AI_MAX_TOKENS_ENABLED: payload["max_tokens"] = AI_MAX_TOKENS_VAL
-
-                    headers = {
-                        "Authorization": f"{_get_auth_prefix(SECONDARY_AI_API_KEY)} {SECONDARY_AI_API_KEY}",
-                        "Content-Type": "application/json",
-                        "HTTP-Referer": "https://rover.com",
-                        "X-Title": "Rover Search"
-                    }
-                    print(f"[Suggest AI] URL: {SECONDARY_AI_URL} | Payload: {json.dumps(payload)}")
-                    async with session.post(SECONDARY_AI_URL, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=3)) as resp:
-                        print(f"[Suggest AI] Status: {resp.status}")
-                        if resp.status == 200:
-                            data = await resp.json(content_type=None)
-                            print(f"[Suggest AI] Response: {json.dumps(data)}")
-                            ans = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
-                            
-                            # Robust JSON extraction
-                            clean = ans
-                            if "```json" in clean: clean = clean.split("```json")[-1].split("```")[0]
-                            elif "```" in clean: clean = clean.split("```")[-1].split("```")[0]
-                            
-                            try:
-                                refined = json.loads(clean.strip())
-                            except:
-                                # Final fallback for sloppy output
-                                match = re.search(r'(\[.*\]|\{.*\})', clean, re.DOTALL)
-                                refined = json.loads(match.group(0)) if match else []
-                            if isinstance(refined, list) and len(refined) >= 5:
-                                final = [_normalize(x) for x in refined[:10] if _normalize(x)]
-                                _suggestion_cache[q_lower] = final
-                                yield json.dumps({"type": "refined", "suggestions": final}) + "\n"
-            except Exception: pass
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + SUGGEST_DEADLINE
+        hard_deadline = loop.time() + 1.2   # only if nothing at all has arrived yet
+        pending = {t: n for n, t in tasks.items()}
+        sent_first = False
+        t0 = loop.time()
+        while pending:
+            limit = deadline if sent_first else hard_deadline
+            if loop.time() >= limit:
+                break
+            wake = limit if sent_first else min(limit, max(t0 + 0.15, loop.time() + 0.01))
+            done, _ = await asyncio.wait(pending.keys(), timeout=wake - loop.time(),
+                                         return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                name = pending.pop(t)
+                try:
+                    got[name] = t.result() or []
+                except Exception:
+                    got[name] = []
+            # First paint: Google's list (best quality), or any provider after 150 ms.
+            if not sent_first and (got.get("google") or (
+                    loop.time() - t0 >= 0.15 and any(got.get(n) for n in ("ddg", "yandex", "yahoo")))):
+                sent_first = True
+                yield json.dumps({"type": "initial", "suggestions": merged()}) + "\n"
+        if pending:
+            # Don't cancel slow providers: let them finish, warm their connections
+            # and complete the cached entry for the next keystroke.
+            async def _complete(rest=dict(pending)):
+                await asyncio.wait(rest.keys(), timeout=2)
+                for t, n in rest.items():
+                    if t.done() and not t.cancelled() and t.exception() is None:
+                        got[n] = t.result() or []
+                full = merged()
+                if full:
+                    _suggestion_cache[q_lower] = full
+                    await _cache.put("sug", key, q_lower, {"s": full}, quality=len(full))
+            asyncio.create_task(_complete())
+        final = merged()
+        if final:
+            _suggestion_cache[q_lower] = final
+            if len(_suggestion_cache) > 20000:
+                for k in list(_suggestion_cache)[:5000]:
+                    _suggestion_cache.pop(k, None)
+            asyncio.create_task(_cache.put("sug", key, q_lower, {"s": final}, quality=len(final)))
+        yield json.dumps({"type": "refined" if sent_first else "initial", "suggestions": final}) + "\n"
 
     from fastapi.responses import StreamingResponse
-    return StreamingResponse(suggestion_generator(), media_type="application/x-ndjson")
+    return StreamingResponse(gen(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "public, max-age=300", "X-Accel-Buffering": "no"})
 
 
 @router.get("/stats")
@@ -470,10 +619,16 @@ async def favicon_resolver(
 
     # PROXY MODE: Direct image fetch (URL is already a favicon URL)
     if proxy:
+        import time
+        proxy_start = time.time()
+        print(f"[FAVICON PROXY] Proxying {url}")
         try:
             import httpx
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-                img_resp = await client.get(url)
+            async with httpx.AsyncClient(timeout=3.0, follow_redirects=True, verify=False) as client:
+                img_resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+                elapsed = (time.time() - proxy_start) * 1000
+                print(f"[FAVICON PROXY] Success in {elapsed:.1f}ms, status={img_resp.status_code}")
+                
                 if img_resp.status_code == 200:
                     ct = img_resp.headers.get("content-type", "image/x-icon").split(";")[0].strip()
                     response = Response(content=img_resp.content, media_type=ct)
@@ -481,93 +636,60 @@ async def favicon_resolver(
                     response.headers["Access-Control-Allow-Origin"] = "*"
                     return response
         except Exception as e:
-            print(f"[FAVICON PROXY] Failed to proxy {url}: {e}")
+            elapsed = (time.time() - proxy_start) * 1000
+            print(f"[FAVICON PROXY] Failed in {elapsed:.1f}ms: {e}")
             # Fallback to letter icon
             from lib.favicon import LetterIcon
-            svg = LetterIcon.generate_svg(domain)
+            try:
+                parsed_domain = urlparse(url).netloc or url.split('/')[2]
+            except:
+                parsed_domain = "?"
+            svg = LetterIcon.generate_svg(parsed_domain)
             return Response(content=svg, media_type="image/svg+xml")
 
-    # Wait for the high quality info (takes up to 10s if not cached, just like shortcuts)
-    info = await get_favicon_info(url)
-    best_url = info.get("url")
-    color = info.get("color")
-
     if metadata in ["1", "true", "True"]:
+        info = await get_favicon_info(url)
         return {
             "status": "success",
             "url": url,
             "domain": domain,
-            "best_favicon_url": best_url,
-            "extracted_color": color,
-            "rover_params": {
-                "r_src": r_src,
-                "r_ua": r_ua,
-                "r_cli": r_cli,
-                "r_sv": r_sv,
-                "r_csrf": r_csrf
-            }
+            "best_favicon_url": info.get("url"),
+            "extracted_color": info.get("color"),
+            "rover_params": {"r_src": r_src, "r_ua": r_ua, "r_cli": r_cli, "r_sv": r_sv, "r_csrf": r_csrf},
         }
 
-    # 0. DIRECT BYTES — always preferred (zero CORS/ORB, same-origin response)
-    if domain in _image_bytes_cache:
-        img_bytes, img_ct = _image_bytes_cache[domain]
-        response = Response(content=img_bytes, media_type=img_ct)
-        response.headers["Cache-Control"] = "public, max-age=86400"
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        return response
+    from lib import favicons
+    got = await favicons.get(url)
+    if got:
+        icon, ct, _color = got
+        return _favicon_response(icon, ct, 7 * 86400)
+    from lib.favicon import LetterIcon
+    host = favicons.host_of(url) or domain
+    svg = LetterIcon.generate_svg(host, "#3b82f6")
+    return _favicon_response(svg.encode("utf-8") if isinstance(svg, str) else svg, "image/svg+xml", 6 * 3600)
 
-    # 2. REDIRECT (default)
-    if best_url:
-        resp = RedirectResponse(best_url)
-        resp.headers["Cache-Control"] = "public, max-age=86400"
-        return resp
 
-    resp = RedirectResponse(f"https://{domain}/favicon.ico")
-    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    return resp
+def _favicon_response(content: bytes, media_type: str, max_age: int):
+    from fastapi.responses import Response
+    res = Response(content=content, media_type=media_type)
+    # Browsers and the CDN keep icons; stale copies are fine while we refresh.
+    res.headers["Cache-Control"] = f"public, max-age={max_age}, stale-while-revalidate=604800"
+    res.headers["Access-Control-Allow-Origin"] = "*"
+    res.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+    res.headers["Timing-Allow-Origin"] = "*"
+    return res
+
 
 @router.get("/favicon/color")
 async def favicon_color(url: str = Query(..., description="Target URL to fetch favicon info for")):
-    """
-    Returns high-res favicon URL and its dominant color.
-    First checks DB, then crawls if not found.
-    """
-    from lib.favicon import get_favicon_info, _save_to_db_and_es, _cache, _color_cache
-    from lib.db import get_db_connection
-    from urllib.parse import urlparse
-    
-    # Check DB first (exact domain match)
-    try:
-        parsed = urlparse(url)
-        domain = parsed.netloc
-        origin = f"{parsed.scheme}://{domain}"
-        
-        async with get_db_connection() as conn:
-            row = await conn.fetchrow(
-                "SELECT favicon_url, main_color FROM pages WHERE url LIKE $1 AND favicon_url IS NOT NULL LIMIT 1",
-                f"{origin}%"
-            )
-            if row and row['favicon_url']:
-                # Cache it
-                _cache[domain] = row['favicon_url']
-                if row['main_color']:
-                    _color_cache[domain] = row['main_color']
-                
-                return {
-                    "url": row['favicon_url'],
-                    "color": row['main_color'] or "#3b82f6"
-                }
-    except Exception:
-        pass
-    
-    # Not in DB, crawl it
-    info = await get_favicon_info(url)
-    
-    # Save to DB in background
-    if info.get("url"):
-        asyncio.create_task(_save_to_db_and_es(url, info["url"], info.get("color")))
-    
-    return info
+    """Dominant colour of a site's icon (same exact-host store as /favicon)."""
+    from lib import favicons
+    from fastapi.responses import JSONResponse
+    host = favicons.host_of(url)
+    got = await favicons.get(url, wait=1.5)
+    body = {"url": f"/api/favicon?url={host}", "color": (got[2] if got and got[2] else "#3b82f6"),
+            "domain": host, "found": bool(got)}
+    return JSONResponse(body, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/fetch")

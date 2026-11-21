@@ -33,41 +33,7 @@ function normalizeUrl(url: string): string {
   }
 }
 
-function raceHomepageIcons(hostname: string): Promise<string> {
-  const providers = [
-    `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`,
-    `https://icon.horse/icon/${hostname}`,
-    `https://favicon.im/${hostname}`,
-  ];
-  const fallback = `https://${hostname}/favicon.ico`;
-
-  return new Promise<string>((resolve) => {
-    let resolved = false;
-    const cleanup = () => { imgs.forEach(i => { i.onload = null; i.onerror = null; i.src = ""; }); };
-
-    const imgs = providers.map((url) => {
-      const img = document.createElement("img");
-      img.onload = () => {
-        if (!resolved) { resolved = true; cleanup(); resolve(url); }
-      };
-      img.onerror = () => {};
-      img.src = url;
-      return img;
-    });
-
-    let errors = 0;
-    imgs.forEach((img) => {
-      img.onerror = () => {
-        errors++;
-        if (errors >= providers.length && !resolved) {
-          resolved = true;
-          cleanup();
-          resolve(fallback);
-        }
-      };
-    });
-  });
-}
+// Removed race mechanism - using backend API directly
 
 function ShortcutFavicon({ sc, onInfoFound }: { sc: Shortcut; onInfoFound?: (color: string | null, logo: string | null) => void }) {
   const [src, setSrc] = React.useState<string>("");
@@ -87,56 +53,24 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: Shortcut; onInfoFound?: (col
     }
 
     if (!sc.url) return;
-
     const normalizedUrl = normalizeUrl(sc.url);
-    const hostname = new URL(sc.url).hostname;
-    const cacheKey = `favicon_${normalizedUrl}`;
     const colorKey = `favicon_color_${normalizedUrl}`;
     let cancelled = false;
 
-    // 1. INSTANT: localStorage cache
+    setSrc(`${API.favicon}?url=${encodeURIComponent(sc.url)}`);
+
     try {
-      const cached = localStorage.getItem(cacheKey);
       const cachedColor = localStorage.getItem(colorKey);
-      if (cached) {
-        setSrc(cached);
-        if (cachedColor) onInfoFound?.(cachedColor, cached);
-        return () => { cancelled = true; };
-      }
+      if (cachedColor) onInfoFound?.(cachedColor, null);
     } catch {}
 
-    // 2. RACE: HEAD request to find fastest provider
-    const fallback = `https://${hostname}/favicon.ico`;
-
-    raceHomepageIcons(hostname)
-      .then(winner => {
-        if (cancelled) return;
-        setSrc(winner);
-        try {
-          localStorage.setItem(cacheKey, winner);
-        } catch {}
-      })
-      .catch(() => {
-        if (cancelled) return;
-        if (!src) setSrc(fallback);
-      });
-
-    // 3. BACKGROUND: Fetch color from backend
     fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (cancelled || !data) return;
         if (data.color) {
-          onInfoFound?.(data.color, data.url || null);
-          try {
-            localStorage.setItem(colorKey, data.color);
-          } catch {}
-        }
-        if (data.url && !src.includes('proxy=true')) {
-          setSrc(data.url);
-          try {
-            localStorage.setItem(cacheKey, data.url);
-          } catch {}
+          onInfoFound?.(data.color, null);
+          try { localStorage.setItem(colorKey, data.color); } catch {}
         }
       })
       .catch(() => {});
@@ -146,21 +80,7 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: Shortcut; onInfoFound?: (col
   }, [sc.url, sc.id, onInfoFound]);
 
   const handleError = () => {
-    if (src.includes('proxy=true') || src.includes('favicon.im') || src.includes('icon.horse') || src.includes('google.com/s2')) {
-      if (sc.url) {
-        const fallback = `https://${new URL(sc.url).hostname}/favicon.ico`;
-        setSrc(fallback);
-      } else {
-        setFailed(true);
-      }
-      return;
-    }
-    if (src) {
-      const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
-      setSrc(proxySrc);
-    } else {
-      setFailed(true);
-    }
+    setFailed(true);
   };
 
   const handleLoad = () => {
@@ -525,18 +445,27 @@ export default function Home() {
   const [enableSlidingBar, setEnableSlidingBar] = useState(false);
   const [enableHomeSearchButtons, setEnableHomeSearchButtons] = useState(false);
   const [enableGlowEffect, setEnableGlowEffect] = useState(false);
+  const [enableShortcuts, setEnableShortcuts] = useState(false);
+  const [enableLogoHover, setEnableLogoHover] = useState(false);
+  const [enableLogoGlow, setEnableLogoGlow] = useState(false);
 
   useEffect(() => {
     const s = loadSettings();
     setEnableSlidingBar(s.enableSlidingBar ?? false);
     setEnableHomeSearchButtons(s.enableHomeSearchButtons ?? false);
     setEnableGlowEffect(s.enableGlowEffect ?? false);
+    setEnableShortcuts(s.enableShortcuts ?? false);
+    setEnableLogoHover(s.enableLogoHover ?? false);
+    setEnableLogoGlow(s.enableLogoGlow ?? false);
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       if (detail) {
         setEnableSlidingBar(detail.enableSlidingBar ?? false);
         setEnableHomeSearchButtons(detail.enableHomeSearchButtons ?? false);
         setEnableGlowEffect(detail.enableGlowEffect ?? false);
+        setEnableShortcuts(detail.enableShortcuts ?? false);
+        setEnableLogoHover(detail.enableLogoHover ?? false);
+        setEnableLogoGlow(detail.enableLogoGlow ?? false);
       }
     };
     window.addEventListener('rover-settings-changed', handler);
@@ -545,7 +474,7 @@ export default function Home() {
 
   // Load shortcuts from localStorage directly
   const defaultShortcuts = useMemo(() => [
-    { id: "heuronic", name: "Heuronic", url: "https://heuronic.co", logo: "/corporation-logo.png" },
+    { id: "heuronic", name: "TurcoLabs", url: APP.companyUrl, logo: "/corporation-logo.png" },
     { id: "commandra", name: "Commandra", url: "https://commandra.net", logo: "/commandra-logo.png" },
   ], []);
   const [shortcuts, setShortcuts] = useState<Shortcut[]>(defaultShortcuts);
@@ -662,11 +591,23 @@ export default function Home() {
                 className="absolute top-12 right-0 w-[240px] sm:w-[300px] bg-[#202124] border border-white/10 rounded-2xl shadow-2xl p-4 grid grid-cols-3 gap-2 z-50 origin-top-right"
                 onClick={(e: React.MouseEvent) => e.stopPropagation()}
               >
-                <a href="https://heuronic.co" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
+                {[
+  { href: "/mail", logo: "/rover-mail.svg", label: "Mail" },
+  { href: "/storage", logo: "/rover-storage.svg", label: "Storage" },
+].map(app => (
+  <a key={app.href} href={app.href} className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
+    <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden p-1.5">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={app.logo} alt={`Rover ${app.label}`} className="w-full h-full object-contain" />
+    </div>
+    <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">{app.label}</span>
+  </a>
+))}
+<a href={APP.companyUrl} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                   <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
-                    <Image src="/corporation-logo.png" alt="Heuronic" width={40} height={40} className="w-full h-full object-cover" unoptimized />
+                    <Image src="/corporation-logo.png" alt="TurcoLabs" width={40} height={40} className="w-full h-full object-cover" unoptimized />
                   </div>
-                  <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">Heuronic</span>
+                  <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">TurcoLabs</span>
                 </a>
                 <a href="https://commandra.net" target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                   <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
@@ -687,9 +628,12 @@ export default function Home() {
         className="flex flex-col items-center gap-4 sm:gap-8 w-full max-w-2xl relative z-10"
       >
         <div className="flex flex-col items-center gap-4">
-          <Link
+          <Link draggable={false}
             href="/"
-            className="hover:scale-105 transition-transform cursor-pointer"
+            className={clsx(
+              "transition-transform cursor-pointer",
+              enableLogoHover && "hover:scale-105"
+            )}
             onClick={() => {
               // Ensure we blur so the autoFocus'd search box on refresh/nav doesn't show history
               if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
@@ -697,8 +641,11 @@ export default function Home() {
               }
             }}
           >
-            <h1 className="rover-text text-6xl sm:text-8xl font-black tracking-tighter drop-shadow-[0_0_35px_rgba(59,130,246,0.3)] py-3 flex items-center gap-5">
-              <Image src="/rover-logo.png" alt="" width={96} height={96} className="w-16 h-16 sm:w-24 sm:h-24 object-contain" unoptimized />
+            <h1 className={clsx(
+              "rover-text text-6xl sm:text-8xl font-black tracking-tighter py-3 flex items-center gap-5 select-none",
+              enableLogoGlow && "drop-shadow-[0_0_35px_rgba(59,130,246,0.3)]"
+            )}>
+              <Image src="/rover-logo.png" alt="" width={96} height={96} draggable={false} className="w-16 h-16 sm:w-24 sm:h-24 object-contain select-none pointer-events-none" priority unoptimized />
               {APP.name}
             </h1>
           </Link>
@@ -715,7 +662,7 @@ export default function Home() {
         </div>
 
         <div className="w-full max-w-2xl flex flex-col items-center gap-4 sm:gap-8">
-          <SearchBox autoFocus className="w-full shadow-2xl shadow-blue-500/10" onChange={setHomeQuery} />
+          <SearchBox autoFocus className="w-full" onChange={setHomeQuery} />
         </div>
 
         {enableHomeSearchButtons && (
@@ -763,6 +710,7 @@ export default function Home() {
         )}
 
         {/* Shortcuts Section with Pagination */}
+        {enableShortcuts && (
         <div className="w-full max-w-[340px] sm:max-w-[480px] mt-4 sm:mt-12 hidden sm:flex flex-col items-center gap-6" onClick={() => setMenuOpenId(null)}>
           <div className="relative w-full">
             <AnimatePresence mode="wait">
@@ -862,6 +810,7 @@ export default function Home() {
             );
           })()}
         </div>
+        )}
 
         {/* News Section - Vertex API Integration */}
         <NewsSection />

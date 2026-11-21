@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Rover Mail: a slanted envelope in Rover's parallelogram language -->
+  <defs><clipPath id="rm-body"><path d="M17 12h43L47 52H4z"/></clipPath></defs>
+  <path d="M17 12h43L47 52H4z" fill="#2B7FF5"/>
+  <g clip-path="url(#rm-body)">
+    <path d="M17 12l14.5 22L60 12z" fill="#5B9DF8"/>
+    <path d="M14 8l17.5 26.5L64 8" stroke="#fff" stroke-width="3.5" stroke-linejoin="miter"/>
+  </g>
+</svg>

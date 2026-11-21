@@ -27,51 +27,38 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: { id: string, name?: string,
 
   useEffect(() => {
     if (!sc.url) return;
-
     const normalizedUrl = normalizeUrl(sc.url);
-    const cacheKey = `favicon_${normalizedUrl}`;
     const colorKey = `favicon_color_${normalizedUrl}`;
-    
+
+    setSrc(`${API.favicon}?url=${encodeURIComponent(sc.url)}`);
+
     try {
-      const cached = localStorage.getItem(cacheKey);
       const cachedColor = localStorage.getItem(colorKey);
-      if (cached) {
-        setSrc(cached);
-        if (cachedColor) onInfoFound?.(cachedColor, cached);
-      }
+      if (cachedColor) onInfoFound?.(cachedColor, null);
     } catch {}
 
     fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) throw new Error("Not JSON");
         return res.json();
       })
       .then(data => {
-        if (data.url) {
-          try {
-            localStorage.setItem(cacheKey, data.url);
-            if (data.color) localStorage.setItem(colorKey, data.color);
-          } catch {}
-          
-          if (!src.includes('proxy=true')) {
-            setSrc(data.url);
-            if (data.color) onInfoFound?.(data.color, data.url);
-          }
+        if (!data) return;
+        if (data.color) {
+          onInfoFound?.(data.color, null);
+          try { localStorage.setItem(colorKey, data.color); } catch {}
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (!src) setFailed(true);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sc.url, sc.id, onInfoFound]);
 
   const handleError = () => {
-    if (src.includes('proxy=true')) {
-      setFailed(true);
-      return;
-    }
-    const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
-    setSrc(proxySrc);
+    setFailed(true);
   };
 
   const handleLoad = () => {
@@ -95,7 +82,6 @@ function ShortcutFavicon({ sc, onInfoFound }: { sc: { id: string, name?: string,
             "relative z-10 w-full h-full object-contain p-1.5 transition-opacity duration-200",
             isLoaded ? "opacity-100" : "opacity-0"
           )}
-          crossOrigin="anonymous"
           onLoad={handleLoad}
           onError={handleError}
         />
@@ -220,7 +206,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
     const [smartHistory, setSmartHistory] = useState<any>(null); // TODO: Define interface if needed
     const [isLoadingSmartHistory, setIsLoadingSmartHistory] = useState(false);
     const [isManualFocus, setIsManualFocus] = useState(false);
-    const [isResearchExpanded, setIsResearchExpanded] = useState(true);
+    const [isResearchExpanded, setIsResearchExpanded] = useState(false);
     const [carouselIndex, setCarouselIndex] = useState(0);
     const { t } = useTranslation();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -249,10 +235,10 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
         const hist = getSearchHistory();
         setHistory(hist);
 
-        if (hist.length > 0) {
+        if (hist.length > 0 && settings?.enableSmartResearch === true && isResearchExpanded) {
             fetchSmartHistory(hist);
         }
-    }, []);
+    }, [isResearchExpanded, settings]);
 
     const fetchSmartHistory = async (hist: string[]) => {
         // 1. Load from cache instantly
@@ -331,6 +317,14 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                 setBangSuggestions([]);
             }
         } else if (query.length > 0 && query !== initialValue) {
+            // Geçmiş eşleşmelerini anında göster (API beklemeden)
+            const matchingHistory = history.filter((h: string) =>
+                h.toLowerCase().startsWith(query.toLowerCase())
+            ).slice(0, 3);
+            if (matchingHistory.length > 0) {
+                setShowDropdown(true);
+            }
+
             setIsLoading(true);
             const delayDebounceFn = setTimeout(async () => {
                 try {
@@ -374,7 +368,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                 } finally {
                     if (active) setIsLoading(false);
                 }
-            }, 200);
+            }, 80);
 
             return () => {
                 active = false;
@@ -403,7 +397,10 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                 const safe = settings?.safeSearch !== false;
                 const region = settings?.region || 'global';
                 const lang = settings?.language || 'en';
-                const prefetchUrl = `${API.search}?q=${encodeURIComponent(q)}&safe_search=${safe}&region=${region}&language=${lang}${params}`;
+                // prefetch=1: the API answers from cache or free engines only, so
+                // typing never spends paid search quota. The real search right
+                // after Enter then hits the warm cache.
+                const prefetchUrl = `${API.search}?q=${encodeURIComponent(q)}&safe_search=${safe}&region=${region}&language=${lang}&prefetch=1${params}`;
                 fetch(prefetchUrl, {
                     method: 'GET',
                     credentials: 'include',
@@ -415,7 +412,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                     }
                 }).catch(() => {});
             } catch {}
-        }, 150);
+        }, 300);
 
         return () => {
             active = false;
@@ -458,8 +455,12 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
         addToHistory(rawQuery.trim());
         setHistory(getSearchHistory());
         const params = generateRoverParams(q);
-        let url = currentTab
-            ? `/search?q=${encodeURIComponent(q)}&tab=${currentTab}${params}`
+        // Read the tab at search time: switching tabs doesn't remount this box,
+        // so the value captured on mount would send an Images search back to "All".
+        const liveTab = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : currentTab;
+        const tab = liveTab && liveTab !== "all" ? liveTab : null;
+        let url = tab
+            ? `/search?q=${encodeURIComponent(q)}&tab=${tab}${params}`
             : `/search?q=${encodeURIComponent(q)}${params}`;
             
         if (lens) {
@@ -529,21 +530,27 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
         bangSuggestions.forEach(b => {
             allDropdownItems.push({ text: `!${b.t} ${b.s}`, type: "bang", data: b });
         });
-    } else if (query.length > 0 && suggestions.length > 0) {
-        // When typing: show suggestions first
-        suggestions.forEach((s: string) => allDropdownItems.push({ text: s, type: "suggestion" }));
-        // Then matching history items not already in suggestions
+    } else if (query.length > 0) {
+        // 1. Önce eşleşen geçmiş öğeleri (saat ikonu ile, en üstte)
         const sugSet = new Set(suggestions.map((s: string) => s.toLowerCase()));
         history
-            .filter((h: string) => h.toLowerCase().includes(query.toLowerCase()) && !sugSet.has(h.toLowerCase()))
+            .filter((h: string) => h.toLowerCase().startsWith(query.toLowerCase()))
             .slice(0, 3)
             .forEach((h: string) => allDropdownItems.push({ text: h, type: "history" }));
+
+        // 2. Ardından API önerileri (geçmişte olmayanlar)
+        const histSet = new Set(allDropdownItems.map(i => i.text.toLowerCase()));
+        suggestions
+            .filter((s: string) => !histSet.has(s.toLowerCase()))
+            .forEach((s: string) => allDropdownItems.push({ text: s, type: "suggestion" }));
     } else if (query.length === 0) {
-        // When empty: show recent history
-        // User requested only 4 recent searches in expanded view
+        // Kutu boşken: son aramalar
         const historyLimit = isResearchExpanded ? 4 : 8;
         history.slice(0, historyLimit).forEach((h: string) => allDropdownItems.push({ text: h, type: "history" }));
     }
+
+    // Toplam max 10 öneri
+    if (allDropdownItems.length > 10) allDropdownItems.splice(10);
 
     const showHistoryClear = query.length === 0 && history.length > 0;
 
@@ -649,6 +656,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                     >
                         <Camera className="h-5 w-5" />
                     </button>
+                    {settings?.enableAiSearchIcon && (
                     <button
                         onClick={(e: React.MouseEvent) => {
                             e.preventDefault();
@@ -669,6 +677,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                     >
                         <Sparkles className="h-5 w-5" />
                     </button>
+                    )}
                 </div>
             </div>
 
@@ -687,7 +696,7 @@ export default function SearchBox({ initialValue = "", className, autoFocus = fa
                         className="absolute top-full left-0 right-0 mt-3 bg-[#1a1a1a] border border-white/10 rounded-2xl shadow-2xl py-2 z-50 overflow-hidden backdrop-blur-2xl"
                     >
                         {/* Smart History Groups */}
-                        {query.length === 0 && (
+                        {query.length === 0 && settings?.enableSmartResearch === true && (
                             <div className="px-2 mb-2">
                                 <div 
                                     className="flex items-center justify-between px-3 py-2 mb-1 cursor-pointer hover:bg-white/5 rounded-xl transition-colors group/header"

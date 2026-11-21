@@ -22,6 +22,7 @@ import FilterBar, { ALL_FILTERS } from "./components/FilterBar";
 import ShoppingSearch from "./components/ShoppingSearch";
 import PeopleAlsoAsk from "./components/PeopleAlsoAsk";
 import ReverseImageSearch from "./components/ReverseImageSearch";
+import MapView from "../components/MapView";
 import { useTranslation } from "../lib/i18n";
 import { loadSettings, UserSettings } from "../components/SettingsModal";
 import { DEFAULT_LENSES } from "./components/LensSettingsModal";
@@ -44,14 +45,23 @@ type Result = {
   snippet: string;
   score: number;
   favicon_url?: string;
+  sitelinks?: { title: string; url: string; snippet?: string }[];
+  favicon?: string | null; // data: URI shipped with the response when the server has the icon
 };
+
+type FeaturedData = { text: string; url: string; title: string; source?: string };
 
 type SearchData = {
   results: Result[];
   total_results: number;
   took_ms: number;
+  knowledge?: KnowledgePanelData | null;
+  featured?: FeaturedData | null;
+  has_more?: boolean;
+  people_also_ask?: { question: string; answer: string; url: string; title: string }[];
   spellcheck?: { correction: string | null; originalQuery: string; isAutoCorrected: boolean } | null;
   backend_timings?: Record<string, unknown>;
+  metasearch?: boolean;
 };
 
 interface ImageResult {
@@ -100,10 +110,180 @@ interface KnowledgePanelData {
   description?: string;
   image_url?: string;
   facts?: Record<string, string[]>;
+  subtitle?: string | null;
+  lang?: string | null;
+  images?: string[];
+}
+
+// Kagi-style URL rewrite rules from settings: one "from.host => to.host" per line.
+// Only the host is replaced, the path stays, so reddit.com/r/x -> old.reddit.com/r/x.
+function applyRedirects(url: string, rules?: string): string {
+  if (!rules) return url;
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    for (const line of rules.split("\n")) {
+      const [from, to] = line.split("=>").map(x => x?.trim().toLowerCase());
+      if (!from || !to || !/^[a-z0-9.-]+$/.test(to)) continue;
+      if (host === from || host.endsWith("." + from)) {
+        u.hostname = to;
+        return u.toString();
+      }
+    }
+  } catch { }
+  return url;
+}
+
+const FORUM_HOSTS = ["reddit.com", "stackoverflow.com", "superuser.com", "serverfault.com", "askubuntu.com", "quora.com",
+  "eksisozluk.com", "eksisozluk1923.com", "technopat.net", "r10.net", "news.ycombinator.com", "forum.donanimhaber.com"];
+
+function isDiscussion(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    if (host === "github.com") return /\/(issues|discussions)\//.test(u.pathname);
+    if (FORUM_HOSTS.some(h => host === h || host.endsWith("." + h)) || host.endsWith("stackexchange.com")) return true;
+    return /^(forum|forums|community|discourse)\./.test(host);
+  } catch {
+    return false;
+  }
+}
+
+function forumName(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    if (host.endsWith("reddit.com")) {
+      const m = u.pathname.match(/^\/r\/([^/]+)/);
+      return m ? `r/${m[1]}` : "Reddit";
+    }
+    return host;
+  } catch {
+    return "";
+  }
+}
+
+// Brave-style "Discussions": forum and Q&A threads from the results, in one place.
+function DiscussionsBlock({ results }: { results: Result[] }) {
+  const { t } = useTranslation();
+  const threads = results.filter(r => isDiscussion(r.url)).slice(0, 4);
+  if (threads.length < 2) return null;
+  return (
+    <section className="max-w-2xl my-10 rounded-xl border border-white/[0.08]">
+      <h3 className="px-5 pt-4 pb-2 text-[13px] font-medium text-gray-400">{t("discussions_title")}</h3>
+      <ul className="divide-y divide-white/[0.05]">
+        {threads.map(r => (
+          <li key={r.url}>
+            <a href={r.url} className="block px-5 py-3 group" rel="noopener">
+              <span className="block text-[12px] text-gray-500">{forumName(r.url)}</span>
+              <span className="block text-[15px] text-blue-400 group-hover:underline truncate">{r.title}</span>
+              {r.snippet && <span className="block text-[13px] text-gray-400 line-clamp-2 mt-0.5">{r.snippet}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// No summary for greetings or 1-2 letter queries ("sa", "hi"): there's nothing to summarise.
+const NO_SUMMARY = new Set(["sa", "as", "selam", "merhaba", "slm", "mrb", "hi", "hello", "hey", "naber", "nbr", "test", "deneme"]);
+const wantsSummary = (q: string) => !!q && q.replace(/[^\p{L}\p{N}]/gu, "").length >= 3 && !NO_SUMMARY.has(q.trim().toLowerCase());
+
+const factKey = (label: string) => `kp_fact_${label.toLowerCase().replace(/\s+/g, "_")}`;
+// Postgres JSONB doesn't keep key order, so the display order lives here.
+const FACT_ORDER = ["Born", "Died", "Education", "Spouse", "Occupation", "Notable Works", "Political Party", "Children", "Siblings", "Grandchildren"];
+const orderedFacts = (facts?: Record<string, string[]>) =>
+  (Object.entries(facts || {}) as [string, string[]][])
+    .filter(([, v]) => Array.isArray(v) && v.length)
+    .sort(([a], [b]) => (FACT_ORDER.indexOf(a) + 100) % 100 - (FACT_ORDER.indexOf(b) + 100) % 100);
+
+// Top-of-page entity block (Google-style): name, short description, a strip of
+// images and the key facts as cards. Only rendered when the data arrives with
+// the results themselves, so it never pushes the page down afterwards.
+function topIfPortrait(img: HTMLImageElement) {
+  if (img.naturalHeight > img.naturalWidth * 1.05) img.style.objectPosition = "center top";
+}
+
+function EntityHeader({ data, query }: { data: KnowledgePanelData; query: string }) {
+  const { t } = useTranslation();
+  // Pictures come with the search response (chosen on the server), so the
+  // collage is complete in the first frame. A picture that fails to load is
+  // replaced by the next spare instead of leaving a hole.
+  const [failed, setFailed] = useState<Set<string>>(new Set());
+  const candidates = (data.images && data.images.length ? data.images : [data.image_url]).filter((u): u is string => !!u);
+  const facts = orderedFacts(data.facts).slice(0, 4);
+  const label = (k: string) => {
+    const tr = t(factKey(k));
+    return tr === factKey(k) ? k : tr;
+  };
+  const tiles = candidates.filter((u, i, arr) => arr.indexOf(u) === i && !failed.has(u)).slice(0, 5);
+
+  return (
+    <section className="mb-10">
+      <h1 className="text-[28px] leading-tight font-semibold text-white">{data.title}</h1>
+      {data.subtitle && <p className="text-[14px] text-gray-400 mt-1 first-letter:uppercase">{data.subtitle}</p>}
+      {/* Pictures span the results column; the facts sit right above the side panel
+          (same 480px column), so the block covers the full width like Google's. */}
+      <div className="mt-5 grid gap-3 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_480px] lg:gap-12">
+        {tiles.length > 0 && (
+          <Link href={`/search?q=${encodeURIComponent(query)}&tab=images`} aria-label={t("kp_more_images")}
+            className={clsx("grid gap-1 rounded-2xl overflow-hidden h-[260px] bg-white/5",
+              tiles.length >= 5 ? "grid-cols-4 grid-rows-2" : tiles.length >= 3 ? "grid-cols-3 grid-rows-2" : "grid-cols-2")}>
+            {tiles.map((src, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={src} src={src} alt="" loading="eager" decoding="async" draggable={false}
+                onError={() => setFailed(prev => new Set(prev).add(src))}
+                // Portrait photos (people) are cropped from the top, so the head stays in the
+                // tile; set before the decoded picture is painted, so nothing shifts.
+                onLoad={e => topIfPortrait(e.currentTarget)}
+                ref={img => { if (img?.complete) topIfPortrait(img); }}
+                className={clsx("w-full h-full object-cover", i === 0 && tiles.length >= 3 && "col-span-2 row-span-2",
+                  tiles.length === 1 && "col-span-2")} />
+            ))}
+          </Link>
+        )}
+        {facts.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 content-start">
+            {facts.map(([k, v]) => (
+              <div key={k} className="rounded-2xl bg-white/[0.04] border border-white/[0.06] px-4 py-3 min-h-[124px]">
+                <div className="text-[12px] text-gray-400 mb-1.5">{label(k)}</div>
+                <div className="text-[15px] leading-snug text-gray-100 line-clamp-3">{v.slice(0, 2).join(", ")}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// Featured snippet: a paragraph from a page that answers the question, then its source.
+function FeaturedSnippet({ data, query }: { data: FeaturedData; query: string }) {
+  const { t } = useTranslation();
+  let host = "";
+  try { host = new URL(data.url).hostname.replace(/^www\./, ""); } catch { }
+  return (
+    <section className="max-w-2xl mb-10 pb-8 border-b border-white/[0.07]">
+      <p className="text-[16px] leading-[1.65] text-gray-100">
+        <HighlightedText text={data.text} highlight={query} />
+      </p>
+      <a href={data.url} className="group mt-4 flex items-center gap-3" rel="noopener">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`${API.favicon}?url=${encodeURIComponent(host)}`} alt="" className="w-5 h-5 rounded" />
+        <span className="min-w-0">
+          <span className="block text-[12px] text-gray-400 truncate">{t("featured_from")} · {host}</span>
+          <span className="block text-[17px] text-blue-400 group-hover:underline truncate">{data.title || host}</span>
+        </span>
+      </a>
+    </section>
+  );
 }
 
 // Knowledge Panel Component
-function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
+// hideImage: the entity block above already shows the pictures, so the side
+// panel only carries the "About" text and the facts (no repeated photo).
+function KnowledgePanel({ data, hideImage = false }: { data: KnowledgePanelData | null; hideImage?: boolean }) {
   const { t, isRtl } = useTranslation();
   const [openInNewTab, setOpenInNewTab] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
@@ -116,7 +296,11 @@ function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
 
   if (!data) return null;
   const facts = data.facts && typeof data.facts === 'object' ? data.facts : {};
-  const factEntries = Object.entries(facts) as [string, string[]][];
+  const factEntries = orderedFacts(facts);
+  const factLabel = (k: string) => {
+    const tr = t(factKey(k));
+    return tr === factKey(k) ? k : tr;
+  };
 
   return (
     <motion.div
@@ -126,7 +310,7 @@ function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
       dir={isRtl ? "rtl" : "ltr"}
     >
       <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl sticky top-32">
-        {!dataSaver && data.image_url && (
+        {!dataSaver && !hideImage && data.image_url && (
           <div className="relative aspect-[11/10.4] w-full bg-[#1a1a1a] overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -191,10 +375,10 @@ function KnowledgePanel({ data }: { data: KnowledgePanelData | null }) {
                 {factEntries
                   .map(([label, values]) => (
                     <div key={label} className="flex flex-col sm:flex-row gap-1 sm:gap-3 py-3 items-baseline">
-                      <span className="text-[12px] text-gray-500 font-bold sm:font-medium shrink-0 w-full sm:w-[110px] uppercase sm:normal-case tracking-wider sm:tracking-normal">{label}</span>
+                      <span className="text-[12px] text-gray-500 font-bold sm:font-medium shrink-0 w-full sm:w-[110px] uppercase sm:normal-case tracking-wider sm:tracking-normal">{factLabel(label)}</span>
                       <div className="flex flex-wrap gap-x-1.5 gap-y-1 text-[13px] text-[#dadce0] font-normal leading-snug">
                         {values.map((v, i) => {
-                          const isDate = /^\d{4}-\d{2}-\d{2}$|^\d{4}$|[a-zA-Z]+\s\d{1,2},?\s\d{4}/.test(v);
+                          const isDate = /\d{4}/.test(v) && !/[a-zA-ZçğıöşüÇĞİÖŞÜ]{3,}\s*\(/.test(v) ? /^\d{1,2}?\s?\S*\s?\d{4}/.test(v) || /^\d{4}/.test(v) : false;
                           return (
                             <span key={i}>
                               {isDate ? (
@@ -270,43 +454,24 @@ function normalizeUrl(url: string): string {
   }
 }
 
-function raceFaviconImages(hostname: string): Promise<string> {
-  const providers = [
-    `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`,
-    `https://icon.horse/icon/${hostname}`,
-    `https://favicon.im/${hostname}`,
-  ];
-  const fallback = `https://${hostname}/favicon.ico`;
+// Removed race mechanism - using backend API directly
 
-  return new Promise<string>((resolve) => {
-    let resolved = false;
-    const cleanup = () => { imgs.forEach(i => { i.onload = null; i.onerror = null; i.src = ""; }); };
-
-    const imgs = providers.map((url) => {
-      const img = document.createElement("img");
-      img.onload = () => {
-        if (!resolved) { resolved = true; cleanup(); resolve(url); }
-      };
-      img.onerror = () => {};
-      img.src = url;
-      return img;
-    });
-
-    let errors = 0;
-    imgs.forEach((img) => {
-      img.onerror = () => {
-        errors++;
-        if (errors >= providers.length && !resolved) {
-          resolved = true;
-          cleanup();
-          resolve(fallback);
-        }
-      };
-    });
-  });
+// Safely parse root domain / clean hostname from URL
+function safeGetCleanHostname(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '');
+    return host;
+  } catch {
+    try {
+      const hostname = (url.split('/')[2] || url).split(/[›\s]/)[0];
+      return hostname.replace(/^www\./i, '');
+    } catch {
+      return url.replace(/^www\./i, '');
+    }
+  }
 }
 
-// Safely parse hostname from URL
+// Safely parse raw hostname from URL
 function safeGetHostname(url: string): string {
   try {
     return new URL(url).hostname;
@@ -335,98 +500,78 @@ function safeGetOrigin(url: string): string {
   }
 }
 
-// Favicon component with race-to-fastest multi-provider strategy
+// Favicon component — tüm yük backend /api/favicon üzerinde
 function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: {
   pageUrl: string,
-  dbFaviconUrl: string,
+  dbFaviconUrl?: string,
   onColorFound?: (color: string | null) => void,
   onStatusChange?: (failed: boolean) => void
 }) {
-  const [src, setSrc] = useState("");
-  const hostname = safeGetHostname(pageUrl);
+  const cleanHostname = safeGetCleanHostname(pageUrl);
+  // One icon URL per host (not per page): the browser cache then serves every
+  // result from the same site, across searches, without a request.
+  const getSanitizedSrc = (rawSrc?: string) => {
+    if (!rawSrc || rawSrc.startsWith("http://") || rawSrc.startsWith("https://")) {
+      return `${API.favicon}?url=${encodeURIComponent(cleanHostname || pageUrl)}`;
+    }
+    return rawSrc;
+  };
+  const [src, setSrc] = useState(getSanitizedSrc(dbFaviconUrl));
+  const [isFailed, setIsFailed] = useState(false);
 
   useEffect(() => {
-    const normalizedUrl = normalizeUrl(pageUrl);
-    const cacheKey = `favicon_${normalizedUrl}`;
+    setSrc(getSanitizedSrc(dbFaviconUrl));
+    setIsFailed(false);
+  }, [pageUrl, dbFaviconUrl]);
+
+  useEffect(() => {
+    const normalizedUrl = cleanHostname || normalizeUrl(pageUrl);
     const colorKey = `favicon_color_${normalizedUrl}`;
     let cancelled = false;
-    let ourSystemResolved = false;
 
-    // 1. INSTANT: localStorage cache
     try {
-      const cached = localStorage.getItem(cacheKey);
       const cachedColor = localStorage.getItem(colorKey);
-      if (cached) {
-        setSrc(cached);
-        if (cachedColor) onColorFound?.(cachedColor);
-        return () => { cancelled = true; };
+      if (cachedColor) {
+        onColorFound?.(cachedColor);
+        return;
       }
     } catch { }
 
-    // 2. INSTANT: DB favicon from backend (if present)
-    if (dbFaviconUrl) {
-      const initial = dbFaviconUrl.startsWith('http://')
-        ? dbFaviconUrl.replace('http://', 'https://')
-        : dbFaviconUrl;
-      setSrc(initial);
-    }
-
-    // 3. RACE: External Providers
-    const fallback = dbFaviconUrl || `https://${hostname}/favicon.ico`;
-    raceFaviconImages(hostname)
-      .then(winner => {
-        if (cancelled || ourSystemResolved) return;
-        setSrc(winner);
-        // Do NOT cache the external winner immediately, wait for our system
-      })
-      .catch(() => {
-        if (cancelled || ourSystemResolved) return;
-        if (!src) setSrc(fallback);
-      });
-
-    // 4. OUR SYSTEM: Fetch from our backend
     fetch(`${API.faviconColor}?url=${encodeURIComponent(normalizedUrl)}`)
-      .then(res => res.ok ? res.json() : null)
+      .then(async res => {
+        if (!res.ok) return null;
+        const text = await res.text();
+        try {
+          return JSON.parse(text);
+        } catch {
+          return null;
+        }
+      })
       .then(data => {
         if (cancelled || !data) return;
         if (data.color) {
           onColorFound?.(data.color);
-          try {
-            localStorage.setItem(colorKey, data.color);
-          } catch { }
-        }
-        if (data.url) {
-          ourSystemResolved = true; // Our system won
-          setSrc(data.url);
-          try {
-            localStorage.setItem(cacheKey, data.url);
-          } catch { }
+          try { localStorage.setItem(colorKey, data.color); } catch { }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageUrl, dbFaviconUrl, onColorFound]);
+  }, [pageUrl, onColorFound]);
 
   const handleError = () => {
-    if (src.includes('proxy=true') || src.includes('favicon.im') || src.includes('icon.horse') || src.includes('google.com/s2')) {
-      const fallback = `https://${hostname}/favicon.ico`;
-      setSrc(fallback);
-      return;
-    }
-    const proxySrc = `${API.favicon}?url=${encodeURIComponent(src)}&proxy=true`;
-    setSrc(proxySrc);
+    setIsFailed(true);
+    onStatusChange?.(true);
   };
 
   useEffect(() => {
     onStatusChange?.(false);
-  }, [onStatusChange]);
+  }, [pageUrl, onStatusChange]);
 
-  if (!src) {
+  if (isFailed || !src) {
     return (
       <span className="text-[10px] font-bold text-gray-400 uppercase flex items-center justify-center w-4 h-4">
-        {hostname.charAt(0)}
+        {cleanHostname.charAt(0)}
       </span>
     );
   }
@@ -437,7 +582,6 @@ function SearchFavicon({ pageUrl, dbFaviconUrl, onColorFound, onStatusChange }: 
       src={src}
       alt=""
       className="w-4 h-4 object-contain"
-      crossOrigin="anonymous"
       onError={handleError}
     />
   );
@@ -449,14 +593,14 @@ function formatBreadcrumb(url: string): string {
     const urlObj = new URL(url);
     const hostname = urlObj.hostname.replace('www.', '');
     const path = urlObj.pathname;
-    
+
     if (path === '/' || path === '') {
       return hostname;
     }
-    
+
     // Split path into segments
     const segments = path.split('/').filter(s => s);
-    
+
     // Process each segment
     const processedSegments = segments.map(segment => {
       // If segment is too long, truncate it
@@ -465,7 +609,7 @@ function formatBreadcrumb(url: string): string {
       }
       return segment;
     });
-    
+
     // Join with " > " separator
     return `${hostname} > ${processedSegments.join(' > ')}`;
   } catch {
@@ -476,10 +620,6 @@ function formatBreadcrumb(url: string): string {
 // Result card component
 function ResultCard({ result, query }: { result: Result, query: string }) {
   const { t, isRtl } = useTranslation();
-  let faviconUrl = result.favicon_url || `${safeGetOrigin(result.url)}/favicon.ico`;
-  if (faviconUrl.startsWith('http://')) {
-    faviconUrl = faviconUrl.replace('http://', 'https://');
-  }
   const hostname = safeGetHostname(result.url).replace('www.', '');
   const breadcrumb = formatBreadcrumb(result.url);
 
@@ -508,7 +648,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
       const validClicks = clicks.filter((t: number) => t > threeDaysAgo);
       setVisitCount(validClicks.length);
     } catch { }
-    
+
     // Yükleme sırasında Blocked listesini kontrol et
     const blockedList = JSON.parse(localStorage.getItem("rover_blocked_sites") || "[]");
     if (blockedList.includes(hostname)) {
@@ -524,7 +664,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     setRanking(newRank as 'normal' | 'blocked' | 'downvoted' | 'shielded' | 'pinned' | 'upvoted');
     localStorage.setItem(`rover_ranking_${hostname}`, newRank);
     window.dispatchEvent(new CustomEvent('roverRankingUpdated', { detail: { hostname, ranking: newRank } }));
-    
+
     if (newRank === 'blocked') {
       setIsHidden(true);
       const blockedList = JSON.parse(localStorage.getItem("rover_blocked_sites") || "[]");
@@ -537,7 +677,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
 
   useEffect(() => {
     const handleSync = (e: Event) => {
-      const customEvent = e as CustomEvent<{hostname: string, ranking: 'normal' | 'blocked' | 'downvoted' | 'shielded' | 'pinned' | 'upvoted'}>;
+      const customEvent = e as CustomEvent<{ hostname: string, ranking: 'normal' | 'blocked' | 'downvoted' | 'shielded' | 'pinned' | 'upvoted' }>;
       if (customEvent.detail?.hostname === hostname) {
         setRanking(customEvent.detail.ranking);
         if (customEvent.detail.ranking === 'blocked') setIsHidden(true);
@@ -555,7 +695,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     speed: 'Analyzing...',
     https: result.url.startsWith('https://')
   });
-  
+
   const [hasFetchedAttributes, setHasFetchedAttributes] = useState(false);
   const [hasReportedAi, setHasReportedAi] = useState(false);
   const [reportCount, setReportCount] = useState(0);
@@ -568,7 +708,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     const newAction = hasReportedAi ? 'undo' : 'report';
     setHasReportedAi(!hasReportedAi);
     setReportCount(prev => hasReportedAi ? Math.max(0, prev - 1) : prev + 1);
-    
+
     if (newAction === 'report') {
       localStorage.setItem(`rover_ai_report_${result.url}`, 'true');
     } else {
@@ -588,61 +728,61 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
 
   useEffect(() => {
     if (showShieldMenu && !hasFetchedAttributes) {
-        const fetchRealData = async () => {
-            console.log("Shield Menu: Starting to fetch data for URL:", result.url);
-            try {
-                const reqUrl = `/shield?url=${encodeURIComponent(result.url)}`;
-                console.log("Shield Menu: Sending request to:", reqUrl);
-                
-                const res = await fetch(reqUrl);
-                console.log("Shield Menu: Received response status:", res.status, res.statusText);
-                
-                if (res.ok) {
-                    const data = await res.json();
-                    console.log("Shield Menu: Successfully parsed JSON data:", data);
-                    setSiteAttributes({
-                        language: data.language || 'Unknown',
-                        date: data.date || 'Data unavailable',
-                        ads: data.ads || 'None detected',
-                        adsColor: data.ads?.includes('None') ? 'text-green-500' : 'text-yellow-500',
-                        speed: data.speed || 'Unknown',
-                        https: data.https
-                    });
-                } else {
-                    const errorText = await res.text();
-                    console.error("Shield Menu: API returned error status. Body:", errorText);
-                    setSiteAttributes(prev => ({
-                        ...prev,
-                        language: 'Unknown',
-                        date: 'Unavailable',
-                        ads: 'Unavailable',
-                        speed: 'Unavailable'
-                    }));
-                }
-                
-                try {
-                    const countRes = await fetch(`/api/ai-report?url=${encodeURIComponent(result.url)}`);
-                    if (countRes.ok) {
-                        const countData = await countRes.json();
-                        setReportCount(countData.report_count || 0);
-                    }
-                } catch (e) {
-                    console.error("Shield Menu: Failed to fetch report count", e);
-                }
-            } catch (error) {
-                console.error("Shield Menu: Network or Fetch exception occurred:", error);
-                setSiteAttributes(prev => ({
-                    ...prev,
-                    language: 'Error',
-                    date: 'Error',
-                    ads: 'Error',
-                    speed: 'Error'
-                }));
-            } finally {
-                setHasFetchedAttributes(true);
+      const fetchRealData = async () => {
+        console.log("Shield Menu: Starting to fetch data for URL:", result.url);
+        try {
+          const reqUrl = `/shield?url=${encodeURIComponent(result.url)}`;
+          console.log("Shield Menu: Sending request to:", reqUrl);
+
+          const res = await fetch(reqUrl);
+          console.log("Shield Menu: Received response status:", res.status, res.statusText);
+
+          if (res.ok) {
+            const data = await res.json();
+            console.log("Shield Menu: Successfully parsed JSON data:", data);
+            setSiteAttributes({
+              language: data.language || 'Unknown',
+              date: data.date || 'Data unavailable',
+              ads: data.ads || 'None detected',
+              adsColor: data.ads?.includes('None') ? 'text-green-500' : 'text-yellow-500',
+              speed: data.speed || 'Unknown',
+              https: data.https
+            });
+          } else {
+            const errorText = await res.text();
+            console.error("Shield Menu: API returned error status. Body:", errorText);
+            setSiteAttributes(prev => ({
+              ...prev,
+              language: 'Unknown',
+              date: 'Unavailable',
+              ads: 'Unavailable',
+              speed: 'Unavailable'
+            }));
+          }
+
+          try {
+            const countRes = await fetch(`/api/ai-report?url=${encodeURIComponent(result.url)}`);
+            if (countRes.ok) {
+              const countData = await countRes.json();
+              setReportCount(countData.report_count || 0);
             }
-        };
-        fetchRealData();
+          } catch (e) {
+            console.error("Shield Menu: Failed to fetch report count", e);
+          }
+        } catch (error) {
+          console.error("Shield Menu: Network or Fetch exception occurred:", error);
+          setSiteAttributes(prev => ({
+            ...prev,
+            language: 'Error',
+            date: 'Error',
+            ads: 'Error',
+            speed: 'Error'
+          }));
+        } finally {
+          setHasFetchedAttributes(true);
+        }
+      };
+      fetchRealData();
     }
   }, [showShieldMenu, hasFetchedAttributes, result.url]);
 
@@ -654,11 +794,11 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     try {
       const qUrl = encodeURIComponent(`Briefly summarize the main purpose of this website in 2-3 sentences based on its URL: ${result.url}`);
       const res = await fetch(`${API.ai}?q=${qUrl}`);
-      
+
       if (!res.ok) throw new Error("Failed");
       const reader = res.body?.getReader();
       if (!reader) throw new Error("No reader");
-      
+
       const decoder = new TextDecoder();
       while (true) {
         const { done, value } = await reader.read();
@@ -705,9 +845,9 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
   const handleMouseEnter = () => {
     if (settings?.prefetchLinks !== false && !prefetched) {
       setPrefetched(true);
-      
+
       console.log("[Prefetch] " + result.url);
-      
+
       const link = document.createElement("link");
       link.rel = "prefetch";
       link.href = result.url;
@@ -715,20 +855,21 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
     }
   };
 
-  const sSnippet = settings?.snippetStyle || "normal";
-  const sFavicon = settings?.faviconStyle || "normal";
-  const sUrl = settings?.urlStyle || "breadcrumb";
-  const sLink = settings?.linkUnderlineStyle || "hover";
-  const sSep = settings?.resultSeparatorStyle || "hidden";
+  const sSnippet = settings?.snippetStyle;
+  const sFavicon = settings?.faviconStyle;
+  const sUrl = settings?.urlStyle;
+  const sLink = settings?.linkUnderlineStyle;
+  const sSep = settings?.resultSeparatorStyle;
 
   return (
     <motion.div
       onMouseEnter={handleMouseEnter}
       className={clsx(
-        "group max-w-2xl search-result-item",
-        sSep === "hidden" ? "mb-12 px-4 sm:px-0" : "",
-        sSep === "line" ? "border-b border-white/10 pb-8 mb-8 px-4 sm:px-0" : "",
-        sSep === "box" ? "bg-white/5 border border-white/10 p-5 rounded-2xl mb-8 mx-4 sm:mx-0" : ""
+        "group max-w-2xl search-result-item pb-8 mx-4 sm:mx-0 relative",
+        // Desktop'ta ayara göre göster
+        sSep === "line" && "md:border-b-[2px] md:border-[#3d3d3d] md:mb-8",
+        sSep === "hidden" && "md:border-none",
+        sSep === "box" && "md:bg-white/5 md:border md:border-white/10 md:p-5 md:rounded-2xl md:mb-8"
       )}
     >
       <div className={clsx("flex flex-col lg:flex-row gap-8 lg:gap-14", isRtl && "flex-row-reverse")}>
@@ -744,7 +885,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
                     backgroundColor: (cardColor && isIconFailed) ? `color-mix(in srgb, ${cardColor}, transparent calc(100% - var(--shortcut-opacity)))` : 'rgba(128, 128, 128, 0.05)'
                   } as React.CSSProperties}
                 >
-                  <SearchFavicon pageUrl={result.url} dbFaviconUrl={faviconUrl} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
+                  <SearchFavicon pageUrl={result.url} dbFaviconUrl={result.favicon || undefined} onColorFound={setCardColor} onStatusChange={setIsIconFailed} />
                 </div>
               )}
               <div className="flex flex-col overflow-hidden">
@@ -769,7 +910,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
                   <EyeOff className="w-4 h-4" />
                 </a>
               )}
-              <a 
+              <a
                 href={`/translate?url=${encodeURIComponent(result.url)}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -780,23 +921,23 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
               </a>
 
               <div className="relative">
-                <button 
+                <button
                   onClick={() => setShowShieldMenu(!showShieldMenu)}
                   title="Site Bilgisi"
                   className={clsx(
-                    "p-1.5 rounded-md transition-colors", 
+                    "p-1.5 rounded-md transition-colors",
                     ranking === 'pinned' ? "text-yellow-400 hover:bg-yellow-400/10" :
-                    ranking === 'blocked' ? "text-red-400 hover:bg-red-400/10" :
-                    ranking === 'downvoted' ? "text-orange-400 hover:bg-orange-400/10" :
-                    ranking === 'upvoted' ? "text-blue-400 hover:bg-blue-400/10" :
-                    "text-gray-400 hover:text-white hover:bg-white/10"
+                      ranking === 'blocked' ? "text-red-400 hover:bg-red-400/10" :
+                        ranking === 'downvoted' ? "text-orange-400 hover:bg-orange-400/10" :
+                          ranking === 'upvoted' ? "text-blue-400 hover:bg-blue-400/10" :
+                            "text-gray-400 hover:text-white hover:bg-white/10"
                   )}
                 >
                   {ranking === 'pinned' ? <Pin className="w-4 h-4" /> :
-                   ranking === 'blocked' ? <ShieldBan className="w-4 h-4" /> :
-                   ranking === 'downvoted' ? <ArrowDownCircle className="w-4 h-4" /> :
-                   ranking === 'upvoted' ? <ArrowUpCircle className="w-4 h-4" /> :
-                   <Shield className="w-4 h-4" />}
+                    ranking === 'blocked' ? <ShieldBan className="w-4 h-4" /> :
+                      ranking === 'downvoted' ? <ArrowDownCircle className="w-4 h-4" /> :
+                        ranking === 'upvoted' ? <ArrowUpCircle className="w-4 h-4" /> :
+                          <Shield className="w-4 h-4" />}
                 </button>
                 {showShieldMenu && (
                   <div className="absolute top-full right-0 mt-2 w-80 bg-[#1e1e1e] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden text-left" onMouseLeave={() => setShowShieldMenu(false)}>
@@ -853,12 +994,12 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
                           {t('shield_report_ai')}
                         </span>
                         <div className="flex items-center gap-3">
-                          <button 
+                          <button
                             onClick={handleAiReport}
                             className={clsx(
                               "px-4 py-1.5 border rounded-full text-xs font-medium transition-all",
-                              hasReportedAi 
-                                ? "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20" 
+                              hasReportedAi
+                                ? "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20"
                                 : "border-white/20 text-gray-300 hover:bg-white/5"
                             )}
                           >
@@ -866,8 +1007,8 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
                           </button>
                           {reportCount > 0 && (
                             <span className="text-[10px] text-gray-500 font-medium">
-                              {reportCount > 1 
-                                ? t('shield_users_reported').replace('{count}', reportCount.toString()) 
+                              {reportCount > 1
+                                ? t('shield_users_reported').replace('{count}', reportCount.toString())
                                 : t('shield_user_reported').replace('{count}', reportCount.toString())}
                             </span>
                           )}
@@ -917,7 +1058,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
               </div>
 
               <div className="relative">
-                <button 
+                <button
                   onClick={() => setShowDotMenu(!showDotMenu)}
                   className="p-1.5 text-gray-400 hover:text-white rounded-md hover:bg-white/10 transition-colors"
                 >
@@ -949,7 +1090,7 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
 
           <div className="flex items-center flex-wrap gap-3 mb-2">
             <a
-              href={result.url}
+              href={applyRedirects(result.url, settings?.urlRedirects)}
               target={openInNewTab ? "_blank" : "_self"}
               rel="noopener noreferrer"
               onClick={trackClick}
@@ -976,6 +1117,25 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
             )}>
               <HighlightedText text={result.snippet} highlight={query} />
             </p>
+          )}
+
+          {result.sitelinks && result.sitelinks.length > 0 && (
+            <div className="mt-4 ml-1 sm:ml-4 border-t border-white/[0.07]">
+              {result.sitelinks.map(link => (
+                <a key={link.url} href={applyRedirects(link.url, settings?.urlRedirects)}
+                  target={openInNewTab ? "_blank" : "_self"} rel="noopener noreferrer"
+                  className="group/sl flex items-center gap-4 py-3 border-b border-white/[0.07]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] text-blue-400 group-hover/sl:underline truncate">{link.title}</span>
+                    {link.snippet && <span className="block text-[13px] text-gray-400 truncate mt-0.5">{link.snippet}</span>}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+                </a>
+              ))}
+              <Link href={`/search?q=${encodeURIComponent(`site:${hostname} ${query}`)}`} className="inline-block mt-3 text-[13px] text-blue-400 hover:underline">
+                {t("sitelinks_more", { host: hostname })}
+              </Link>
+            </div>
           )}
 
           {settings?.anonymousViewPosition !== 'header' && (
@@ -1046,7 +1206,17 @@ function RelatedSearches({ query }: { query: string }) {
 
         while (true) {
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done) {
+            if (buffer.trim()) {
+              try {
+                const parsed = JSON.parse(buffer.trim());
+                if (parsed.data && Array.isArray(parsed.data)) {
+                  setRelated(parsed.data.slice(0, 6));
+                }
+              } catch { }
+            }
+            break;
+          }
 
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split('\n');
@@ -1151,14 +1321,20 @@ interface AllResultsProps {
   hasFetched: boolean;
   showTranslationIntent?: boolean;
   settings: UserSettings;
+  metasearch?: boolean;
+  knowledge?: KnowledgePanelData | null;
+  featured?: FeaturedData | null;
+  paa?: { question: string; answer: string; url: string; title: string }[];
 }
 
 // All Results (web search)
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData, settings }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
-  const { t } = useTranslation();
+function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData, settings, metasearch, knowledge, featured, paa }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
+  const { t, lang } = useTranslation();
   const [aiResponse, setAiResponse] = useState<string | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSources, setAiSources] = useState<{ url: string; title: string; host: string }[]>([]);
+  // Starts as loading when there's a query, so the summary's space exists in the very first frame.
+  const [aiLoading, setAiLoading] = useState(() => wantsSummary(q));
   const [showFullAi, setShowFullAi] = useState(false);
   const [knowledgePanel, setKnowledgePanel] = useState<KnowledgePanelData | null>(null);
   const [dictionaryPanel, setDictionaryPanel] = useState<DictionaryPanel | null>(null);
@@ -1179,7 +1355,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
   const sortedResults = useMemo(() => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const _trigger = rankingUpdates;
-    
+
     return [...results].filter(r => {
       try {
         const h = new URL(r.url).hostname.replace('www.', '');
@@ -1191,7 +1367,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
         const hB = new URL(b.url).hostname.replace('www.', '');
         const rankA = localStorage.getItem(`rover_ranking_${hA}`) || 'normal';
         const rankB = localStorage.getItem(`rover_ranking_${hB}`) || 'normal';
-        
+
         const scoreMap: Record<string, number> = {
           'pinned': 3,
           'upvoted': 2,
@@ -1200,7 +1376,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
           'downvoted': -1,
           'blocked': -99
         };
-        
+
         return (scoreMap[rankB] ?? 0) - (scoreMap[rankA] ?? 0);
       } catch { return 0; }
     });
@@ -1246,85 +1422,106 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
     setTargetLang("");
     setTranslatedWord("");
 
+    // The summary box is part of the first paint: its space is reserved right
+    // away (skeleton) and the text streams into it, so nothing gets pushed down
+    // later. It only disappears in the rare case that a dictionary entry takes
+    // its place or no model answers.
+    const aiAbort = new AbortController();
+    let aiWanted = !!settings?.enableAiAnswers && wantsSummary(q) && !(settings?.enableSmartTranslation !== false && translateInfo.isIntent);
+
     const fetchAiOverview = async () => {
-      if (!active) return;
-      const mem = aiSharedMemory.get(q.trim().toLowerCase());
-      if (mem && mem.response && !aiLoading) {
+      const key = `${lang}|${q.trim().toLowerCase()}`;
+      const mem = aiSharedMemory.get(key);
+      if (mem && mem.response && mem.isComplete) {
         setAiResponse(mem.response);
+        setAiLoading(false);
         return;
       }
-
-      if (aiLoading) return;
-      setAiLoading(true);
       setAiResponse("");
-
+      setAiSources([]);
+      setAiLoading(true);
+      let full = "";
       try {
         const toneParam = settings?.aiTone || "Dengeli";
-        const res = await fetch(`${API.ai}?q=${encodeURIComponent(q)}&tone=${encodeURIComponent(toneParam)}`);
-        if (!active) return;
-        if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
-          setAiLoading(false);
-          return;
-        }
+        let region = "global";
+        try { region = JSON.parse(localStorage.getItem("rover_settings") || "{}").region || "global"; } catch { }
+        const res = await fetch(`${API.ai}?q=${encodeURIComponent(q)}&tone=${encodeURIComponent(toneParam)}&lang=${lang}&region=${region}&sources=1`, { signal: aiAbort.signal });
+        if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return;
         const reader = res.body?.getReader();
-        if (!reader) { setAiLoading(false); return; }
+        if (!reader) return;
         const decoder = new TextDecoder();
-        let full = "";
+        let raw = "";
+        let gotSources = false;
         while (true) {
           const { done, value } = await reader.read();
-          if (done || !active) break;
-          full += decoder.decode(value, { stream: true });
-          aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: false });
-          if (settings?.aiTypingEffect !== false) {
-            setAiResponse(full);
+          if (done || !active || !aiWanted) break;
+          raw += decoder.decode(value, { stream: true });
+          // First line: the results the summary is written from (shown as source chips).
+          if (!gotSources) {
+            const nl = raw.indexOf("\n");
+            if (nl === -1) continue;
+            try { setAiSources(JSON.parse(raw.slice(0, nl)).sources || []); } catch { setAiSources([]); }
+            raw = raw.slice(nl + 1);
+            gotSources = true;
           }
+          full = raw;
+          aiSharedMemory.set(key, { response: full, history: [], isComplete: false });
+          if (settings?.aiTypingEffect !== false) setAiResponse(full);
         }
-        aiSharedMemory.set(q.trim().toLowerCase(), { response: full, history: [], isComplete: true });
-        if (settings?.aiTypingEffect === false) {
+        if (full.trim()) {
+          aiSharedMemory.set(key, { response: full, history: [], isComplete: true });
           setAiResponse(full);
         }
       } catch { } finally {
-        if (active) setAiLoading(false);
+        if (active) {
+          setAiLoading(false);
+          if (!full.trim()) setAiResponse(null);
+        }
       }
     };
 
     const fetchDictionary = async () => {
-      if (q.trim().split(/\s+/).length > 8) {
-        fetchAiOverview();
-        return;
-      }
-
+      if (q.trim().split(/\s+/).length > 3) return;
       try {
         const r = await fetch(`${API.dictionary}?q=${encodeURIComponent(q)}`);
         if (!active) return;
         if (r.ok) {
-          const dict = await r.json();
+          const text = await r.text();
+          let dict = null;
+          try { dict = JSON.parse(text); } catch { }
           if (dict && dict.word) {
+            // A dictionary entry takes the summary's place.
+            aiWanted = false;
+            aiAbort.abort();
+            setAiLoading(false);
+            setAiResponse(null);
             setDictionaryPanel(dict);
             const browserLang = navigator.language?.split("-")[0] || "en";
             if (dict.lang_code !== browserLang && LANG_NAME_MAP[browserLang]) {
               const tName = LANG_NAME_MAP[browserLang];
               setTargetLang(tName);
               fetch(`${API.translate}?q=${encodeURIComponent(dict.word)}&to=${encodeURIComponent(tName)}`)
-                .then(res => res.json())
-                .then(data => { if (active) setTranslatedWord(data.translation); })
+                .then(async res => {
+                  if (!res.ok) return null;
+                  const tText = await res.text();
+                  try { return JSON.parse(tText); } catch { return null; }
+                })
+                .then(data => { if (active && data) setTranslatedWord(data.translation); })
                 .catch(() => { });
             }
-            // DICTIONARY FOUND -> SUCCESS -> DO NOT FETCH AI
-            return;
           }
         }
       } catch { }
-
-      // IF NO DICTIONARY OR ERROR -> FETCH AI
-      if (active) fetchAiOverview();
     };
 
-    if (settings?.enableSmartTranslation !== false && translateInfo.isIntent) {
-      // Do nothing, the frontend TranslationWidget will handle this.
-    } else if (settings?.enableSmartTranslation === false) {
-      if (active) fetchAiOverview();
+    if (aiWanted) {
+      setAiLoading(true);
+      fetchAiOverview();
     } else {
+      setAiLoading(false);
+      setAiResponse(null);
+    }
+    if (settings?.enableSmartTranslation !== false && !translateInfo.isIntent) {
       fetchDictionary();
     }
 
@@ -1339,9 +1536,16 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
       setKpLoading(false);
     }
 
-    return () => { active = false; };
+    return () => { active = false; aiAbort.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
+
+  useEffect(() => {
+    if (knowledge) {
+      setKnowledgePanel(knowledge);
+      setKpLoading(false);
+    }
+  }, [knowledge]);
 
   return (
     <>
@@ -1349,6 +1553,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
         filters={ALL_FILTERS}
         total={stats.total}
         timeSecs={stats.time / 1000}
+        metasearch={metasearch}
       />
 
       {spellcheckData && spellcheckData.correction && (
@@ -1386,10 +1591,14 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row items-start lg:gap-12">
-        {/* Knowledge Panel - Moved up in DOM for selection order and mobile top placement */}
+      {settings.enableKnowledgePanels !== false && knowledge && pageParam === 1 && (
+        <EntityHeader data={knowledge} query={q} />
+      )}
+
+      <div className="flex flex-col lg:flex-row items-start lg:gap-12 overflow-x-hidden">
+        {/* Knowledge Panel - Hidden on mobile, visible on desktop */}
         {settings.enableKnowledgePanels && (
-          <div className="w-full lg:w-[480px] shrink-0 lg:order-2 mb-10 lg:mb-0">
+          <div className="hidden lg:block w-full lg:w-[480px] shrink-0 lg:order-2 mb-10 lg:mb-0">
             {kpLoading ? (
               <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl animate-pulse">
                 <div className="aspect-[11/10.4] w-full bg-white/5" />
@@ -1403,7 +1612,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                 </div>
               </div>
             ) : (
-              <KnowledgePanel data={knowledgePanel} />
+              <KnowledgePanel data={knowledgePanel} hideImage={!!knowledge && pageParam === 1} />
             )}
           </div>
         )}
@@ -1508,8 +1717,12 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                             setTargetLang(val);
                             if (val) {
                               fetch(`${API.translate}?q=${encodeURIComponent(dictionaryPanel.word)}&to=${encodeURIComponent(val)}`)
-                                .then(res => res.json())
-                                .then(data => { setTranslatedWord(data.translation); })
+                                .then(async res => {
+                                  if (!res.ok) return null;
+                                  const text = await res.text();
+                                  try { return JSON.parse(text); } catch { return null; }
+                                })
+                                .then(data => { if (data) setTranslatedWord(data.translation); })
                                 .catch(() => { });
                             } else {
                               setTranslatedWord("");
@@ -1544,78 +1757,85 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                 </motion.div>
               )}
 
-              {/* AI Overview */}
+              {/* AI Overview. Collapsed, the box has one fixed height whether it is
+                  loading or done, so nothing below it moves when the text arrives. */}
               {settings.enableAiAnswers && (aiLoading || aiResponse) && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="max-w-4xl mb-12"
-                >
-                  <div className="p-8 bg-gradient-to-br from-blue-900/10 to-purple-900/10 border border-blue-500/20 rounded-[32px] relative overflow-hidden shadow-2xl">
-                    <div className="flex items-center gap-3 mb-6 text-blue-400 font-medium">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/commandra-logo.png" alt={APP.aiName} className="w-6 h-6 rounded-md object-cover" />
-                      <span className="text-[10px] uppercase tracking-[0.2em] font-black">{t("ai_overview", { name: APP.aiName })}</span>
-                    </div>
-                    {aiLoading && (!aiResponse || aiResponse.length < 50) ? (
-                      <div className="space-y-4">
-                        {aiResponse ? (
-                          <div className="text-[#dadce0] text-[14px] leading-relaxed font-medium prose prose-invert max-w-none">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse}</ReactMarkdown>
-                            {aiLoading && (
-                              <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-blue-500 animate-pulse align-middle" />
-                            )}
-                          </div>
-                        ) : (
-                          <>
-                            <div className="h-4 w-full bg-white/5 rounded-lg animate-pulse" />
-                            <div className="h-4 w-5/6 bg-white/5 rounded-lg animate-pulse" />
-                            <div className="h-4 w-full bg-white/5 rounded-lg animate-pulse" />
-                          </>
-                        )}
-                        <div className="flex items-center gap-3 text-blue-400/60 mt-6">
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span className="text-[9px] font-bold uppercase tracking-widest">{t("ai_thinking", { name: APP.aiName })}</span>
-                        </div>
-                      </div>
-                    ) : (
+                <section className="max-w-4xl mb-10 rounded-2xl border border-white/[0.08] bg-white/[0.02]">
+                  <div className="px-6 pt-5 flex items-center gap-2.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/commandra-logo.png" alt="" draggable={false} className="w-5 h-5 rounded object-cover" />
+                    <span className="text-[13px] font-medium text-gray-300">{t("ai_overview", { name: APP.aiName })}</span>
+                    {aiLoading && <Loader2 className="w-3.5 h-3.5 text-gray-500 animate-spin ml-1" />}
+                  </div>
+                  <div
+                    style={{ WebkitMaskImage: !showFullAi ? "linear-gradient(to bottom, black 70%, transparent 100%)" : "none" }}
+                    className={clsx(
+                      "px-6 pt-3 text-[15px] leading-[1.7] text-gray-200 prose prose-invert max-w-none [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-1 [&_strong]:text-white overflow-hidden",
+                      showFullAi ? "max-h-[4000px] pb-2" : "h-[176px]"
+                    )}
+                  >
+                    {aiResponse ? (
                       <>
-                        <div
-                          style={{ WebkitMaskImage: !showFullAi && aiResponse && aiResponse.length > 300 ? "linear-gradient(to bottom, black 20%, transparent 100%)" : "none" }}
-                          className={`text-[#dadce0] text-[14px] leading-relaxed font-medium prose prose-invert max-w-none [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mb-1 [&_strong]:text-white [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-sm transition-all duration-300 relative overflow-hidden ${!showFullAi && aiResponse && aiResponse.length > 300 ? "max-h-[160px]" : "max-h-[4000px]"}`}
-                        >
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse || ""}</ReactMarkdown>
-                          {aiLoading && (
-                            <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-blue-500 animate-pulse align-middle" />
-                          )}
-                        </div>
-                        {aiResponse && aiResponse.length > 300 && (
-                          <button
-                            onClick={() => setShowFullAi(!showFullAi)}
-                            className="w-full py-3 mt-4 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white transition-all border border-transparent hover:border-white/10 flex justify-center items-center"
-                          >
-                            {showFullAi ? t("show_less") : t("show_more")}
-                          </button>
-                        )}
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{aiResponse}</ReactMarkdown>
+                        {aiLoading && <span className="inline-block w-[2px] h-[1.1em] ml-1 bg-gray-400 animate-pulse align-middle" />}
                       </>
+                    ) : (
+                      <div className="space-y-3 pt-1">
+                        <div className="h-3.5 w-full bg-white/[0.05] rounded animate-pulse" />
+                        <div className="h-3.5 w-11/12 bg-white/[0.05] rounded animate-pulse" />
+                        <div className="h-3.5 w-full bg-white/[0.05] rounded animate-pulse" />
+                        <div className="h-3.5 w-4/5 bg-white/[0.05] rounded animate-pulse" />
+                      </div>
                     )}
                   </div>
-                </motion.div>
+                  {/* Sources the summary was written from (the top results). */}
+                  <div className="px-6 pt-2 pb-4 flex flex-wrap items-center gap-2 min-h-[52px]">
+                    {aiSources.map(r => {
+                      const host = r.host || safeGetCleanHostname(r.url);
+                      return (
+                        <a key={host} href={r.url} rel="noopener" title={r.title}
+                          className="h-8 max-w-[200px] pl-1.5 pr-3 rounded-full border border-white/[0.08] hover:bg-white/[0.04] inline-flex items-center gap-2 text-[12px] text-gray-300">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={`${API.favicon}?url=${encodeURIComponent(host)}`} alt="" className="w-4 h-4 rounded-sm" />
+                          <span className="truncate">{host}</span>
+                        </a>
+                      );
+                    })}
+                    <button
+                      onClick={() => setShowFullAi(!showFullAi)}
+                      disabled={!aiResponse}
+                      className="ml-auto h-8 px-3 rounded-full text-[12px] text-gray-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-0"
+                    >
+                      {showFullAi ? t("show_less") : t("show_more")}
+                    </button>
+                  </div>
+                </section>
               )}
+
+              {featured?.text && pageParam === 1 && <FeaturedSnippet data={featured} query={q} />}
 
               {/* Search results */}
               {sortedResults.length > 0 ? (
-                <div className="space-y-16 max-w-2xl">
+                <div className="max-w-2xl">
                   {sortedResults.slice(0, 2).map((result, idx) => (
-                    <ResultCard key={idx} result={result} query={q} />
+                    <div key={idx}>
+                      <ResultCard result={result} query={q} />
+                      {/* Çizgi: sadece sonuçlar arasında */}
+                      {idx < 1 && <div className="md:hidden h-[8px] bg-[#0a0a0a] w-screen relative left-[50%] right-[50%] -mx-[50vw] my-8" />}
+                    </div>
                   ))}
 
-                  {settings?.enablePAA !== false && sortedResults.length > 0 && <PeopleAlsoAsk query={q} />}
+                  {settings?.enablePAA !== false && sortedResults.length > 0 && pageParam === 1 && <PeopleAlsoAsk query={q} initial={paa ?? []} />}
 
+                  <DiscussionsBlock results={sortedResults} />
                   {sortedResults.slice(2).map((result, idx) => (
-                    <ResultCard key={idx + 2} result={result} query={q} />
+                    <div key={idx + 2}>
+                      <ResultCard result={result} query={q} />
+                      {/* Çizgi: sadece sonuçlar arasında, son sonuçtan sonra yok */}
+                      {idx < sortedResults.slice(2).length - 1 && <div className="md:hidden h-[8px] bg-[#0a0a0a] w-screen relative left-[50%] right-[50%] -mx-[50vw] my-8" />}
+                    </div>
                   ))}
-                  {settings?.enablePAA !== false && <RelatedSearches query={q} />}
+                  <RelatedSearches query={q} />
                   {!settings?.infiniteScroll && (
                     <Pagination total={stats.total} query={q} currentPage={pageParam} />
                   )}
@@ -1660,6 +1880,10 @@ function SearchController() {
   const [videoLoading, setVideoLoading] = useState(!!q && activeTab === "videos");
   const [newsLoading, setNewsLoading] = useState(!!q && activeTab === "news");
   const [stats, setStats] = useState({ total: 0, time: 0, frontendTime: 0, timings: {} as Record<string, string> });
+  const [metaStatus, setMetaStatus] = useState<{ active: boolean } | null>(null);
+  const [searchKnowledge, setSearchKnowledge] = useState<KnowledgePanelData | null>(null);
+  const [featured, setFeatured] = useState<FeaturedData | null>(null);
+  const [searchPaa, setSearchPaa] = useState<{ question: string; answer: string; url: string; title: string }[]>([]);
   const [imageStats, setImageStats] = useState({ total: 0, time: 0 });
   const [videoStats, setVideoStats] = useState({ total: 0, time: 0 });
   const [newsStats, setNewsStats] = useState({ total: 0, time: 0 });
@@ -1669,9 +1893,45 @@ function SearchController() {
   const [, setTriggerRefetch] = useState(0);
 
   const [infinitePage, setInfinitePage] = useState(pageParam);
-  
+  // Tabs are preloaded in the background with free sources. When the user
+  // actually opens Images / Videos / News, ask once more as the visible tab, so
+  // the API may use its better (paid, quota-limited) sources if the free ones
+  // were weak, e.g. news without anything from the last 24 hours.
+  const openedTabs = useRef<Set<string>>(new Set([`${searchParams.get("tab") || "all"}|${searchParams.get("q") || ""}`]));
+  useEffect(() => {
+    if (!q || !["news", "images", "videos"].includes(activeTab)) return;
+    const k = `${activeTab}|${q}`;
+    if (openedTabs.current.has(k)) return;
+    openedTabs.current.add(k);
+    let region = "global", language = "en", safeSearch = true;
+    try {
+      const st = JSON.parse(localStorage.getItem("rover_settings") || "{}");
+      region = st.region || "global"; language = st.language || "en"; safeSearch = st.safeSearch !== false;
+    } catch { }
+    const endpoint = activeTab === "news" ? API.news : activeTab === "images" ? API.images : API.videos;
+    const p = new URLSearchParams({ q, page: String(infinitePage), region, language, safe_search: String(safeSearch), active: "1" });
+    fetch(`${endpoint}?${p.toString()}`).then(r => (r.ok ? r.json() : null)).then(data => {
+      if (!data?.results?.length) return;
+      if (activeTab === "news") setNewsResults(prev => (data.results.length >= prev.length || data.results[0]?.url !== prev[0]?.url ? data.results : prev));
+      else if (activeTab === "images") setImageResults(prev => (data.results.length > prev.length ? data.results : prev));
+      else setVideoResults(prev => (data.results.length > prev.length ? data.results : prev));
+    }).catch(() => { });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, q]);
+
+  // Search responses by "query|page" for this visit (prefetched next pages live here).
+  const pageCache = useRef(new Map<string, SearchData>());
+
   useEffect(() => {
     setInfinitePage(pageParam);
+    // Never leave the previous page's results on screen under the new page number.
+    if (!pageCache.current.has(`${q.toLowerCase().trim()}|${pageParam}`)) {
+      setResults([]);
+      setLoading(true);
+      setHasFetched(false);
+    }
+    window.scrollTo({ top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageParam]);
 
   const prevQRef = useRef<string | null>(null);
@@ -1688,34 +1948,34 @@ function SearchController() {
   // Keyboard Shortcuts (J/K)
   useEffect(() => {
     if (!settings?.keyboardShortcuts) return;
-    
+
     let currentIndex = -1;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key !== 'j' && e.key !== 'k') return;
-      
+
       const items = Array.from(document.querySelectorAll('.search-result-item'));
       if (items.length === 0) return;
-      
+
       if (e.key === 'j') {
         currentIndex = Math.min(currentIndex + 1, items.length - 1);
       } else if (e.key === 'k') {
         currentIndex = Math.max(currentIndex - 1, 0);
       }
-      
+
       const target = items[currentIndex] as HTMLElement;
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         // Optional: add a temporary focus ring
         items.forEach(el => el.classList.remove('ring-2', 'ring-blue-500', 'ring-offset-4', 'ring-offset-[#0a0a0a]', 'rounded-xl'));
         target.classList.add('ring-2', 'ring-blue-500', 'ring-offset-4', 'ring-offset-[#0a0a0a]', 'rounded-xl');
-        
+
         // Find the main link and focus it so Enter works
         const link = target.querySelector('a') as HTMLAnchorElement;
         if (link) link.focus({ preventScroll: true });
       }
     };
-    
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [settings?.keyboardShortcuts, results]);
@@ -1723,7 +1983,7 @@ function SearchController() {
   // Infinite Scroll
   useEffect(() => {
     if (!settings?.infiniteScroll || loading) return;
-    
+
     const handleScroll = () => {
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 500) {
         // Trigger next page logic here
@@ -1732,7 +1992,7 @@ function SearchController() {
         setInfinitePage(prev => prev + 1);
       }
     };
-    
+
     // Throttle scroll
     let timeout: NodeJS.Timeout;
     const throttledScroll = () => {
@@ -1742,7 +2002,7 @@ function SearchController() {
         timeout = undefined as unknown as NodeJS.Timeout;
       }, 500);
     };
-    
+
     window.addEventListener('scroll', throttledScroll);
     return () => {
       window.removeEventListener('scroll', throttledScroll);
@@ -1755,24 +2015,24 @@ function SearchController() {
       document.title = "Rover";
       return;
     }
-    
+
     const targetTitle = `${q} - Rover`;
     document.title = targetTitle;
-    
+
     const observer = new MutationObserver(() => {
       if (document.title !== targetTitle) {
         document.title = targetTitle;
       }
     });
-    
+
     const titleElement = document.querySelector('title');
     if (titleElement) {
       observer.observe(titleElement, { childList: true, characterData: true, subtree: true });
     }
-    
+
     const t1 = setTimeout(() => { document.title = targetTitle; }, 50);
     const t2 = setTimeout(() => { document.title = targetTitle; }, 200);
-    
+
     return () => {
       observer.disconnect();
       clearTimeout(t1);
@@ -1800,6 +2060,11 @@ function SearchController() {
 
     // Extreme Speed: Parallel Fetching
     const fetchAll = async () => {
+      if (infinitePage === 1) {
+        // New query: drop the previous query's entity block / featured snippet.
+        setSearchKnowledge(null);
+        setFeatured(null);
+      }
       const frontendStartTime = performance.now();
       const absStartTime = Date.now();
       const timings: Record<string, string> = {};
@@ -1864,7 +2129,9 @@ function SearchController() {
       const activeLensId = searchParams.get("lens");
       if (activeLensId && activeLensId !== "all") {
         try {
-          const storedLenses = JSON.parse(localStorage.getItem("rover_lenses") || "[]");
+          type StoredLens = { id: string; isBuiltIn?: boolean; sites?: string; excludeSites?: string; keywords?: string; excludeKeywords?: string; fileType?: string; region?: string };
+          const storedLenses = (JSON.parse(localStorage.getItem("rover_lenses") || "[]") as StoredLens[])
+            .map(l => (l.isBuiltIn ? (DEFAULT_LENSES.find(d => d.id === l.id) as StoredLens | undefined) || l : l));
           const allLenses = [...storedLenses, ...DEFAULT_LENSES.filter(dl => !storedLenses.some((sl: { id: string }) => sl.id === dl.id))];
           const activeLens = allLenses.find((l: { id: string; sites?: string; excludeSites?: string; keywords?: string; excludeKeywords?: string; fileType?: string; region?: string }) => l.id === activeLensId);
           if (activeLens) {
@@ -1915,7 +2182,7 @@ function SearchController() {
             cachedPrefetch = parsed.data;
           }
         }
-      } catch {}
+      } catch { }
 
       const handleSearchData = (data: SearchData) => {
         const frontendEndTime = performance.now();
@@ -1928,7 +2195,7 @@ function SearchController() {
         }
 
         timings.total = String(frontendEndTime - frontendStartTime);
-        
+
         if (settings?.infiniteScroll && infinitePage > 1) {
           setResults(prev => {
             const existingUrls = new Set(prev.map(r => r.url));
@@ -1945,33 +2212,62 @@ function SearchController() {
           setSpellcheckData(null);
         }
         setStats({ total: data.total_results, time: data.took_ms, frontendTime: frontendEndTime - frontendStartTime, timings });
+        setMetaStatus({ active: !!data.metasearch });
+        setSearchKnowledge(data.knowledge || null);
+        setFeatured(data.featured || null);
+        setSearchPaa(data.people_also_ask || []);
         setLoading(false);
         setHasFetched(true);
       };
 
-      if (cachedPrefetch) {
+      const freshKey = `fresh:${q.toLowerCase().trim()}:${infinitePage}`;
+      // Results already on screen (from the typing prefetch, a prefetched next
+      // page or this tab's recent visit) are only replaced when they were thin,
+      // so the page never reshuffles under the reader.
+      let shownCount = 0;
+      const pageKey = `${q.toLowerCase().trim()}|${infinitePage}`;
+      const prefetchedPage = pageCache.current.get(pageKey);
+      if (prefetchedPage) {
+        handleSearchData(prefetchedPage);
+        shownCount = prefetchedPage.results?.length || 0;
+      } else if (cachedPrefetch && infinitePage === 1) {
         handleSearchData(cachedPrefetch);
-        const freshKey = `fresh:${q.toLowerCase().trim()}`;
-        try { sessionStorage.setItem(freshKey, JSON.stringify({ data: cachedPrefetch, ts: Date.now() })); } catch {}
-      } else {
-        const freshKey = `fresh:${q.toLowerCase().trim()}`;
+        shownCount = cachedPrefetch.results?.length || 0;
+      } else if (infinitePage === 1) {
         try {
           const raw = sessionStorage.getItem(freshKey);
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (Date.now() - parsed.ts < 120000) {
+            if (Date.now() - parsed.ts < 120000 && parsed.data?.took_ms < 60000) {
               handleSearchData(parsed.data);
+              shownCount = parsed.data.results?.length || 0;
             }
           }
-        } catch {}
+        } catch { }
+      }
+      {
         const searchAbort = new AbortController();
         const searchAbortTimer = setTimeout(() => searchAbort.abort(), 25000);
         fetch(`${API.search}?${webParams.toString()}`, { signal: searchAbort.signal })
           .then(r => r.json())
           .then(data => {
             clearTimeout(searchAbortTimer);
-            handleSearchData(data);
-            try { sessionStorage.setItem(freshKey, JSON.stringify({ data, ts: Date.now() })); } catch {}
+            if (shownCount < 5) handleSearchData(data);
+            try { sessionStorage.setItem(freshKey, JSON.stringify({ data, ts: Date.now() })); } catch { }
+            pageCache.current.set(pageKey, data);
+            // The next two pages come from the server's cache in a few ms: load
+            // them now so moving to page 2 or 3 is instant, with nothing changing on screen.
+            if (data?.has_more && !settings?.infiniteScroll) {
+              for (const next of [infinitePage + 1, infinitePage + 2]) {
+                const k = `${q.toLowerCase().trim()}|${next}`;
+                if (pageCache.current.has(k)) continue;
+                const p = new URLSearchParams(webParams);
+                p.set("page", String(next));
+                p.set("prefetch", "1");
+                fetch(`${API.search}?${p.toString()}`).then(r => r.ok ? r.json() : null)
+                  .then(d => { if (d?.results?.length) pageCache.current.set(k, d); }).catch(() => { });
+              }
+            }
           })
           .catch((err) => {
             clearTimeout(searchAbortTimer);
@@ -1981,12 +2277,15 @@ function SearchController() {
       }
 
       // 2. Image Search
+      // `active` tells the API which tab the user is looking at: only that tab
+      // may use the paid image/video/news APIs, the others use free sources.
       const imgParams = new URLSearchParams({
         q,
         page: String(infinitePage),
         safe_search: String(safeSearch),
         region: region,
-        language: language
+        language: language,
+        active: activeTab === "images" ? "1" : "0"
       });
       if (sizeFilter && sizeFilter !== "any") imgParams.set("size", sizeFilter);
       if (colorFilter && colorFilter !== "any") imgParams.set("color", colorFilter);
@@ -1994,13 +2293,13 @@ function SearchController() {
 
       fetch(`${API.images}?${imgParams.toString()}`).then(r => r.json()).then(data => {
         if (settings?.infiniteScroll && infinitePage > 1) {
-            setImageResults(prev => {
-                const existingUrls = new Set(prev.map(r => r.url));
-                const newResults = (data.results || []).filter((r: ImageResult) => !existingUrls.has(r.url));
-                return [...prev, ...newResults];
-            });
+          setImageResults(prev => {
+            const existingUrls = new Set(prev.map(r => r.url));
+            const newResults = (data.results || []).filter((r: ImageResult) => !existingUrls.has(r.url));
+            return [...prev, ...newResults];
+          });
         } else {
-            setImageResults(data.results || []);
+          setImageResults(data.results || []);
         }
         setImageStats({ total: data.total_results, time: data.took_ms });
         setImageLoading(false);
@@ -2012,19 +2311,20 @@ function SearchController() {
         page: String(infinitePage),
         safe_search: String(safeSearch),
         region: region,
-        language: language
+        language: language,
+        active: activeTab === "videos" ? "1" : "0"
       });
       if (durationFilter && durationFilter !== "any") videoParams.set("duration", durationFilter);
 
       fetch(`${API.videos}?${videoParams.toString()}`).then(r => r.json()).then(data => {
         if (settings?.infiniteScroll && infinitePage > 1) {
-            setVideoResults(prev => {
-                const existingUrls = new Set(prev.map(r => r.url));
-                const newResults = (data.results || []).filter((r: VideoResult) => !existingUrls.has(r.url));
-                return [...prev, ...newResults];
-            });
+          setVideoResults(prev => {
+            const existingUrls = new Set(prev.map(r => r.url));
+            const newResults = (data.results || []).filter((r: VideoResult) => !existingUrls.has(r.url));
+            return [...prev, ...newResults];
+          });
         } else {
-            setVideoResults(data.results || []);
+          setVideoResults(data.results || []);
         }
         setVideoStats({ total: data.total_results, time: data.took_ms });
         setVideoLoading(false);
@@ -2035,17 +2335,18 @@ function SearchController() {
         q,
         page: String(infinitePage),
         region: region,
-        language: language
+        language: language,
+        active: activeTab === "news" ? "1" : "0"
       });
       fetch(`${API.news}?${newsParams.toString()}`).then(r => r.json()).then(data => {
         if (settings?.infiniteScroll && infinitePage > 1) {
-            setNewsResults(prev => {
-                const existingUrls = new Set(prev.map(r => r.url));
-                const newResults = (data.results || []).filter((r: NewsResult) => !existingUrls.has(r.url));
-                return [...prev, ...newResults];
-            });
+          setNewsResults(prev => {
+            const existingUrls = new Set(prev.map(r => r.url));
+            const newResults = (data.results || []).filter((r: NewsResult) => !existingUrls.has(r.url));
+            return [...prev, ...newResults];
+          });
         } else {
-            setNewsResults(data.results || []);
+          setNewsResults(data.results || []);
         }
         setNewsStats({ total: data.total_results, time: data.took_ms });
         setNewsLoading(false);
@@ -2070,35 +2371,59 @@ function SearchController() {
   return (
     <MotionConfig reducedMotion={settings?.uiAnimations === false ? "always" : "user"}>
       <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
-      {/* Zero Flicker: Render all components, only show active one */}
-      <div style={{ display: activeTab === "all" ? "block" : "none" }}>
-        <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} settings={settings} />
-      </div>
+        {/* Zero Flicker: Render all components, only show active one */}
+        <div style={{ display: activeTab === "all" ? "block" : "none" }}>
+          <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} settings={settings} metasearch={metaStatus?.active} knowledge={searchKnowledge} featured={featured} paa={searchPaa} />
+        </div>
 
-      <div style={{ display: activeTab === "images" ? "block" : "none" }}>
-        <ImageSearch q={q} pageParam={pageParam} results={imageResults} stats={imageStats} loading={imageLoading} />
-      </div>
+        <div style={{ display: activeTab === "images" ? "block" : "none" }}>
+          <ImageSearch q={q} pageParam={pageParam} results={imageResults} stats={imageStats} loading={imageLoading} />
+        </div>
 
-      <div style={{ display: activeTab === "videos" ? "block" : "none" }}>
-        <VideoSearch q={q} pageParam={pageParam} results={videoResults} stats={videoStats} loading={videoLoading} />
-      </div>
+        <div style={{ display: activeTab === "videos" ? "block" : "none" }}>
+          <VideoSearch q={q} pageParam={pageParam} results={videoResults} stats={videoStats} loading={videoLoading} />
+        </div>
 
-      <div style={{ display: activeTab === "news" ? "block" : "none" }}>
-        <NewsSearch q={q} pageParam={pageParam} results={newsResults} stats={newsStats} loading={newsLoading} />
-      </div>
+        <div style={{ display: activeTab === "news" ? "block" : "none" }}>
+          <NewsSearch q={q} pageParam={pageParam} results={newsResults} stats={newsStats} loading={newsLoading} />
+        </div>
 
-      {activeTab === "ai" && (
-        <AiSearch key={q} q={q} />
-      )}
+        {activeTab === "ai" && (
+          <AiSearch key={q} q={q} />
+        )}
 
-      <div style={{ display: activeTab === "shopping" ? "block" : "none" }}>
-        <ShoppingSearch key={q} q={q} pageParam={pageParam} />
-      </div>
+        <div style={{ display: activeTab === "shopping" ? "block" : "none" }}>
+          <ShoppingSearch key={q} q={q} pageParam={pageParam} />
+        </div>
 
-      <div style={{ display: activeTab === "reverse-image" ? "block" : "none" }}>
-        <ReverseImageSearch />
+        <div
+          style={{
+            display: activeTab === "maps" ? "block" : "none",
+            position: activeTab === "maps" ? "fixed" : "relative",
+            left: "0",
+            right: "0",
+            bottom: "0",
+            width: "100vw",
+            overflow: "hidden",
+          }}
+          ref={(el) => {
+            if (el && activeTab === "maps") {
+              const header = document.querySelector('header') || document.querySelector('nav') || document.querySelector('[class*="header"]') || document.querySelector('[class*="Header"]');
+              if (header) {
+                const headerHeight = header.getBoundingClientRect().bottom;
+                el.style.top = `${headerHeight}px`;
+                el.style.height = `calc(100vh - ${headerHeight}px)`;
+              }
+            }
+          }}
+        >
+          {activeTab === "maps" && <MapView key={q} query={q} />}
+        </div>
+
+        <div style={{ display: activeTab === "reverse-image" ? "block" : "none" }}>
+          <ReverseImageSearch />
+        </div>
       </div>
-    </div>
     </MotionConfig>
   );
 }

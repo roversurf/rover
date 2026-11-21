@@ -59,7 +59,7 @@ async def roveric(
         # Sadece ilk sayfadaysak metasearch yap (sayfalama dış motorlarda genelde farklıdır)
         if page == 1:
             try:
-                res = await fetch_external_results(q, region)
+                res = await fetch_external_results(q, region, language)
                 if res:
                     asyncio.create_task(save_external_results_to_db(res, q, "metasearch"))
                 return res

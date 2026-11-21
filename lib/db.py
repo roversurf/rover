@@ -23,17 +23,21 @@ class Database:
                 
                 print(f"[DB DEBUG] Attempting to create pool with URL: {masked_url}", flush=True)
                 
+                # Each uvicorn worker (and the search bot) owns one pool. Postgres
+                # defaults to max_connections=100, so pools must stay small:
+                # 4 workers x 20 = 80 leaves room for psql, crawler and backups.
                 cls._pool = await asyncpg.create_pool(
                     DATABASE_URL,
-                    min_size=50,
-                    max_size=300,
-                    command_timeout=60
+                    min_size=int(os.getenv("DB_POOL_MIN", "2")),
+                    max_size=int(os.getenv("DB_POOL_MAX", "20")),
+                    command_timeout=30,
+                    max_inactive_connection_lifetime=120,
                 )
                 print("[DB DEBUG] Pool created successfully. Acquiring connection for table check...", flush=True)
                 
                 async with cls._pool.acquire() as conn:
                     print("[DB DEBUG] Connection acquired. Executing CREATE TABLE for click_logs...", flush=True)
-                    await conn.execute("""
+                    await run_ddl(conn, """
                         CREATE TABLE IF NOT EXISTS click_logs (
                             id SERIAL PRIMARY KEY,
                             query TEXT NOT NULL,
@@ -74,6 +78,24 @@ class Database:
                             url TEXT PRIMARY KEY,
                             report_count INT DEFAULT 1
                         );
+                        CREATE TABLE IF NOT EXISTS pages (
+                            id SERIAL PRIMARY KEY,
+                            url TEXT UNIQUE NOT NULL,
+                            title TEXT,
+                            description TEXT,
+                            content TEXT,
+                            content_hash TEXT,
+                            http_status INT,
+                            price REAL,
+                            favicon_url TEXT,
+                            main_color TEXT,
+                            other_engine TEXT,
+                            crawled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        );
+                        ALTER TABLE pages ADD COLUMN IF NOT EXISTS other_engine TEXT;
+                        ALTER TABLE pages ADD COLUMN IF NOT EXISTS favicon_url TEXT;
+                        ALTER TABLE pages ADD COLUMN IF NOT EXISTS main_color TEXT;
                     """)
                     print("[DB DEBUG] CREATE TABLE execution finished successfully.", flush=True)
             except Exception as e:
@@ -95,6 +117,18 @@ class Database:
         if cls._pool:
             await cls._pool.close()
             cls._pool = None
+
+async def run_ddl(conn, sql: str):
+    """Run schema statements with a cluster-wide lock.
+
+    CREATE ... IF NOT EXISTS is not safe when several workers start at the
+    same moment (both pass the check, one fails on the catalog). The advisory
+    lock makes them take turns.
+    """
+    async with conn.transaction():
+        await conn.execute("SELECT pg_advisory_xact_lock(7314001)")
+        await conn.execute(sql)
+
 
 @asynccontextmanager
 async def get_db_connection():

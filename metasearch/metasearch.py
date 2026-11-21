@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 import sys
 import time
-import threading
-from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict
 
 try:
@@ -19,42 +17,59 @@ class MetaSearch:
 
     def search(self, query: str, debug: bool = False, region: str = "global") -> List[Dict]:
         start_time = time.time()
+
+        # ── Birincil yol: RMSrespect'in tam pipeline'ı ──
+        # 8 motor, as_completed akıllı erken dönüş, _merge sıralaması
         results = []
-        lock = threading.Lock()
-        event = threading.Event()
+        try:
+            results = self.rms.search(query, debug, region)
+        except Exception as e:
+            print(f"[MetaSearch] RMSrespect error: {e}", file=sys.stderr)
 
-        def run_engine(name, search_fn):
+        # ── Yedek 1: Bireysel motorları sırayla dene ──
+        if not results:
+            print("[MetaSearch] Primary returned 0, trying individual fallbacks...", file=sys.stderr)
+            fallback_engines = [
+                ('bing',  lambda: self.rms._search_bing(query, debug, region)),
+                ('yahoo', lambda: self.rms._search_yahoo(query, debug)),
+                ('ddg',   lambda: self.rms._search_ddg(query, debug, region)),
+                ('brave', lambda: self.rms._search_brave(query, debug)),
+            ]
+            seen = set()
+            for name, fn in fallback_engines:
+                if time.time() - start_time > 4.0:
+                    break
+                try:
+                    res = fn()
+                    if res:
+                        for item in res:
+                            u = item.get('url')
+                            if u and u not in seen:
+                                seen.add(u)
+                                results.append(item)
+                        print(f"[MetaSearch] Fallback {name}: +{len(res)} results", file=sys.stderr)
+                        if len(results) >= 5:
+                            break
+                except Exception:
+                    pass
+
+        # ── Yedek 2: Mojeek son çare ──
+        if not results:
             try:
-                r = search_fn(query, debug, region)
-                if r:
-                    with lock:
-                        results.extend(r)
-                        if not event.is_set():
-                            event.set()
-            except:
+                mojeek_res = get_mojeek_result(query)
+                if mojeek_res:
+                    if isinstance(mojeek_res, dict):
+                        results.append(mojeek_res)
+                    elif isinstance(mojeek_res, list):
+                        results.extend(mojeek_res)
+                    print(f"[MetaSearch] Mojeek fallback: {len(results)} results", file=sys.stderr)
+            except Exception:
                 pass
-
-        engines = [
-            ('bing', lambda q, d, r: self.rms._search_bing(q, d, r)),
-            ('ddg', lambda q, d, r: self.rms._search_ddg(q, d, r)),
-            ('startpage', lambda q, d, r: self.rms._search_startpage(q, d)),
-            ('yahoo', lambda q, d, r: self.rms._search_yahoo(q, d)),
-            ('brave', lambda q, d, r: self.rms._search_brave(q, d)),
-            ('ecosia', lambda q, d, r: self.rms._search_ecosia(q, d)),
-        ]
-
-        threads = []
-        for name, fn in engines:
-            t = threading.Thread(target=run_engine, args=(name, fn), daemon=True)
-            t.start()
-            threads.append(t)
-
-        event.wait(timeout=0.5)
 
         elapsed = time.time() - start_time
         print(f"Metasearch completed in {elapsed:.2f}s ({len(results)} results)", file=sys.stderr)
 
-        return results[:15]
+        return results[:10]
 
 
 def main():

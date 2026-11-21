@@ -11,6 +11,9 @@ import time
 import random
 urllib3.disable_warnings()
 
+# The Brave API is quota-managed and called from metasearch/live.py only.
+brave_web_search = None
+
 
 class HeaderManager:
     def __init__(self):
@@ -1454,7 +1457,7 @@ class RMSrespect:
         if debug:
             print(f"[DEBUG] Starting search for: {query}", file=sys.stderr)
         
-        executor = ThreadPoolExecutor(max_workers=8)
+        executor = ThreadPoolExecutor(max_workers=9)
         futures = {
             'bing': executor.submit(self._search_bing, query, debug, region),
             'ddg': executor.submit(self._search_ddg, query, debug, region),
@@ -1491,6 +1494,7 @@ class RMSrespect:
                                 # Ask and Bing are NEVER counted towards the required engine threshold
                                 valid_engines = sum(1 for name, res in completed_engines.items() if name not in ['ask', 'bing'] and len(res) > 0)
                                 
+                                braveapi_results = completed_engines.get('braveapi', [])
                                 bing_results = completed_engines.get('bing', [])
                                 ddg_results = completed_engines.get('ddg', [])
                                 startpage_results = completed_engines.get('startpage', [])
@@ -1500,9 +1504,24 @@ class RMSrespect:
                                 ecosia_results = completed_engines.get('ecosia', [])
                                 ask_results = completed_engines.get('ask', [])
                                 
+                                # BRAVEAPI özel kural: API sonuç döndüyse hemen dön
+                                if engine_name == 'braveapi' and len(braveapi_results) >= 5:
+                                    merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, braveapi_results, debug)
+                                    if len(merged) >= 5:
+                                        if debug:
+                                            print(f"[DEBUG] BRAVEAPI fast return: {len(merged)} results at {elapsed:.2f}s", file=sys.stderr)
+                                        executor.shutdown(wait=False)
+                                        end_time = time.time()
+                                        elapsed = end_time - start_time
+                                        if debug:
+                                            print(f"[DEBUG] Final merged results: {len(merged)} - Completed in {elapsed:.2f} seconds", file=sys.stderr)
+                                        else:
+                                            print(f"Search completed in {elapsed:.2f} seconds", file=sys.stderr)
+                                        return merged
+                                
                                 # Perform merge instantly to check result count
                                 # Ask and Bing are EXCLUDED from triggering this override
-                                valid_merged = self._merge([], ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, [], debug=False)
+                                valid_merged = self._merge([], ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, [], [], debug=False)
                                 
                                 should_return = False
                                 condition = ""
@@ -1537,7 +1556,7 @@ class RMSrespect:
                                 # Early return conditions
                                 if should_return:
                                     # Calculate the FULL merged list including Ask and Bing for the final return
-                                    merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, debug)
+                                    merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, braveapi_results, debug)
                                     
                                     # Still require at least 10 results to not ruin the user experience
                                     if len(merged) >= 10:
@@ -1569,6 +1588,7 @@ class RMSrespect:
             pass
         
         # If no early return, use whatever completed so far (NO additional waiting)
+        braveapi_results = completed_engines.get('braveapi', [])
         bing_results = completed_engines.get('bing', [])
         ddg_results = completed_engines.get('ddg', [])
         startpage_results = completed_engines.get('startpage', [])
@@ -1580,7 +1600,7 @@ class RMSrespect:
         
         executor.shutdown(wait=False)
         
-        merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, debug)
+        merged = self._merge(bing_results, ddg_results, startpage_results, vuhuv_results, yahoo_results, brave_results, ecosia_results, ask_results, braveapi_results, debug)
         end_time = time.time()
         elapsed = end_time - start_time
         
@@ -1701,13 +1721,16 @@ class RMSrespect:
             return results
         return []
     
-    def _merge(self, bing: List[Dict], ddg: List[Dict], startpage: List[Dict], vuhuv: List[Dict], yahoo: List[Dict], brave: List[Dict], ecosia: List[Dict], ask: List[Dict], debug: bool = False) -> List[Dict]:
+    def _merge(self, bing: List[Dict], ddg: List[Dict], startpage: List[Dict], vuhuv: List[Dict], yahoo: List[Dict], brave: List[Dict], ecosia: List[Dict], ask: List[Dict], braveapi: List[Dict] = None, debug: bool = False) -> List[Dict]:
+        if braveapi is None:
+            braveapi = []
         merged = []
         seen = {}
         
-        # Priority engines in order: vuhuv, ddg, startpage, ecosia, brave
-        priority_engines = ['vuhuv', 'ddg', 'startpage', 'ecosia', 'brave']
+        # Priority engines in order: braveapi, vuhuv, ddg, startpage, ecosia, brave
+        priority_engines = ['braveapi', 'vuhuv', 'ddg', 'startpage', 'ecosia', 'brave']
         priority_results = {
+            'braveapi': braveapi,
             'vuhuv': vuhuv,
             'ddg': ddg, 
             'startpage': startpage,
@@ -1738,6 +1761,7 @@ class RMSrespect:
         
         # Engine indices for round-robin (excluding the selected priority engine)
         indices = {
+            'braveapi': 0,
             'bing': 0,
             'ddg': 0, 
             'vuhuv': 0,
@@ -1749,6 +1773,7 @@ class RMSrespect:
         }
         
         engines = {
+            'braveapi': braveapi,
             'bing': bing,
             'ddg': ddg,
             'vuhuv': vuhuv, 
@@ -1766,17 +1791,17 @@ class RMSrespect:
         if debug:
             total_before_priority = sum(len(results) for engine, results in engines.items() if engine != selected_priority)
             priority_count = len(priority_results.get(selected_priority, []))
-            print(f"[DEBUG] Merging: {priority_count} {selected_priority or 'none'} (priority) + {len(bing)} bing + {len(ddg)} ddg + {len(vuhuv)} vuhuv + {len(yahoo)} yahoo + {len(brave)} brave + {len(ecosia)} ecosia + {len(startpage)} startpage + {len(ask)} ask", file=sys.stderr)
+            print(f"[DEBUG] Merging: {priority_count} {selected_priority or 'none'} (priority) + {len(braveapi)} braveapi + {len(bing)} bing + {len(ddg)} ddg + {len(vuhuv)} vuhuv + {len(yahoo)} yahoo + {len(brave)} brave + {len(ecosia)} ecosia + {len(startpage)} startpage + {len(ask)} ask", file=sys.stderr)
         
-        # Round-robin pattern for remaining engines: 2 bing, 2 ddg, 2 vuhuv, 2 yahoo, 2 brave, 2 ecosia, 2 startpage, 2 ask, repeat...
+        # Round-robin pattern for remaining engines
         pattern = [
-            ('bing', 2), ('ddg', 2), ('vuhuv', 2), ('yahoo', 2), 
+            ('braveapi', 2), ('bing', 2), ('ddg', 2), ('vuhuv', 2), ('yahoo', 2), 
             ('brave', 2), ('ecosia', 2), ('startpage', 2), ('ask', 2)
         ]
         
         pattern_index = 0
         
-        while len(merged) < 15:
+        while len(merged) < 10:
             engine_name, count = pattern[pattern_index % len(pattern)]
             pattern_index += 1
             
@@ -1785,7 +1810,7 @@ class RMSrespect:
             idx = indices[engine_name]
             
             # Try to add 'count' results from this engine
-            while added_this_round < count and idx < len(engine_results) and len(merged) < 15:
+            while added_this_round < count and idx < len(engine_results) and len(merged) < 10:
                 r = engine_results[idx]
                 idx += 1
                 dp = self._domain_path(r['url'])
@@ -1802,7 +1827,7 @@ class RMSrespect:
             
             # If we couldn't fill all slots for this engine, try to fill remaining slots
             remaining_slots = count - added_this_round
-            if remaining_slots > 0 and len(merged) < 15:
+            if remaining_slots > 0 and len(merged) < 10:
                 # First try engines that haven't appeared in final list yet
                 engines_in_final = set(r['source'] for r in merged)
                 filled_by_invisible = False
@@ -1817,7 +1842,7 @@ class RMSrespect:
                         
                         while (backup_added < remaining_slots and 
                                backup_idx < len(backup_results) and 
-                               len(merged) < 15):
+                               len(merged) < 10):
                             r = backup_results[backup_idx]
                             backup_idx += 1
                             dp = self._domain_path(r['url'])
@@ -1838,7 +1863,7 @@ class RMSrespect:
                             break
                 
                 # If still have remaining slots and no invisible engines helped, use visible engines
-                if remaining_slots > 0 and not filled_by_invisible and len(merged) < 15:
+                if remaining_slots > 0 and not filled_by_invisible and len(merged) < 10:
                     for backup_engine, backup_results in engines.items():
                         if (backup_results and 
                             indices[backup_engine] < len(backup_results) and 
@@ -1849,7 +1874,7 @@ class RMSrespect:
                             
                             while (backup_added < remaining_slots and 
                                    backup_idx < len(backup_results) and 
-                                   len(merged) < 15):
+                                   len(merged) < 10):
                                 r = backup_results[backup_idx]
                                 backup_idx += 1
                                 dp = self._domain_path(r['url'])
@@ -1885,7 +1910,18 @@ class RMSrespect:
                 final_counts[source] = final_counts.get(source, 0) + 1
             print(f"[DEBUG] Final distribution: {final_counts}", file=sys.stderr)
         
-        return merged[:15]
+        return merged[:10]
+    
+    def _search_braveapi(self, query: str, debug: bool = False, region: str = "global") -> List[Dict]:
+        """Brave Search API — en hızlı motor, API tabanlı."""
+        if brave_web_search is None:
+            return []
+        try:
+            return brave_web_search(query, region=region, count=10, debug=debug)
+        except Exception as e:
+            if debug:
+                print(f"[DEBUG] BRAVEAPI error: {e}", file=sys.stderr)
+            return []
     
     def _domain_path(self, url: str) -> str:
         try:

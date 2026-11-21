@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Rover Storage: three stacked slanted layers -->
+  <path d="M20 6h40l-8 14H12z" fill="#2B7FF5"/>
+  <path d="M16 25h40l-8 14H8z" fill="#5B9DF8"/>
+  <path d="M12 44h40l-8 14H4z" fill="#93C0FB"/>
+  <circle cx="45" cy="13" r="2.4" fill="#fff"/>
+  <circle cx="41" cy="32" r="2.4" fill="#fff"/>
+  <circle cx="37" cy="51" r="2.4" fill="#fff"/>
+</svg>

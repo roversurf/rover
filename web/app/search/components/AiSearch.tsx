@@ -11,7 +11,8 @@ import { useTranslation } from "../../lib/i18n";
 import { aiSharedMemory } from "./AiSharedMemory";
 
 export default function AiSearch({ q }: { q: string }) {
-    const { t } = useTranslation();
+    const { t, lang } = useTranslation();
+    const [aiFailed, setAiFailed] = useState(false);
     const qKey = q.trim().toLowerCase();
     const prevQKeyRef = useRef<string>("");
 
@@ -70,7 +71,7 @@ export default function AiSearch({ q }: { q: string }) {
         setCommandraLoading(true);
         scrollToBottom();
         try {
-            const res = await fetch(`${API.ai}?q=${encodeURIComponent(userQ)}`);
+            const res = await fetch(`${API.ai}?q=${encodeURIComponent(userQ)}&lang=${lang}`, { signal: AbortSignal.timeout(30000) });
             if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
                 setCommandraHistory(prev => {
                     const updated = [...prev];
@@ -135,8 +136,13 @@ export default function AiSearch({ q }: { q: string }) {
         setCommandraInput("");
 
         const controller = new AbortController();
+        // Never spin forever: give the models 30 s, then say so.
+        const timeout = setTimeout(() => controller.abort(), 30000);
+        setAiFailed(false);
+        let region = "global";
+        try { region = JSON.parse(localStorage.getItem("rover_settings") || "{}").region || "global"; } catch { }
 
-        fetch(`${API.ai}?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        fetch(`${API.ai}?q=${encodeURIComponent(q)}&lang=${lang}&region=${region}`, { signal: controller.signal })
             .then(async res => {
                 if (controller.signal.aborted) return;
                 if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
@@ -165,6 +171,8 @@ export default function AiSearch({ q }: { q: string }) {
                     });
                 }
                 setAiLoading(false);
+                clearTimeout(timeout);
+                if (!fullResponse.trim()) setAiFailed(true);
                 // Mark complete
                 aiSharedMemory.set(currentQKey, {
                     response: fullResponse,
@@ -172,11 +180,13 @@ export default function AiSearch({ q }: { q: string }) {
                     isComplete: true
                 });
             })
-            .catch((err) => {
-                if (err.name !== "AbortError") setAiLoading(false);
+            .catch(() => {
+                clearTimeout(timeout);
+                setAiLoading(false);
+                setAiFailed(true);
             });
 
-        return () => { controller.abort(); };
+        return () => { clearTimeout(timeout); controller.abort(); };
     }, [q]);
 
     return (
@@ -255,7 +265,12 @@ export default function AiSearch({ q }: { q: string }) {
                     </div>
                 ))}
 
-                {(commandraLoading || aiLoading) && !aiResponse && (
+                {aiFailed && !aiResponse && !aiLoading && (
+                    <p className="mb-8 text-[14px] text-gray-500">{t("ai_unavailable")}</p>
+                )}
+
+                {/* The first answer has its own skeleton above; this one is only for follow-up questions. */}
+                {commandraLoading && commandraHistory.length > 0 && !commandraHistory[commandraHistory.length - 1]?.a && (
                     <div className="bg-[#1e1e1e] rounded-2xl p-6 mb-8 border border-[#333]">
                         <div className="flex items-center gap-3 text-blue-400 text-sm font-medium animate-pulse">
                             <Loader2 className="w-5 h-5 animate-spin" />

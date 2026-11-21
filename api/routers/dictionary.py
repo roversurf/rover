@@ -27,6 +27,12 @@ def _get_auth_prefix(key: str) -> str:
 def _is_prompt_style(url: str) -> bool:
     return url and ("fal.run" in url or "/any-llm" in url)
 
+async def _translate_llm(prompt: str) -> str:
+    """Translation through the LLM router (Groq / Gemini / OpenRouter / fal), no Commandra persona."""
+    from lib import llm
+    return (await llm.chat([{"role": "user", "content": prompt}], temperature=0.2, timeout=20)) or ""
+
+
 router = APIRouter()
 
 _RAW_PATTERNS = [
@@ -361,7 +367,7 @@ async def translate_word(q: str = Query(...), to: str = Query(...)):
     )
 
     try:
-        if TRANSLATION_API_KEY and TRANSLATION_MODEL and TRANSLATION_URL:
+        if os.getenv("TRANSLATION_PROVIDER", "").lower() == "fal" and TRANSLATION_API_KEY and TRANSLATION_MODEL and TRANSLATION_URL:
             # Custom translation provider specified in .env
             headers = {
                 "Authorization": f"{_get_auth_prefix(TRANSLATION_API_KEY)} {TRANSLATION_API_KEY}",
@@ -390,17 +396,35 @@ async def translate_word(q: str = Query(...), to: str = Query(...)):
                     response = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
         else:
             # Fallback to the default AI engine
-            raw_response = await generate_ai_response(prompt)
+            raw_response = await _translate_llm(prompt)
             response = raw_response.strip()
-            
-        # 2. Save translation to DB cache
+        
+        # Validation: Prevent saving garbage/repeated translations
         if response:
-            async with get_db_connection() as conn:
-                await conn.execute(
-                    """INSERT INTO translations (word, target_lang, translation) 
-                       VALUES ($1, $2, $3) ON CONFLICT (word, target_lang) DO NOTHING""",
-                    word, target_lang, response
-                )
+            # Check 1: Response shouldn't be absurdly long
+            if len(response) > 500:
+                print(f"[Translate] Warning: Response too long ({len(response)} chars), not saving to DB")
+                response = word  # Fallback to original word
+            
+            # Check 2: Detect repetitive patterns (same word repeated many times)
+            words_in_response = response.split()
+            if len(words_in_response) > 10:
+                word_counts = {}
+                for w in words_in_response:
+                    word_counts[w] = word_counts.get(w, 0) + 1
+                max_repetition = max(word_counts.values()) if word_counts else 0
+                if max_repetition > 5:
+                    print(f"[Translate] Warning: Detected repetitive pattern (max rep: {max_repetition}), not saving to DB")
+                    response = word  # Fallback to original word
+            
+            # Check 3: Only save if validation passed
+            if len(response) <= 500:
+                async with get_db_connection() as conn:
+                    await conn.execute(
+                        """INSERT INTO translations (word, target_lang, translation) 
+                           VALUES ($1, $2, $3) ON CONFLICT (word, target_lang) DO NOTHING""",
+                        word, target_lang, response
+                    )
 
         return {"original": word, "target": target_lang, "translation": response}
     except Exception as e:

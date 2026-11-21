@@ -84,24 +84,40 @@ async def reverse_image_search(
         page_ids = []
 
     results = []
-    
-    if page_ids:
-        # Step 2: Find images from those pages
-        ilike_pattern = f"%{search_query}%"
+    ilike_pattern = f"%{search_query}%"
+
+    try:
         async with get_db_connection() as conn:
-            rows = await conn.fetch("""
-                SELECT DISTINCT ON (i.url) i.url, i.alt, i.width, i.height, i.format,
-                       p.url as page_url, p.title as page_title
-                FROM images i
-                JOIN pages p ON i.page_id = p.id
-                WHERE (i.page_id = ANY($1::int[]) OR i.alt ILIKE $2)
-                AND NOT (i.width IS NOT NULL AND i.width < 10 AND i.height IS NOT NULL AND i.height < 10)
-                AND i.format != 'ico'
-                AND i.url LIKE 'http%'
-                AND LENGTH(i.url) > 20
-                ORDER BY i.url
-                LIMIT 50
-            """, page_ids, ilike_pattern)
+            if page_ids:
+                query_sql = """
+                    SELECT DISTINCT ON (i.url) i.url, i.alt, i.width, i.height, i.format,
+                           p.url as page_url, p.title as page_title
+                    FROM images i
+                    JOIN pages p ON i.page_id = p.id
+                    WHERE (i.page_id = ANY($1::int[]) OR i.alt ILIKE $2 OR p.title ILIKE $2)
+                    AND NOT (i.width IS NOT NULL AND i.width < 10 AND i.height IS NOT NULL AND i.height < 10)
+                    AND i.format != 'ico'
+                    AND i.url LIKE 'http%'
+                    AND LENGTH(i.url) > 20
+                    ORDER BY i.url
+                    LIMIT 50
+                """
+                rows = await conn.fetch(query_sql, page_ids, ilike_pattern)
+            else:
+                query_sql = """
+                    SELECT DISTINCT ON (i.url) i.url, i.alt, i.width, i.height, i.format,
+                           p.url as page_url, p.title as page_title
+                    FROM images i
+                    JOIN pages p ON i.page_id = p.id
+                    WHERE (i.alt ILIKE $1 OR p.title ILIKE $1 OR p.url ILIKE $1)
+                    AND NOT (i.width IS NOT NULL AND i.width < 10 AND i.height IS NOT NULL AND i.height < 10)
+                    AND i.format != 'ico'
+                    AND i.url LIKE 'http%'
+                    AND LENGTH(i.url) > 20
+                    ORDER BY i.url
+                    LIMIT 50
+                """
+                rows = await conn.fetch(query_sql, ilike_pattern)
 
             for row in rows:
                 url = row['url']
@@ -116,6 +132,8 @@ async def reverse_image_search(
                 ))
                 if len(results) >= 30:
                     break
+    except Exception as e:
+        print(f"[Reverse Image] DB query error: {e}")
 
     took = (time.time() - start_time) * 1000
     return ImageSearchResponse(
@@ -124,3 +142,4 @@ async def reverse_image_search(
         total_results=len(results),
         took_ms=round(took, 2)
     )
+

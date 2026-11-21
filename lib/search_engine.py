@@ -16,6 +16,39 @@ INDEX_NAME = "pages"
 _clients = {}
 
 
+class ESCircuitBreaker:
+    def __init__(self, failure_threshold: int = 5, recovery_timeout: float = 10.0):
+        self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
+        self.failure_count = 0
+        self.last_failure_time = 0.0
+        self.state = "CLOSED"
+
+    def record_failure(self):
+        import time
+        self.failure_count += 1
+        self.last_failure_time = time.time()
+        if self.failure_count >= self.failure_threshold:
+            self.state = "OPEN"
+            logging.getLogger(__name__).error(f"[ES CircuitBreaker] TRIP OPEN after {self.failure_count} failures.")
+
+    def record_success(self):
+        self.failure_count = 0
+        self.state = "CLOSED"
+
+    def allow_request(self) -> bool:
+        import time
+        if self.state == "OPEN":
+            if time.time() - self.last_failure_time > self.recovery_timeout:
+                self.state = "HALF-OPEN"
+                return True
+            return False
+        return True
+
+
+_es_circuit_breaker = ESCircuitBreaker()
+
+
 def get_es_client() -> AsyncElasticsearch:
     import asyncio
     try:
@@ -31,10 +64,13 @@ def get_es_client() -> AsyncElasticsearch:
             basic_auth=(ES_USER, ES_PASSWORD) if ES_PASSWORD else None,
             verify_certs=False,
             ssl_show_warn=False,
-            request_timeout=10,
-            max_retries=3,
-            retry_on_timeout=True,
-            connections_per_node=10,
+            # Searches must fail fast when ES is down or overloaded: no long
+            # timeouts and no retry storms (they were piling up and making a
+            # struggling node fall over completely).
+            request_timeout=5,
+            max_retries=1,
+            retry_on_timeout=False,
+            connections_per_node=20,
         )
     return _clients[loop]
 
@@ -78,31 +114,42 @@ INDEX_SETTINGS = {
 
 async def ensure_index():
     """Create the pages index if it doesn't exist."""
-    es = get_es_client()
-    if not await es.indices.exists(index=INDEX_NAME):
-        await es.indices.create(index=INDEX_NAME, body=INDEX_SETTINGS)
-        print(f"[ES] Created index '{INDEX_NAME}'")
-    else:
-        print(f"[ES] Index '{INDEX_NAME}' already exists")
+    if not _es_circuit_breaker.allow_request():
+        logging.getLogger(__name__).warning("[ES] Circuit breaker OPEN, skipping ensure_index")
+        return
+    try:
+        es = get_es_client()
+        if not await es.indices.exists(index=INDEX_NAME):
+            await es.indices.create(index=INDEX_NAME, body=INDEX_SETTINGS)
+            print(f"[ES] Created index '{INDEX_NAME}'")
+        else:
+            print(f"[ES] Index '{INDEX_NAME}' already exists")
+        _es_circuit_breaker.record_success()
+    except Exception as e:
+        _es_circuit_breaker.record_failure()
+        logging.getLogger(__name__).error(f"[ES] ensure_index error: {e}")
 
 
 async def index_page(page_id: int, url: str, title: str, description: str, content: str, crawled_at=None, http_status: int = 200, price: float = None, other_engine: str = None):
     """Index or update a single page document in ES."""
-    from urllib.parse import urlparse
-    es = get_es_client()
-    domain = urlparse(url).netloc.replace("www.", "")
-    doc = {
-        "url": url,
-        "title": title or "",
-        "description": description or "",
-        "content": content or "",
-        "domain": domain,
-        "crawled_at": crawled_at.isoformat() if crawled_at else None,
-        "http_status": http_status,
-        "price": price,
-        "other_engine": other_engine,
-    }
-    await es.index(index=INDEX_NAME, id=str(page_id), document=doc)
+    try:
+        from urllib.parse import urlparse
+        es = get_es_client()
+        domain = urlparse(url).netloc.replace("www.", "")
+        doc = {
+            "url": url,
+            "title": title or "",
+            "description": description or "",
+            "content": content or "",
+            "domain": domain,
+            "crawled_at": crawled_at.isoformat() if crawled_at else None,
+            "http_status": http_status,
+            "price": price,
+            "other_engine": other_engine,
+        }
+        await es.index(index=INDEX_NAME, id=str(page_id), document=doc)
+    except Exception as e:
+        logging.getLogger(__name__).error(f"[ES] index_page error: {e}")
 
 
 async def bulk_index_pages(pages: list[dict]):
@@ -111,6 +158,8 @@ async def bulk_index_pages(pages: list[dict]):
     """
     if not pages:
         return
+    if not _es_circuit_breaker.allow_request():
+        return  # ES is down: pages are already in Postgres, tools/scripts/sync_es.py can backfill
     from urllib.parse import urlparse
     es = get_es_client()
     
@@ -132,10 +181,12 @@ async def bulk_index_pages(pages: list[dict]):
     
     try:
         resp = await es.bulk(body=actions, refresh=False, request_timeout=10)
+        _es_circuit_breaker.record_success()
         if resp.get("errors"):
             error_count = sum(1 for item in resp["items"] if "error" in item.get("index", {}))
             logging.getLogger(__name__).warning(f"ES bulk: {error_count}/{len(pages)} errors")
     except Exception as e:
+        _es_circuit_breaker.record_failure()
         logging.getLogger(__name__).error(f"ES bulk index failed: {e}")
 
 
@@ -144,6 +195,9 @@ async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter:
     Full-text search with enhanced BM25 scoring + recency boost.
     Returns {"hits": [...], "total": int}
     """
+    if not _es_circuit_breaker.allow_request():
+        logging.getLogger(__name__).warning(f"[ES] Circuit breaker OPEN, skipping search for '{query}'")
+        return {"hits": [], "total": 0}
     es = get_es_client()
 
     if mode == "verbatim":
@@ -194,11 +248,15 @@ async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter:
                         }
                     },
                     {
+                        # Fuzzy matching over full page content is the most expensive
+                        # clause; titles and descriptions catch typos well enough.
                         "multi_match": {
                             "query": query,
-                            "fields": ["title^4", "description^2", "content"],
+                            "fields": ["title^4", "description^2"],
                             "type": "best_fields",
                             "fuzziness": "AUTO",
+                            "prefix_length": 1,
+                            "max_expansions": 20,
                             "boost": 1,
                         }
                     },
@@ -318,7 +376,8 @@ async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter:
         body_query = query_body
 
     body = {
-        "track_total_hits": True,
+        "track_total_hits": 10000,
+        "timeout": "1200ms",
         "_source": ["url", "title", "description", "domain", "crawled_at", "price", "favicon_url"],
         "query": body_query,
         "highlight": {
@@ -336,8 +395,10 @@ async def search_pages(query: str, offset: int = 0, size: int = 20, date_filter:
         body["sort"] = sort_clause
 
     try:
-        result = await es.search(index=INDEX_NAME, body=body, request_timeout=10)
+        result = await es.search(index=INDEX_NAME, body=body, request_timeout=2)
+        _es_circuit_breaker.record_success()
     except Exception as e:
+        _es_circuit_breaker.record_failure()
         print(f"[ES] Search error for '{query}': {e}")
         return {"hits": [], "total": 0}
 

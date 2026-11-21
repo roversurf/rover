@@ -38,7 +38,7 @@ from lib.db import Database
 from lib.search_engine import ensure_index, close_es_client
 from api.wiki import close_wiki_session
 
-from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track, submit, roveric, bangs
+from api.routers import web, images, videos, news, ai_router, knowledge, utils, dictionary, translate, shopping, admin, reverse_image, track, submit, roveric, bangs, maps, accounts, storage, mail
 
 # ─── Configuration ──────────────────────────────────────────
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "configs", "api.config")
@@ -107,6 +107,11 @@ class SecurityHeadersMiddleware:
 
 class RequestSizeLimitMiddleware:
     MAX_BODY_SIZE = 10 * 1024 * 1024
+    # Uploads have their own limits (checked again while streaming to disk).
+    UPLOAD_LIMITS = {
+        "/api/storage/upload": int(os.getenv("STORAGE_MAX_FILE_MB", "512")) * 1024 * 1024 + 1024 * 1024,
+        "/api/mail/attachments": 26 * 1024 * 1024,
+    }
 
     def __init__(self, app):
         self.app = app
@@ -115,7 +120,8 @@ class RequestSizeLimitMiddleware:
         if scope["type"] == "http":
             headers = dict(scope.get("headers", []))
             content_length = headers.get(b"content-length")
-            if content_length and int(content_length) > self.MAX_BODY_SIZE:
+            limit = self.UPLOAD_LIMITS.get(scope.get("path", ""), self.MAX_BODY_SIZE)
+            if content_length and int(content_length) > limit:
                 await send({
                     "type": "http.response.start",
                     "status": 413,
@@ -146,58 +152,60 @@ async def lifespan(app: FastAPI):
         await ensure_index()
     except Exception as e:
         print(f"[ES] Warning: Could not connect to ElasticSearch: {e}")
-    print("Warming up MetaSearch engine...")
     try:
-        from api.routers.web import _meta_search
-        print(f"MetaSearch ready: {type(_meta_search).__name__}")
+        from lib import cache as _cache
+        await _cache.ensure_table()
+        print("  Result cache table ready.")
     except Exception as e:
-        print(f"[METASEARCH] Warning: Could not warm up MetaSearch: {e}")
-    
+        print(f"[CACHE] Warning: Could not init result cache table: {e}")
+
     # Expand default asyncio executor so concurrent searches don't queue up
     import asyncio
     from concurrent.futures import ThreadPoolExecutor
     loop = asyncio.get_event_loop()
     loop.set_default_executor(ThreadPoolExecutor(max_workers=200))
-    print("Default asyncio executor set to 200 threads.")
-    
-    # Warm up EVERYTHING: DB pool, ES cache, HTTP sessions, spellcheck, metasearch threads
-    print("Running warm-up search to pre-heat all connections...")
+
+    # Warm up connections. No external engines here: a warm-up search used to
+    # spend paid API quota on every restart of every worker.
     try:
         from lib.search_engine import search_pages
         from api.spellcheck import spell_checker
-        
-        # Warm up spellcheck DB (dictionary table + pg_trgm)
         try:
             await asyncio.wait_for(spell_checker.check("warmup", "en"), timeout=2.0)
         except Exception:
             pass
-        print("  Spellcheck warmed up.")
-        
-        # Warm up ElasticSearch
         try:
-            await search_pages(query="warmup", offset=0, size=1)
+            await asyncio.wait_for(search_pages(query="warmup", offset=0, size=1), timeout=3.0)
         except Exception:
             pass
-        print("  ElasticSearch warmed up.")
-        
-        # Warm up MetaSearch HTTP sessions (external engines)
+        # First lookups per worker used to be slow (table checks, connections):
+        # do them now so the first real search gets its knowledge panel and PAA.
         try:
-            await asyncio.to_thread(_meta_search.search, "warmup")
+            from api.wiki import cached_summary
+            from api.ai import cached_paa
+            await asyncio.wait_for(asyncio.gather(cached_summary("warmup"), cached_paa("warmup", "tr")), 3.0)
         except Exception:
             pass
-        print("  MetaSearch HTTP sessions warmed up.")
-        
-        print("Warm-up complete. All connections hot.")
+        print("Warm-up complete.")
     except Exception as e:
         print(f"[WARMUP] Warning: {e}")
 
-    # Warm cache with popular queries in background
+    # Keep autocomplete provider connections warm in every worker.
+    warm_task = None
     try:
-        from lib.search_cache import warm_cache_on_startup
-        asyncio.create_task(warm_cache_on_startup())
+        from api.routers.utils import warm_suggest_connections
+        warm_task = asyncio.create_task(warm_suggest_connections())
     except Exception as e:
-        print(f"[HOTCACHE] Warning: Could not start cache warming: {e}")
-    
+        print(f"[SUGGEST] Warning: {e}")
+
+    # rover_search_bot: starts by default; only one worker wins the lock and runs it.
+    bot_task = None
+    try:
+        from lib import search_bot
+        bot_task = asyncio.create_task(search_bot.run_forever())
+    except Exception as e:
+        print(f"[BOT] Warning: could not start rover_search_bot: {e}")
+
     # ── Keepalive: Ping roversurf.com every 60s to prevent cold starts ──
     import aiohttp
 
@@ -218,7 +226,11 @@ async def lifespan(app: FastAPI):
 
     yield
     
-    # Cancel keepalive on shutdown
+    # Cancel background tasks on shutdown
+    if bot_task:
+        bot_task.cancel()
+    if warm_task:
+        warm_task.cancel()
     keepalive_task.cancel()
     try:
         await keepalive_task
@@ -256,8 +268,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "Accept", "Accept-Language"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Accept", "Accept-Language", "X-Rover-Client"],
 )
 
 # 2. Security headers (pure ASGI — no body buffering)
@@ -317,8 +329,13 @@ class AttackDetectionMiddleware:
         if ".." in path or "%2e%2e" in path.lower():
             violation = True
 
-        # 2. SQL injection / XSS detection in query string
-        if query_string:
+        # 2. SQL injection / XSS detection in query string. Not for search-style
+        # endpoints: people legitimately search for "insert into", "<script>"
+        # or "../" (and every query here is parameterised anyway). Blocking
+        # them returned 403s and even banned the IP after 10 such searches.
+        free_text = path.startswith(("/api/search", "/api/suggest", "/api/knowledge", "/api/dictionary",
+                                     "/api/translate", "/api/maps", "/api/bangs"))
+        if query_string and not free_text:
             combined = query_string.lower()
             if len(combined) > 2048:
                 violation = True
@@ -380,6 +397,7 @@ app.include_router(images.router,        prefix="/api", tags=["Search"])
 app.include_router(videos.router,        prefix="/api", tags=["Search"])
 app.include_router(news.router,          prefix="/api", tags=["Search"])
 app.include_router(shopping.router,      prefix="/api", tags=["Search"])
+app.include_router(maps.router,          prefix="/api", tags=["Search"])
 app.include_router(reverse_image.router, prefix="/api", tags=["Search"])
 app.include_router(ai_router.router,     prefix="/api", tags=["AI"])
 
@@ -398,3 +416,8 @@ app.include_router(admin.router,         prefix="/api", tags=["Admin"])
 
 # ─── URL Submission Endpoint ───────────────────────────────
 app.include_router(submit.router,        prefix="/api", tags=["Submission"])
+
+# ─── Accounts & developer keys ─────────────────────────────
+app.include_router(accounts.router,      prefix="/api", tags=["Accounts"])
+app.include_router(storage.router,       prefix="/api", tags=["Storage"])
+app.include_router(mail.router,          prefix="/api", tags=["Mail"])

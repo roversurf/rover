@@ -27,6 +27,12 @@ def _get_auth_prefix(key: str) -> str:
 def _is_prompt_style(url: str) -> bool:
     return url and ("fal.run" in url or "/any-llm" in url)
 
+async def _translate_llm(prompt: str) -> str:
+    """Translation through the LLM router (Groq / Gemini / OpenRouter / fal), no Commandra persona."""
+    from lib import llm
+    return (await llm.chat([{"role": "user", "content": prompt}], temperature=0.2, timeout=20)) or ""
+
+
 router = APIRouter()
 
 def clean_json_response(text: str):
@@ -76,7 +82,7 @@ async def translate_batch(req: BatchTranslateRequest):
     )
 
     try:
-        if TRANSLATION_API_KEY and TRANSLATION_URL:
+        if os.getenv("TRANSLATION_PROVIDER", "").lower() == "fal" and TRANSLATION_API_KEY and TRANSLATION_URL:
             headers = {
                 "Authorization": f"{_get_auth_prefix(TRANSLATION_API_KEY)} {TRANSLATION_API_KEY}",
                 "Content-Type": "application/json"
@@ -92,7 +98,7 @@ async def translate_batch(req: BatchTranslateRequest):
                     raw_response = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                     parsed = clean_json_response(raw_response)
         else:
-            raw_response = await generate_ai_response(prompt)
+            raw_response = await _translate_llm(prompt)
             parsed = clean_json_response(raw_response.strip())
 
         if isinstance(parsed, list):
@@ -159,7 +165,7 @@ async def translate_text(
 
     try:
         response_json = {}
-        if TRANSLATION_API_KEY and TRANSLATION_URL:
+        if os.getenv("TRANSLATION_PROVIDER", "").lower() == "fal" and TRANSLATION_API_KEY and TRANSLATION_URL:
             headers = {
                 "Authorization": f"{_get_auth_prefix(TRANSLATION_API_KEY)} {TRANSLATION_API_KEY}",
                 "Content-Type": "application/json"
@@ -187,7 +193,7 @@ async def translate_text(
                     raw_response = (data.get("output") or data.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                     response_json = clean_json_response(raw_response)
         else:
-            raw_response = await generate_ai_response(prompt)
+            raw_response = await _translate_llm(prompt)
             response_json = clean_json_response(raw_response.strip())
 
         translated_text = response_json.get("translation", "")

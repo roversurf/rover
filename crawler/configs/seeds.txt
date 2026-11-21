@@ -1,3 +1,18 @@
+# Priority seeds (crawled first): discussion sites people look for.
+# Note: the crawler obeys robots.txt; Reddit currently disallows generic crawlers,
+# so Reddit threads still reach Rover through the search engines it queries.
+https://news.ycombinator.com/
+https://news.ycombinator.com/news?p=2
+https://news.ycombinator.com/newest
+https://news.ycombinator.com/best
+https://news.ycombinator.com/ask
+https://news.ycombinator.com/show
+https://www.reddit.com/
+https://old.reddit.com/r/popular/
+https://old.reddit.com/r/Turkey/
+https://old.reddit.com/r/programming/
+https://stackoverflow.com/questions
+https://eksisozluk.com/
 https://www.gtld-servers.net/sitemap.xml
 https://www.apple.com/sitemap.xml
 https://www.amazonaws.com/sitemap.xml

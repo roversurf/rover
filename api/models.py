@@ -6,6 +6,10 @@ class SearchResult(BaseModel):
     url: str
     snippet: str
     score: float
+    sources: List[str] = []
+    date: Optional[str] = None
+    sitelinks: List[dict] = []
+    favicon: Optional[str] = None
 
 class ImageResult(BaseModel):
     url: str
@@ -13,6 +17,10 @@ class ImageResult(BaseModel):
     page_url: str
     page_title: str
     is_adult: bool = False
+    thumbnail_url: Optional[str] = None
+    source: Optional[str] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
 
 class VideoResult(BaseModel):
     url: str
@@ -20,6 +28,10 @@ class VideoResult(BaseModel):
     thumbnail_url: Optional[str] = None
     page_url: str
     duration: Optional[str] = None
+    publisher: Optional[str] = None
+    date: Optional[str] = None
+    views: Optional[int] = None
+    source: Optional[str] = None
 
 class NewsResult(BaseModel):
     title: str
@@ -27,6 +39,7 @@ class NewsResult(BaseModel):
     snippet: str
     date: str
     source: str
+    thumbnail: Optional[str] = None
 
 class KnowledgePanel(BaseModel):
     title: str
@@ -34,6 +47,9 @@ class KnowledgePanel(BaseModel):
     image_url: Optional[str] = None
     url: str
     facts: Optional[dict] = None
+    subtitle: Optional[str] = None
+    lang: Optional[str] = None
+    images: List[str] = []
 
 class SpellcheckData(BaseModel):
     correction: Optional[str] = None
@@ -48,6 +64,17 @@ class SearchResponse(BaseModel):
     backend_timings: Optional[dict] = None
     total_results: int
     took_ms: float
+    metasearch: Optional[bool] = None
+    metasearch_debug: Optional[str] = None
+    cached: bool = False
+    has_more: bool = False
+    related_searches: List[str] = []
+    people_also_ask: List[dict] = []
+    discussions: List[dict] = []
+    knowledge_graph: Optional[dict] = None
+    answer_box: Optional[dict] = None
+    knowledge: Optional[KnowledgePanel] = None
+    featured: Optional[dict] = None
 
 class ImageSearchResponse(BaseModel):
     query: str
@@ -70,10 +97,17 @@ class NewsSearchResponse(BaseModel):
 class ShoppingResult(BaseModel):
     title: str
     url: str
-    snippet: str
-    score: float
-    domain: str
+    snippet: str = ""
+    score: float = 0.0
+    domain: str = ""
     price: Optional[float] = None
+    price_text: str = ""
+    old_price_text: str = ""
+    image: str = ""
+    store: str = ""
+    rating: Optional[float] = None
+    reviews: Optional[int] = None
+    delivery: str = ""
 
 class ShoppingSearchResponse(BaseModel):
     query: str

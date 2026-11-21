@@ -4,7 +4,7 @@ import re
 import io
 import base64
 import time
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse, urljoin, quote
 from typing import Optional, Tuple, List
 
 import httpx
@@ -14,6 +14,18 @@ _cache = {}
 _color_cache = {}
 _image_bytes_cache = {}
 _provider_meta_cache = {}
+
+# Global shared HTTP client for connection pooling
+_http_client = None
+_client_lock = asyncio.Lock()
+
+# In-flight request tracking to prevent duplicate races
+_inflight_requests = {}
+_inflight_lock = asyncio.Lock()
+
+# Global semaphore to limit concurrent favicon races
+_max_concurrent_races = 50
+_race_semaphore = asyncio.Semaphore(_max_concurrent_races)
 
 _ICON_PRIORITY = {
     "manifest": 6,
@@ -26,6 +38,22 @@ _ICON_PRIORITY = {
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
 
 _OUR_SYSTEM_PRIORITY = 3.0
+
+
+async def _get_http_client():
+    """Get or create global shared HTTP client for connection pooling."""
+    global _http_client
+    if _http_client is None:
+        async with _client_lock:
+            if _http_client is None:
+                _http_client = httpx.AsyncClient(
+                    timeout=httpx.Timeout(5.0, connect=3.0),
+                    follow_redirects=True,
+                    verify=False,
+                    limits=httpx.Limits(max_keepalive_connections=200, max_connections=300),
+                    headers={"User-Agent": _UA}
+                )
+    return _http_client
 
 def _parse_size(sizes_attr: str) -> int:
     if not sizes_attr: return 0
@@ -105,7 +133,7 @@ async def _fetch_favicon_from_site(base_url: str) -> Tuple[Optional[str], Option
     main_color = None
     
     try:
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA}, verify=False) as client:
+        async with httpx.AsyncClient(timeout=2.5, follow_redirects=True, headers={"User-Agent": _UA}, verify=False) as client:
             resp = await client.get(origin)
             final_url = str(resp.url)
             html = resp.text
@@ -163,134 +191,286 @@ async def _fetch_favicon_from_site(base_url: str) -> Tuple[Optional[str], Option
 
 
 async def _fetch_from_google_favicon(domain: str) -> Optional[str]:
+    import time
+    start = time.time()
     try:
         url = f"https://www.google.com/s2/favicons?domain={domain}&sz=128"
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True, verify=False) as client:
-            resp = await client.get(url, headers={"User-Agent": _UA})
-            if resp.status_code == 200 and len(resp.content) > 100:
-                ct = resp.headers.get("content-type", "")
-                if "image" in ct or len(resp.content) > 200:
-                    _image_bytes_cache[domain] = (resp.content, ct.split(";")[0].strip())
-                    return url
-    except Exception:
-        pass
+        client = await _get_http_client()
+        resp = await client.get(url)
+        elapsed = time.time() - start
+        
+        if resp.status_code == 200 and len(resp.content) > 50:
+            ct = resp.headers.get("content-type", "image/png").split(";")[0].strip()
+            if "html" in ct or "text" in ct:
+                ct = "image/png"
+            _image_bytes_cache[domain] = (resp.content, ct)
+            print(f"[FAVICON] google/{domain} ✓ {elapsed:.2f}s")
+            return url
+            
+    except httpx.TimeoutException:
+        elapsed = time.time() - start
+        print(f"[FAVICON] google/{domain} ✗ timeout {elapsed:.2f}s")
+    except Exception as e:
+        elapsed = time.time() - start
+        print(f"[FAVICON] google/{domain} ✗ {type(e).__name__} {elapsed:.2f}s")
+    
     return None
 
 
 async def _fetch_from_icon_horse(domain: str) -> Optional[str]:
+    import time
+    start = time.time()
     try:
         url = f"https://icon.horse/icon/{domain}"
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True, verify=False) as client:
-            resp = await client.get(url, headers={"User-Agent": _UA})
-            if resp.status_code == 200 and len(resp.content) > 100:
-                ct = resp.headers.get("content-type", "")
-                if "image" in ct or len(resp.content) > 200:
-                    _image_bytes_cache[domain] = (resp.content, ct.split(";")[0].strip())
-                    return url
-    except Exception:
-        pass
+        client = await _get_http_client()
+        resp = await client.get(url)
+        elapsed = time.time() - start
+        
+        if resp.status_code == 200 and len(resp.content) > 100:
+            ct = resp.headers.get("content-type", "")
+            if "image" in ct or len(resp.content) > 200:
+                _image_bytes_cache[domain] = (resp.content, ct.split(";")[0].strip())
+                print(f"[FAVICON] iconhorse/{domain} ✓ {elapsed:.2f}s")
+                return url
+            
+    except httpx.TimeoutException:
+        elapsed = time.time() - start
+        print(f"[FAVICON] iconhorse/{domain} ✗ timeout {elapsed:.2f}s")
+    except Exception as e:
+        elapsed = time.time() - start
+        print(f"[FAVICON] iconhorse/{domain} ✗ {type(e).__name__} {elapsed:.2f}s")
+    
     return None
 
 
 async def _fetch_from_favicon_im(domain: str) -> Optional[str]:
+    import time
+    start = time.time()
     try:
         url = f"https://favicon.im/{domain}"
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True, verify=False) as client:
-            resp = await client.get(url, headers={"User-Agent": _UA})
-            if resp.status_code == 200 and len(resp.content) > 100:
-                ct = resp.headers.get("content-type", "")
-                if "image" in ct or len(resp.content) > 200:
-                    _image_bytes_cache[domain] = (resp.content, ct.split(";")[0].strip())
-                    return url
-    except Exception:
-        pass
+        client = await _get_http_client()
+        resp = await client.get(url)
+        elapsed = time.time() - start
+        
+        if resp.status_code == 200 and len(resp.content) > 100:
+            ct = resp.headers.get("content-type", "")
+            if "image" in ct or len(resp.content) > 200:
+                _image_bytes_cache[domain] = (resp.content, ct.split(";")[0].strip())
+                print(f"[FAVICON] faviconim/{domain} ✓ {elapsed:.2f}s")
+                return url
+            
+    except httpx.TimeoutException:
+        elapsed = time.time() - start
+        print(f"[FAVICON] faviconim/{domain} ✗ timeout {elapsed:.2f}s")
+    except Exception as e:
+        elapsed = time.time() - start
+        print(f"[FAVICON] faviconim/{domain} ✗ {type(e).__name__} {elapsed:.2f}s")
+    
+    return None
+
+
+async def _fetch_from_duckduckgo(domain: str) -> Optional[str]:
+    import time
+    start = time.time()
+    try:
+        url = f"https://icons.duckduckgo.com/ip3/{domain}.ico"
+        client = await _get_http_client()
+        resp = await client.get(url)
+        elapsed = time.time() - start
+        
+        if resp.status_code == 200 and len(resp.content) > 30 and not resp.content.startswith(b'<!DOCTYPE') and not resp.content.startswith(b'<html'):
+            ct = resp.headers.get("content-type", "image/x-icon").split(";")[0].strip()
+            _image_bytes_cache[domain] = (resp.content, ct)
+            print(f"[FAVICON] ddg/{domain} ✓ {elapsed:.2f}s")
+            return url
+            
+    except httpx.TimeoutException:
+        elapsed = time.time() - start
+        print(f"[FAVICON] ddg/{domain} ✗ timeout {elapsed:.2f}s")
+    except Exception as e:
+        elapsed = time.time() - start
+        print(f"[FAVICON] ddg/{domain} ✗ {type(e).__name__} {elapsed:.2f}s")
+    
+    return None
+
+
+async def _fetch_from_yandex(domain: str) -> Optional[str]:
+    import time
+    start = time.time()
+    try:
+        url = f"https://favicon.yandex.net/favicon/{domain}"
+        client = await _get_http_client()
+        resp = await client.get(url)
+        elapsed = time.time() - start
+        
+        if resp.status_code == 200 and len(resp.content) > 30 and not resp.content.startswith(b'<!DOCTYPE') and not resp.content.startswith(b'<html'):
+            ct = resp.headers.get("content-type", "image/png").split(";")[0].strip()
+            _image_bytes_cache[domain] = (resp.content, ct)
+            print(f"[FAVICON] yandex/{domain} ✓ {elapsed:.2f}s")
+            return url
+            
+    except httpx.TimeoutException:
+        elapsed = time.time() - start
+        print(f"[FAVICON] yandex/{domain} ✗ timeout {elapsed:.2f}s")
+    except Exception as e:
+        elapsed = time.time() - start
+        print(f"[FAVICON] yandex/{domain} ✗ {type(e).__name__} {elapsed:.2f}s")
+    
     return None
 
 
 async def _race_providers(url: str) -> Tuple[Optional[str], Optional[str], str]:
+    """
+    Race all providers (our system + 3 external) simultaneously.
+    Return FIRST result immediately, then update in background if our system returns better result.
+    """
     parsed = urlparse(url)
     domain = parsed.netloc
 
-    our_result = [None, None]
-    external_results = []
+    # Check memory cache first (INSTANT)
+    if domain in _cache:
+        cached_color = _color_cache.get(domain, "#3b82f6")
+        return _cache[domain], cached_color, "cache"
 
-    async def run_our_system():
+    # Check if already racing this domain (prevent duplicates)
+    async with _inflight_lock:
+        if domain in _inflight_requests:
+            existing_future = _inflight_requests[domain]
+        else:
+            existing_future = None
+            race_future = asyncio.Future()
+            _inflight_requests[domain] = race_future
+    
+    # If another race is already in progress, wait for it
+    if existing_future is not None:
         try:
-            best, color = await _fetch_favicon_from_site(url)
-            our_result[0] = best
-            our_result[1] = color
-        except Exception:
+            result = await asyncio.wait_for(existing_future, timeout=10.0)
+            return result
+        except:
             pass
 
-    async def run_external(name, fetcher):
+    # Acquire semaphore to limit concurrent races
+    async with _race_semaphore:
+        winner_url = None
+        winner_color = None
+        winner_source = "none"
+        our_system_url = None
+        our_system_color = None
+
+        async def run_our_system():
+            nonlocal our_system_url, our_system_color
+            try:
+                best, color = await _fetch_favicon_from_site(url)
+                our_system_url = best
+                our_system_color = color
+                if best:
+                    print(f"[FAVICON] oursystem/{domain} ✓")
+                return ("our_system", best, color)
+            except:
+                return None
+
+        async def run_external(name, fetcher):
+            try:
+                result = await fetcher(domain)
+                if result:
+                    return (name, result, None)
+            except:
+                pass
+            return None
+
+        race_start = time.time()
+        
+        tasks = [
+            asyncio.create_task(run_our_system()),
+            asyncio.create_task(run_external("yandex", _fetch_from_yandex)),
+            asyncio.create_task(run_external("ddg", _fetch_from_duckduckgo)),
+            asyncio.create_task(run_external("google", _fetch_from_google_favicon)),
+            asyncio.create_task(run_external("icon_horse", _fetch_from_icon_horse)),
+            asyncio.create_task(run_external("favicon_im", _fetch_from_favicon_im)),
+        ]
+        
         try:
-            result = await fetcher(domain)
-            if result:
-                external_results.append((name, result))
-        except Exception:
-            pass
+            done, pending = await asyncio.wait(tasks, timeout=2.0, return_when=asyncio.FIRST_COMPLETED)
+            
+            for task in done:
+                try:
+                    result = task.result()
+                    if result and isinstance(result, tuple) and len(result) == 3 and result[1]:
+                        winner_source, winner_url, winner_color = result
+                        print(f"[FAVICON] {domain} → {winner_source} {time.time()-race_start:.2f}s")
+                        for t in pending:
+                            t.cancel()
+                        break
+                except:
+                    pass
+            
+            if not winner_url and pending:
+                try:
+                    done2, pending2 = await asyncio.wait(pending, timeout=1.0, return_when=asyncio.FIRST_COMPLETED)
+                    
+                    for task in done2:
+                        try:
+                            result = task.result()
+                            if result and isinstance(result, tuple) and len(result) == 3 and result[1]:
+                                winner_source, winner_url, winner_color = result
+                                print(f"[FAVICON] {domain} → {winner_source} {time.time()-race_start:.2f}s")
+                                for t in pending2:
+                                    t.cancel()
+                                break
+                        except:
+                            pass
+                            
+                    if pending2:
+                        for t in pending2:
+                            t.cancel()
+                            
+                except asyncio.TimeoutError:
+                    for t in pending:
+                        t.cancel()
+                        
+        except asyncio.TimeoutError:
+            for t in tasks:
+                t.cancel()
 
-    our_task = asyncio.create_task(run_our_system())
-    ext_tasks = [
-        asyncio.create_task(run_external("google", _fetch_from_google_favicon)),
-        asyncio.create_task(run_external("icon_horse", _fetch_from_icon_horse)),
-        asyncio.create_task(run_external("favicon_im", _fetch_from_favicon_im)),
-    ]
-
-    all_tasks = [our_task] + ext_tasks
-
-    finished_count = 0
-    winner_url = None
-    winner_color = None
-    winner_source = "none"
-
-    while finished_count < len(all_tasks):
-        done, _ = await asyncio.wait(all_tasks, timeout=5.0, return_when=asyncio.FIRST_COMPLETED)
-
-        for task in done:
-            finished_count += 1
-
-        if our_result[0] and not winner_url:
-            winner_url = our_result[0]
-            winner_color = our_result[1]
-            winner_source = "our_system"
-            break
-
-        if external_results and not winner_url:
-            winner_url = external_results[0][1]
-            winner_source = external_results[0][0]
-            break
-
-        if finished_count >= len(all_tasks):
-            break
-
-    if not winner_url and our_result[0]:
-        winner_url = our_result[0]
-        winner_color = our_result[1]
-        winner_source = "our_system"
-
-    if not winner_url and external_results:
-        winner_url = external_results[0][1]
-        winner_source = external_results[0][0]
-
-    if not winner_url:
-        winner_url = f"{parsed.scheme}://{domain}/favicon.ico"
-        winner_source = "fallback"
-
-    if winner_url and winner_source != "our_system":
-        try:
-            async with httpx.AsyncClient(timeout=3.0, follow_redirects=True, verify=False) as client:
-                resp = await client.get(winner_url, headers={"User-Agent": _UA})
+        # If external provider won, try to get color
+        if winner_url and winner_source != "our_system" and not winner_color:
+            try:
+                client = await _get_http_client()
+                resp = await client.get(winner_url)
                 if resp.status_code == 200:
                     ct = resp.headers.get("content-type", "image/x-icon").split(";")[0].strip()
                     _image_bytes_cache[domain] = (resp.content, ct)
                     winner_color = ColorFinder.get_main_color(resp.content)
-        except Exception:
-            pass
+            except:
+                pass
 
-    print(f"[FAVICON] {domain}: source={winner_source}, url={winner_url}, color={winner_color}")
+        # Fallback if nothing worked
+        if not winner_url:
+            winner_url = f"{parsed.scheme}://{domain}/favicon.ico"
+            winner_source = "fallback"
+            print(f"[FAVICON] {domain} → fallback {time.time()-race_start:.2f}s")
 
-    return winner_url, winner_color, winner_source
+        # Cache the result
+        if winner_url:
+            _cache[domain] = winner_url
+            if winner_color:
+                _color_cache[domain] = winner_color
+
+        # Mark race complete and notify waiters
+        async with _inflight_lock:
+            race_future = _inflight_requests.pop(domain, None)
+            if race_future and not race_future.done():
+                race_future.set_result((winner_url, winner_color, winner_source))
+
+        # Background: If our system finished and has better quality, save it for next time
+        if winner_source != "our_system":
+            async def save_our_system_later():
+                await asyncio.sleep(1.5)
+                if our_system_url and our_system_url != winner_url:
+                    await _save_to_db_and_es(url, our_system_url, our_system_color)
+            asyncio.create_task(save_our_system_later())
+
+        return winner_url, winner_color, winner_source
 
 
 async def _save_to_db_and_es(original_url: str, favicon_url: str, main_color: str = None):
@@ -333,9 +513,15 @@ async def _load_from_db(domain: str) -> Optional[dict]:
         from lib.db import Database
         pool = await Database.get_pool()
         async with pool.acquire() as conn:
+            # Exact host variants only. The old `LIKE '%domain%'` matched other
+            # sites (x.com -> dropbox.com) and scanned the whole pages table.
+            host = domain.lower().removeprefix("www.")
+            variants = [f"{sch}://{w}{host}{tail}" for sch in ("https", "http")
+                        for w in ("", "www.") for tail in ("", "/")]
             row = await conn.fetchrow(
-                "SELECT favicon_url, main_color FROM pages WHERE url LIKE $1 AND favicon_url IS NOT NULL LIMIT 1",
-                f"%{domain}%"
+                "SELECT favicon_url, main_color FROM pages WHERE url = ANY($1::text[]) "
+                "AND favicon_url IS NOT NULL LIMIT 1",
+                variants
             )
             if row and row['favicon_url']:
                 return {"url": row['favicon_url'], "color": row['main_color'] or "#3b82f6"}
@@ -347,33 +533,48 @@ async def _load_from_db(domain: str) -> Optional[dict]:
 async def get_favicon_info(url: str) -> dict:
     parsed = urlparse(url)
     domain = parsed.netloc
-    
-    if domain in _cache and domain in _color_cache:
-        return {"url": _cache[domain], "color": _color_cache[domain]}
-    
+
+    # Memory cache hit (INSTANT)
     if domain in _cache:
         return {"url": _cache[domain], "color": _color_cache.get(domain, "#3b82f6")}
 
+    # DB cache hit (FAST)
     db_result = await _load_from_db(domain)
     if db_result:
         _cache[domain] = db_result["url"]
         _color_cache[domain] = db_result["color"]
         return db_result
 
+    # Cache miss: race tüm sağlayıcıları, sonucu bekle (max 4s)
     try:
-        best, color, source = await asyncio.wait_for(_race_providers(url), timeout=8.0)
-        
-        if best:
-            _cache[domain] = best
-            if color:
-                _color_cache[domain] = color
-            asyncio.create_task(_save_to_db_and_es(url, best, color))
-            return {"url": best, "color": color or "#3b82f6"}
-    except Exception:
+        winner_url, winner_color, winner_source = await asyncio.wait_for(
+            _race_providers(url), timeout=3.0
+        )
+        if winner_url and winner_source != "fallback":
+            _cache[domain] = winner_url
+            if winner_color:
+                _color_cache[domain] = winner_color
+            asyncio.create_task(_save_to_db_and_es(url, winner_url, winner_color))
+            return {"url": winner_url, "color": winner_color or "#3b82f6"}
+    except asyncio.TimeoutError:
         pass
-    
-    origin = f"{parsed.scheme}://{domain}"
-    return {"url": f"{origin}/favicon.ico", "color": "#3b82f6"}
+
+    fallback_url = f"{parsed.scheme}://{domain}/favicon.ico"
+    _cache[domain] = fallback_url
+    return {"url": fallback_url, "color": "#3b82f6"}
+
+
+async def _background_race(url: str, domain: str):
+    """Arka planda race yap, sonucu cache'e ve DB'ye yaz"""
+    try:
+        winner_url, winner_color, winner_source = await _race_providers(url)
+        if winner_source != "fallback" and winner_url:
+            _cache[domain] = winner_url
+            if winner_color:
+                _color_cache[domain] = winner_color
+            await _save_to_db_and_es(url, winner_url, winner_color)
+    except:
+        pass
 
 
 async def get_highres_favicon(url: str) -> Optional[str]:
@@ -395,26 +596,13 @@ async def get_highres_favicon(url: str) -> Optional[str]:
 
 
 def ensure_favicon(hit: dict) -> Optional[str]:
-    existing = hit.get("favicon_url")
-    if existing: return existing
     url = hit.get("url", "")
-    if not url: return None
-    domain = urlparse(url).netloc
-    if domain in _cache: return _cache[domain]
+    if url:
+        return f"/api/favicon?url={quote(url, safe='')}"
     
-    try:
-        loop = asyncio.get_running_loop()
-        loop.create_task(_bg_worker(url, domain))
-    except Exception: pass
-    
-    return f"{urlparse(url).scheme}://{domain}/favicon.ico"
-
-async def _bg_worker(url: str, domain: str):
-    try:
-        best, color, source = await _race_providers(url)
-        if best:
-            _cache[domain] = best
-            if color: _color_cache[domain] = color
-            await _save_to_db_and_es(url, best, color)
-    except Exception as e:
-        print(f"[FAVICON] bg_worker error for {domain}: {e}")
+    domain = hit.get("domain", "")
+    if domain:
+        clean_domain = domain.replace("www.", "")
+        if clean_domain:
+            return LetterIcon.generate_svg(clean_domain, "#3b82f6")
+    return None
