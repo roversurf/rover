@@ -4,12 +4,18 @@ import sys
 import json
 import subprocess
 import time
+from urllib.parse import unquote, urlparse
+
+from dotenv import load_dotenv
 from elasticsearch import Elasticsearch, helpers
+
+load_dotenv()
 
 # Configuration
 DB_NAME = "rover_db"
 DB_USER = "rover_user"
-DB_PASS = "vertex!roverbyfazbabapirooo234"
+# The password comes from DATABASE_URL in .env, never from the code.
+DB_PASS = unquote(urlparse(os.getenv("DATABASE_URL", "")).password or "")
 ES_URL = os.getenv("ELASTICSEARCH_URL", "https://127.0.0.1:9200")
 ES_USER = os.getenv("ES_USER", "elastic")
 ES_PASSWORD = os.getenv("ES_PASSWORD")

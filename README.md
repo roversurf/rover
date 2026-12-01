@@ -78,11 +78,8 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) for details on submitting pull re
 
 ## License & Legal
 
-Copyright (c) 2026 Vertex Corporation LTD. All rights reserved.
+Copyright (c) 2023-2026 TurcoLabs
 
-This project is licensed under the Mozilla Public License 2.0 (MPL-2.0).  
-See the LICENSE file for full terms. Also review the NOTICE file for third-party attributions.
-
-# rover
-Rover Search Engine Source Code
+This project is licensed under the Mozilla Public License 2.0 (MPL-2.0).
+See the [LICENSE](LICENSE) file for the full terms and the [NOTICE](NOTICE) file for third-party attributions.
 

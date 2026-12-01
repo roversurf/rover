@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DB_URL = os.getenv("DATABASE_URL", "postgresql://rover_user:vertex!roverbyfazbabapirooo234@127.0.0.1:5432/rover_db")
+DB_URL = os.environ["DATABASE_URL"]  # from .env
 
 
 def _pick_best_from_html(html: str, origin: str) -> str | None:
