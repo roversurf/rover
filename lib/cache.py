@@ -69,12 +69,18 @@ async def ensure_table():
         _ready = True
 
 
+L1_TTL_YOUNG = 3.0  # an entry written in the last 2 minutes is still being completed in the background
+
+
 def _l1_get(k: str) -> dict | None:
     item = _l1.get(k)
     if not item:
         return None
     ts, entry = item
-    if time.time() - ts > L1_TTL:
+    # Young entries are updated by background steps, possibly in another worker:
+    # re-read them from Postgres every few seconds instead of every 45.
+    ttl = L1_TTL_YOUNG if time.time() - entry.get("fetched_at", 0) < 120 else L1_TTL
+    if time.time() - ts > ttl:
         return None
     _l1.move_to_end(k)
     return entry

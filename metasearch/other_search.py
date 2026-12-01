@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import sys
+import re
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import quote
@@ -7,6 +8,14 @@ from typing import Dict, Optional
 import urllib3
 import time
 import random
+
+
+def _txt(elem) -> str:
+    """The element's text with its own spacing. get_text(strip=True) strips every
+    piece separately, so a highlighted word lost its spaces: "by <b>Ilber</b> Ortaylı"
+    became "byIlberOrtaylı"."""
+    return re.sub(r"\s+", " ", elem.get_text()).strip()
+
 urllib3.disable_warnings()
 
 
@@ -84,7 +93,7 @@ class RedditParser:
                     title_elem = result_elem.find('a', class_=lambda x: x and 'title' in str(x))
                 
                 if title_elem:
-                    title = title_elem.get_text(strip=True)
+                    title = _txt(title_elem)
                     url = title_elem.get('href', '')
                     
                     if url.startswith('/r/'):
@@ -143,14 +152,14 @@ class MojeekParser:
                 # Extract title
                 title_elem = result_elem.select_one('h2 a.title')
                 if title_elem:
-                    title = title_elem.get_text(strip=True)
+                    title = _txt(title_elem)
                     url = title_elem.get('href', '')
                     
                     # Get snippet
                     snippet = ''
                     snippet_elem = result_elem.select_one('p.s')
                     if snippet_elem:
-                        snippet = snippet_elem.get_text(strip=True)
+                        snippet = _txt(snippet_elem)
                     
                     end_time = time.time()
                     elapsed = end_time - start_time

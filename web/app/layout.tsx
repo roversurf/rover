@@ -28,8 +28,8 @@ const themeScript = `
 (function() {
   try {
     var isRoveric = window.location.pathname.indexOf('/roveric') === 0;
-    var raw = localStorage.getItem(isRoveric ? 'roveric_settings' : 'rover_settings');
-    var s = JSON.parse(raw || '{}');
+    // Roveric applies no settings at all: always its own plain dark look.
+    var s = isRoveric ? { theme: 'dark' } : JSON.parse(localStorage.getItem('rover_settings') || '{}');
     var t = s.theme || 'system';
     
     // Default to dark unless light

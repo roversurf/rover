@@ -8,6 +8,17 @@ import { motion, AnimatePresence } from "framer-motion";
 import { MapPin, Navigation, Layers, Sun, Moon, Sunset, Globe as GlobeIcon, Map as MapIcon, X, Filter, Search } from "lucide-react";
 import { clsx } from "clsx";
 import { useTranslation } from "../lib/i18n";
+import { loadSettings } from "./SettingsModal";
+
+// The map follows the site theme: light theme -> streets, any dark theme (or
+// "system" on a dark OS) -> the dark map.
+function themeMapStyle(): "streets" | "dark" {
+  if (typeof window === "undefined") return "streets";
+  const theme = loadSettings().theme || "system";
+  if (theme === "light") return "streets";
+  if (theme === "system") return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "streets";
+  return "dark";
+}
 
 mapboxgl.accessToken = MAPBOX.token;
 
@@ -104,6 +115,7 @@ export default function MapView({ query }: MapViewProps) {
   const [center, setCenter] = useState<[number, number]>([28.9784, 41.0082]); // Will be updated with real location
   const [projection, setProjection] = useState<"mercator" | "globe">("mercator");
   const [style, setStyle] = useState("streets");
+  const stylePicked = useRef(false); // the user chose a style by hand: stop following the theme
   const [lighting, setLighting] = useState<"day" | "night" | "dawn" | "dusk">("day");
   const [showSatellite, setShowSatellite] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
@@ -323,9 +335,11 @@ export default function MapView({ query }: MapViewProps) {
       console.log("[MapView Init] Token:", MAPBOX.token ? "Present" : "Missing");
       console.log("[MapView Init] Center:", center);
 
+      const initialStyle = themeMapStyle();
+      setStyle(initialStyle);
       map.current = new mapboxgl.Map({
         container: mapContainer.current!,
-        style: MAPBOX.styles.streets,
+        style: MAPBOX.styles[initialStyle],
         center: center,
         zoom: 13,
         projection: projection,
@@ -492,6 +506,18 @@ export default function MapView({ query }: MapViewProps) {
     map.current.setProjection(projection);
   }, [projection]);
 
+  // Follow OS / site theme changes until a style is picked by hand.
+  useEffect(() => {
+    const follow = () => { if (!stylePicked.current) setStyle(themeMapStyle()); };
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", follow);
+    window.addEventListener("rover-settings-changed", follow);
+    return () => {
+      mq.removeEventListener("change", follow);
+      window.removeEventListener("rover-settings-changed", follow);
+    };
+  }, []);
+
   // Update style
   useEffect(() => {
     if (!map.current || !map.current.isStyleLoaded()) return;
@@ -572,7 +598,7 @@ export default function MapView({ query }: MapViewProps) {
                 {["streets", "outdoors", "light", "dark", "satellite"].map(s => (
                   <button
                     key={s}
-                    onClick={() => setStyle(s)}
+                    onClick={() => { stylePicked.current = true; setStyle(s); }}
                     className={clsx(
                       "px-3 py-2 rounded-lg text-xs font-medium capitalize transition-all",
                       style === s

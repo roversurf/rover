@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Settings, Grid, Globe, Sparkles, Image as ImageIcon, Film, BookOpen, ShoppingBag, MapPin } from "lucide-react";
 import { clsx } from "clsx";
 import SearchBox from "../../components/SearchBox";
+import AccountButton from "../../components/AccountButton";
 import SettingsModal from "../../components/SettingsModal";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -93,7 +94,7 @@ export default function SearchHeader() {
 <a href={APP.companyUrl} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                                                     <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
                                                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                        <img src="/corporation-logo.png" alt="TurcoLabs" className="w-full h-full object-cover" />
+                                                        <img src="/turcolabs.png" alt="TurcoLabs" className="w-full h-full object-cover" />
                                                     </div>
                                                     <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">TurcoLabs</span>
                                                 </a>
@@ -154,7 +155,7 @@ export default function SearchHeader() {
 <a href={APP.companyUrl} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-2 p-3 hover:bg-white/5 rounded-xl transition-colors group">
                                                 <div className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform shadow-lg overflow-hidden">
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img src="/corporation-logo.png" alt="TurcoLabs" className="w-full h-full object-cover" />
+                                                    <img src="/turcolabs.png" alt="TurcoLabs" className="w-full h-full object-cover" />
                                                 </div>
                                                 <span className="text-[12px] font-medium text-gray-300 group-hover:text-white transition-colors">TurcoLabs</span>
                                             </a>
@@ -170,6 +171,7 @@ export default function SearchHeader() {
                                 )}
                             </AnimatePresence>
                         </div>
+                        <AccountButton />
                     </div>
                 </div>
 

@@ -32,16 +32,37 @@ PROVIDERS: dict[str, dict] = {
     "brave": {
         "key_env": "BRAVE_API_KEY",
         "monthly_cap": int(os.getenv("BRAVE_MONTHLY_CAP", "900")),
-        # web: first-time searches, media: image/video/news tabs the user opened
-        "shares": {"web": 0.8, "media": 0.2},
+        # web: first-time searches, media: image/video/news tabs the user opened (images use it on every new search)
+        "shares": {"web": 0.6, "media": 0.4},
     },
     "serpapi": {
         "key_env": "SERPAPI_API_KEY",
         "monthly_cap": int(os.getenv("SERPAPI_MONTHLY_CAP", "250")),
         # enrich: weak / popular web queries, shopping: the Shopping tab, media: news.
-        "shares": {"enrich": 0.5, "shopping": 0.3, "media": 0.2, "web": 0.5},
+        # events: concerts of a musician, asked when its panel is (re)built (every few days)
+        "shares": {"enrich": 0.5, "shopping": 0.3, "media": 0.2, "web": 0.5, "events": 0.2},
+    },
+    "youcom": {
+        "key_env": "YOUCOM_API_KEY",
+        # The free tier is 100 calls a day; set the cap to what your plan allows.
+        "monthly_cap": int(os.getenv("YOUCOM_MONTHLY_CAP", "3000")),
+        # web: real searches (100 results a call), media: image and video tabs
+        "shares": {"web": 0.5, "media": 0.5},
     },
 }
+
+# More accounts for the same API (SERPAPI_API_KEY_2, _3 ...) become their own
+# budget ("serpapi_2" ...). Calls use the first account that still has budget
+# today, so when one account's daily allowance is spent the next one takes over.
+for _i in range(2, 10):
+    if os.getenv(f"SERPAPI_API_KEY_{_i}", "").strip():
+        PROVIDERS[f"serpapi_{_i}"] = {**PROVIDERS["serpapi"], "key_env": f"SERPAPI_API_KEY_{_i}"}
+
+
+def group(provider: str) -> list[str]:
+    """All accounts of one API, in the order they are used."""
+    return [p for p in PROVIDERS if p == provider or p.startswith(provider + "_")]
+
 
 _paused_until: dict[str, float] = {}
 _month_used_cache: dict[tuple[str, date], tuple[float, int]] = {}
@@ -69,11 +90,23 @@ def api_key(provider: str) -> str:
     return os.getenv(PROVIDERS[provider]["key_env"], "").strip()
 
 
-def available(provider: str) -> bool:
-    """Cheap synchronous pre-check (no DB): key present, not disabled, not paused."""
+def _available_one(provider: str) -> bool:
     if provider not in PROVIDERS or not paid_apis_enabled() or not api_key(provider):
         return False
     return _paused_until.get(provider, 0) <= time.time()
+
+
+def available(provider: str) -> bool:
+    """Cheap synchronous pre-check (no DB): some account has a key, isn't disabled or paused."""
+    return any(_available_one(p) for p in group(provider))
+
+
+async def acquire_key(provider: str, purpose: str, skip: tuple[str, ...] = ()) -> tuple[str, str] | None:
+    """Reserve one call on the first account with budget left: (account, key) or None."""
+    for p in group(provider):
+        if p not in skip and _available_one(p) and await try_acquire(p, purpose):
+            return p, api_key(p)
+    return None
 
 
 def pause(provider: str, seconds: float | None = None):
@@ -121,8 +154,8 @@ async def _month_used_before_today(conn, provider: str, today: date) -> int:
 
 
 async def try_acquire(provider: str, purpose: str) -> bool:
-    """Reserve one paid call. Returns False when the call must not be made."""
-    if not available(provider):
+    """Reserve one paid call on this account. Returns False when the call must not be made."""
+    if not _available_one(provider):
         return False
     cfg = PROVIDERS[provider]
     share = cfg["shares"].get(purpose)
@@ -140,7 +173,7 @@ async def try_acquire(provider: str, purpose: str) -> bool:
             remaining = max(0, cfg["monthly_cap"] - used_before)
             daily = math.ceil(remaining / days_left) if remaining else 0
             purpose_limit = max(1, math.floor(daily * share)) if daily else 0
-            if provider == "serpapi" and serpapi_everywhere():
+            if provider.startswith("serpapi") and serpapi_everywhere():
                 daily = purpose_limit = remaining  # test mode: only the monthly cap applies
             if purpose_limit <= 0:
                 return False

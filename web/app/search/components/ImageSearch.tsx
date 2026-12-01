@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import Image from "next/image";
-import { Image as ImageIcon, Globe, ExternalLink, X, ChevronRight } from "lucide-react";
+import { Image as ImageIcon, ExternalLink, X, ChevronRight, ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { clsx } from "clsx";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { API } from "../../config";
 import FilterBar, { IMAGE_FILTERS } from "./FilterBar";
 import { useTranslation } from "../../lib/i18n";
@@ -115,20 +115,93 @@ function LazyImage({ src, fallbackSrc, alt, className, onError, onSize }: { src:
         </>
     );
 }
-export default function ImageSearch({ q, pageParam, results, stats, loading }: { 
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
+// The picture opened next to the grid (Google-style). The small thumbnail shows at
+// once and the full picture replaces it when loaded, so the panel never sits empty.
+function ImagePanel({ img, related, onSelect, onClose, onPrev, onNext }: {
+    img: ImageResult; related: ImageResult[]; onSelect: (i: ImageResult) => void;
+    onClose: () => void; onPrev?: () => void; onNext?: () => void;
+}) {
+    const { t } = useTranslation();
+    const [full, setFull] = useState<"loading" | "ok" | "error">("loading");
+    useEffect(() => setFull("loading"), [img.url]);
+    const host = hostOf(img.page_url);
+    const title = img.alt || img.page_title || t("image");
+    const btn = "w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/[0.08] transition-colors disabled:opacity-30";
+    return (
+        <div className="flex flex-col h-full rounded-2xl border border-white/[0.08] bg-[#161616] overflow-hidden">
+            <div className="flex items-center gap-2 pl-4 pr-2 h-12 border-b border-white/[0.06] shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`${API.favicon}?url=${encodeURIComponent(host)}`} alt="" className="w-4 h-4 rounded-sm shrink-0" />
+                <span className="text-[13px] text-gray-300 truncate">{host}</span>
+                <div className="ml-auto flex items-center gap-0.5">
+                    <button className={btn} onClick={onPrev} disabled={!onPrev} aria-label="previous"><ChevronLeft className="w-4 h-4" /></button>
+                    <button className={btn} onClick={onNext} disabled={!onNext} aria-label="next"><ChevronRight className="w-4 h-4" /></button>
+                    <button className={btn} onClick={onClose} aria-label="close"><X className="w-4 h-4" /></button>
+                </div>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
+                {/* The picture fills the panel's width (small ones are scaled up) and is at most
+                    half the screen tall: empty space only at the sides of tall pictures, never
+                    above or below. The thumbnail sets the size at once; the full picture covers it. */}
+                <a href={img.page_url} target="_blank" rel="noopener noreferrer" className="relative block bg-black/40 overflow-hidden">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img key={`b-${img.url}`} src={img.thumbnail_url || img.url} alt={title} decoding="async"
+                        className="block w-full h-auto max-h-[52vh] object-contain" />
+                    {img.thumbnail_url && img.thumbnail_url !== img.url && full !== "error" && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img key={img.url} src={img.url} alt="" decoding="async"
+                            onLoad={() => setFull("ok")} onError={() => setFull("error")}
+                            className={clsx("absolute inset-0 w-full h-full object-contain", full !== "ok" && "opacity-0")} />
+                    )}
+                </a>
+                <div className="px-5 pt-4 pb-5">
+                    <h2 className="text-[17px] leading-snug text-gray-100 line-clamp-3">{title}</h2>
+                    {img.width && img.height ? <p className="mt-1 text-[12px] text-gray-500">{img.width} × {img.height}</p> : null}
+                    <a href={img.page_url} target="_blank" rel="noopener noreferrer"
+                        className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-[13px] font-medium transition-colors">
+                        {t("visit_page")} <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                </div>
+                {related.length > 0 && (
+                    <div className="px-5 pb-5">
+                        <h3 className="text-[13px] text-gray-400 mb-3">{t("related_images")}</h3>
+                        <div className="grid grid-cols-3 gap-2">
+                            {related.map(r => (
+                                <button key={r.url} onClick={() => onSelect(r)}
+                                    className="relative aspect-square rounded-lg overflow-hidden bg-white/[0.04] hover:ring-2 hover:ring-blue-500/50 transition-shadow">
+                                    <LazyImage src={r.thumbnail_url || r.url} fallbackSrc={r.thumbnail_url ? r.url : undefined} alt=""
+                                        className="absolute inset-0 w-full h-full object-cover" />
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+export default function ImageSearch({ q, pageParam, results, stats, loading, safety }: { 
     q: string, 
     pageParam: number, 
     results: ImageResult[], 
     stats: { total: number, time: number }, 
-    loading: boolean 
+    loading: boolean,
+    safety?: "safe" | "unsafe" | null
 }) {
     const { t, isRtl } = useTranslation();
-    const [selectedImage, setSelectedImage] = useState<ImageResult | null>(null);
-    const [relatedImages, setRelatedImages] = useState<ImageResult[]>([]);
-    const [loadingRelated, setLoadingRelated] = useState(false);
+    const [selectedUrl, setSelectedUrl] = useState<string | null>(null);
     const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
     const [unblurredImages, setUnblurredImages] = useState<Set<string>>(new Set());
     const [safeSearch, setSafeSearch] = useState(true);
+    // Google-style "Blur": for a query a model finds explicit, every picture starts blurred
+    // until the viewer chooses to see them.
+    const [blurExplicit, setBlurExplicit] = useState(true);
+    const [revealed, setRevealed] = useState(false);
+    useEffect(() => setRevealed(false), [q]);
+    const blurAll = blurExplicit && !safeSearch && safety === "unsafe" && !revealed;
     // Real sizes learned when an image without known dimensions loads.
     const [learnedSizes, setLearnedSizes] = useState<Record<string, number>>({});
     const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
@@ -146,6 +219,7 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
 
     useEffect(() => {
         setSafeSearch(loadSettings().safeSearch);
+        setBlurExplicit(loadSettings().blurExplicit !== false);
         const handler = (e: Event) => {
             const detail = (e as CustomEvent).detail;
             if (detail && typeof detail.safeSearch === 'boolean') {
@@ -160,28 +234,40 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
         setFailedImages((prev: Set<string>) => new Set(prev).add(url));
     }, []);
 
-    const openImageModal = async (img: ImageResult) => {
-        setSelectedImage(img);
-        setRelatedImages([]);
-        setLoadingRelated(true);
-        try {
-            const rawText = img.alt || img.page_title || t("image");
-            const terms = rawText.replace(/[^\w\s]/gi, '').split(/\s+/).slice(0, 4).join(" ");
-            const res = await fetch(`${API.images}?q=${encodeURIComponent(terms)}`);
-            if (res.ok) {
-                const data = await res.json();
-                const filtered = (data.results || []).filter((r: ImageResult) => r.url !== img.url).slice(0, 8);
-                setRelatedImages(filtered);
-            }
-        } catch (e) {
-            console.error(e);
-        } finally {
-            setLoadingRelated(false);
-        }
-    };
+    const openImageModal = (img: ImageResult) => setSelectedUrl(img.url);
 
     // Filter out failed images from display
     const visibleImages = results.filter(img => !failedImages.has(img.url));
+    const selIndex = selectedUrl ? visibleImages.findIndex(i => i.url === selectedUrl) : -1;
+    const selected = selIndex >= 0 ? visibleImages[selIndex] : null;
+    // Related: more pictures from the same site first, then the ones after it in the results.
+    const related = useMemo(() => {
+        if (!selected) return [];
+        const host = hostOf(selected.page_url);
+        const others = visibleImages.filter(i => i.url !== selected.url);
+        const same = others.filter(i => hostOf(i.page_url) === host);
+        const after = [...visibleImages.slice(selIndex + 1), ...visibleImages.slice(0, selIndex)].filter(i => !same.includes(i));
+        return [...same, ...after].slice(0, 9);
+    }, [selected, selIndex, visibleImages]);
+    const go = (d: number) => {
+        const n = visibleImages[selIndex + d];
+        if (n) setSelectedUrl(n.url);
+    };
+    useEffect(() => {
+        if (!selected) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setSelectedUrl(null);
+            else if (e.key === "ArrowRight") go(1);
+            else if (e.key === "ArrowLeft") go(-1);
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    });
+    useEffect(() => setSelectedUrl(null), [q, pageParam]);
+    const panel = selected && (
+        <ImagePanel img={selected} related={related} onSelect={i => setSelectedUrl(i.url)} onClose={() => setSelectedUrl(null)}
+            onPrev={selIndex > 0 ? () => go(-1) : undefined} onNext={selIndex < visibleImages.length - 1 ? () => go(1) : undefined} />
+    );
 
     return (
         <div className={clsx("w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
@@ -191,6 +277,13 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                 timeSecs={stats.time / 1000}
             />
 
+            {blurAll && visibleImages.length > 0 && (
+                <div className="mb-4 flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-[13px] text-gray-300">
+                    <Shield className="w-4 h-4 text-gray-400 shrink-0" />
+                    <span className="flex-1">{t("blur_notice")}</span>
+                    <button onClick={() => setRevealed(true)} className="h-8 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white">{t("blur_show")}</button>
+                </div>
+            )}
             {loading ? (
                 <div className="flex flex-wrap gap-2 animate-pulse mt-8">
                     {[1.5, 0.75, 1.33, 1, 1.78, 0.8, 1.2, 1.5, 0.67, 1.33, 1.78, 1].map((ar, i) => (
@@ -199,7 +292,8 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                     <div style={{ flexGrow: 1e6 }} />
                 </div>
             ) : visibleImages.length > 0 ? (
-                <>
+                <div className="flex items-start gap-5">
+                  <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap gap-2">
                         {visibleImages.map((img, index) => {
                             const ar = aspectOf(img);
@@ -214,6 +308,7 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                                     animate={{ opacity: 1, scale: 1 }}
                                     transition={{ delay: Math.min(index * 0.02, 0.3) }}
                                     onClick={(e: React.MouseEvent) => {
+                                        if (blurAll) { e.stopPropagation(); setRevealed(true); return; }
                                         if (safeSearch && img.is_adult && !unblurredImages.has(img.url)) {
                                             e.stopPropagation();
                                             if (window.confirm(t("confirm_unblur"))) {
@@ -224,7 +319,8 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                                         openImageModal(img);
                                     }}
                                     style={{ flexGrow: ar * 100, flexBasis: `${ar * rowHeight}px`, maxWidth: `${ar * rowHeight * 1.6}px` }}
-                                    className="group relative bg-tertiary rounded-xl overflow-hidden cursor-pointer border border-white/5 hover:border-blue-500/40 transition-colors"
+                                    className={clsx("group relative bg-tertiary rounded-xl overflow-hidden cursor-pointer border transition-colors",
+                                        img.url === selectedUrl ? "border-blue-500 ring-2 ring-blue-500/40" : "border-white/5 hover:border-blue-500/40")}
                                 >
                                     <i className="block" style={{ paddingBottom: `${100 / ar}%` }} />
                                     {/* Grid shows the small thumbnail (fast CDN); the modal shows the original. */}
@@ -239,7 +335,7 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                                         }}
                                         className={clsx(
                                             "absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105",
-                                            safeSearch && img.is_adult && !unblurredImages.has(img.url) && "blur-xl scale-125"
+                                            ((safeSearch && img.is_adult && !unblurredImages.has(img.url)) || blurAll) && "blur-xl scale-125"
                                         )}
                                         onError={() => handleImageError(img.url)}
                                     />
@@ -265,7 +361,14 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                         <div style={{ flexGrow: 1e6 }} />
                     </div>
                     <ImagePagination total={stats.total} query={q} currentPage={pageParam} />
-                </>
+                  </div>
+                  {/* Opened picture: next to the grid on wide screens (sticky under the header). */}
+                  {panel && (
+                      <aside className="hidden lg:block w-[42%] max-w-[620px] shrink-0 sticky top-[148px] h-[calc(100vh-164px)]">
+                          {panel}
+                      </aside>
+                  )}
+                </div>
             ) : (
                 <div className="min-h-[50vh] flex flex-col items-center justify-center text-center w-full">
                     <ImageIcon className="w-10 h-10 text-gray-700 mb-4" />
@@ -274,104 +377,12 @@ export default function ImageSearch({ q, pageParam, results, stats, loading }: {
                 </div>
             )}
 
-            <AnimatePresence>
-                {selectedImage && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-xl p-4 sm:p-8"
-                        onClick={() => setSelectedImage(null)}
-                    >
-                        <motion.div
-                            initial={{ scale: 0.95, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.95, opacity: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="bg-tertiary rounded-3xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col md:flex-row border border-white/10 shadow-2xl relative"
-                            onClick={(e: React.MouseEvent) => e.stopPropagation()}
-                        >
-                            <button
-                                onClick={() => setSelectedImage(null)}
-                                className="absolute top-3 right-3 z-10 p-2 bg-black/60 hover:bg-black/80 rounded-full text-white transition-colors border border-white/10"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-
-                            {/* Image area */}
-                            <div className="flex-1 bg-black/50 p-4 flex items-center justify-center min-h-[300px] md:min-h-[60vh]">
-                                <div className="relative w-full h-full flex items-center justify-center">
-                                    <LazyImage
-                                        src={selectedImage.url}
-                                        fallbackSrc={selectedImage.source === 'braveapi' ? selectedImage.thumbnail_url : undefined}
-                                        alt={selectedImage.alt || ""}
-                                        className="max-w-full max-h-[80vh] object-contain rounded-lg"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Sidebar */}
-                            <div className="w-full md:w-[340px] border-l border-white/5 bg-tertiary flex flex-col max-h-[40vh] md:max-h-[90vh] overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
-                                <div className="p-6 border-b border-white/5 shrink-0">
-                                    <div className="flex items-center gap-2.5 mb-3">
-                                        <div className="w-7 h-7 rounded-full bg-white/5 flex items-center justify-center border border-white/10">
-                                            <Globe className="w-3.5 h-3.5 text-gray-400" />
-                                        </div>
-                                        <span className="text-[11px] font-semibold text-gray-400">{(() => { try { return new URL(selectedImage.page_url).hostname; } catch { return ''; } })()}</span>
-                                    </div>
-                                    <h2 className="text-lg font-bold text-white leading-snug mb-4 line-clamp-3">{selectedImage.alt || selectedImage.page_title || t("image")}</h2>
-
-                                    <a
-                                        href={selectedImage.page_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs tracking-wide transition-all"
-                                    >
-                                        {t("visit_page")}
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                    </a>
-                                </div>
-
-                                <div className="p-6">
-                                    <h3 className="text-[10px] font-bold tracking-widest text-gray-500 uppercase mb-4 flex items-center gap-2">
-                                        <ImageIcon className="w-3 h-3" />
-                                        {t("related_images")}
-                                    </h3>
-
-                                    {loadingRelated ? (
-                                        <div className="grid grid-cols-2 gap-3">
-                                            {[1, 2, 3, 4].map(i => (
-                                                <div key={i} className="aspect-square bg-white/5 rounded-xl animate-pulse" />
-                                            ))}
-                                        </div>
-                                    ) : relatedImages.length > 0 ? (
-                                        <div className="grid grid-cols-2 gap-3">
-                                            {relatedImages.map((img: ImageResult, i: number) => (
-                                                <div
-                                                    key={i}
-                                                    className="aspect-square rounded-xl overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500/50 hover:scale-[1.02] transition-all relative group bg-[#111]"
-                                                    onClick={() => openImageModal(img)}
-                                                >
-                                                    <LazyImage
-                                                        src={img.url}
-                                                        fallbackSrc={img.source === 'braveapi' ? img.thumbnail_url : undefined}
-                                                        alt={img.alt || ""}
-                                                        className="w-full h-full object-cover"
-                                                    />
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <div className="py-8 text-center">
-                                            <p className="text-xs text-gray-600">{t("no_related_images")}</p>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {/* Narrow screens have no room beside the grid: the same panel full screen. */}
+            {panel && (
+                <div className="lg:hidden fixed inset-0 z-50 bg-black/80 p-3 flex" onClick={() => setSelectedUrl(null)}>
+                    <div className="w-full h-full" onClick={e => e.stopPropagation()}>{panel}</div>
+                </div>
+            )}
         </div>
     );
 }

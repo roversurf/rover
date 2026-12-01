@@ -9,6 +9,14 @@ from typing import List, Dict, Optional
 import urllib3
 import time
 import random
+
+
+def _txt(elem) -> str:
+    """The element's text with its own spacing. get_text(strip=True) strips every
+    piece separately, so a highlighted word lost its spaces: "by <b>Ilber</b> Ortaylı"
+    became "byIlberOrtaylı"."""
+    return re.sub(r"\s+", " ", elem.get_text()).strip()
+
 urllib3.disable_warnings()
 
 # The Brave API is quota-managed and called from metasearch/live.py only.
@@ -244,7 +252,7 @@ class BingParser:
                         print(f"[DEBUG] Bing item {idx}: no title found", file=sys.stderr)
                     continue
                 
-                title = title_elem.get_text(strip=True)
+                title = _txt(title_elem)
                 url = title_elem.get('href', '')
                 
                 # Handle Bing redirect URLs - extract real URL from tracking link
@@ -271,7 +279,7 @@ class BingParser:
                                 # If base64 fails, try cite element
                                 cite_elem = item.select_one('cite')
                                 if cite_elem:
-                                    cite_text = cite_elem.get_text(strip=True)
+                                    cite_text = _txt(cite_elem)
                                     if cite_text:
                                         cite_text = re.split(r'\s*[\u203a>\u00bb]\s*', cite_text)[0].strip()
                                         if not cite_text.startswith('http'):
@@ -282,7 +290,7 @@ class BingParser:
                             # No 'u' parameter, try cite element
                             cite_elem = item.select_one('cite')
                             if cite_elem:
-                                cite_text = cite_elem.get_text(strip=True)
+                                cite_text = _txt(cite_elem)
                                 if cite_text:
                                     cite_text = re.split(r'\s*[\u203a>\u00bb]\s*', cite_text)[0].strip()
                                     if not cite_text.startswith('http'):
@@ -293,7 +301,7 @@ class BingParser:
                         # Fallback to cite element
                         cite_elem = item.select_one('cite')
                         if cite_elem:
-                            cite_text = cite_elem.get_text(strip=True)
+                            cite_text = _txt(cite_elem)
                             if cite_text:
                                 cite_text = re.split(r'\s*[\u203a>\u00bb]\s*', cite_text)[0].strip()
                                 if not cite_text.startswith('http'):
@@ -315,7 +323,7 @@ class BingParser:
                 for sel in snippet_selectors:
                     snippet_elem = item.select_one(sel)
                     if snippet_elem:
-                        snippet = snippet_elem.get_text(strip=True)
+                        snippet = _txt(snippet_elem)
                         break
                 
                 if title and url:
@@ -447,7 +455,7 @@ class DuckDuckGoParser:
                         print(f"[DEBUG] DDG item {idx}: no title found", file=sys.stderr)
                     continue
                 
-                title = title_elem.get_text(strip=True)
+                title = _txt(title_elem)
                 url = title_elem.get('href', '')
                 
                 # Handle DDG redirect URLs
@@ -481,7 +489,7 @@ class DuckDuckGoParser:
                 for sel in snippet_selectors:
                     snippet_elem = item.select_one(sel)
                     if snippet_elem:
-                        snippet = snippet_elem.get_text(strip=True)
+                        snippet = _txt(snippet_elem)
                         break
                 
                 if title and url:
@@ -757,7 +765,7 @@ class YahooParser:
                         print(f"[DEBUG] Yahoo item {idx}: no title found", file=sys.stderr)
                     continue
                 
-                title = title_elem.get_text(strip=True)
+                title = _txt(title_elem)
                 url = title_elem.get('href', '')
                 
                 # Handle Yahoo redirect URLs - extract real URL
@@ -795,7 +803,7 @@ class YahooParser:
                 for sel in snippet_selectors:
                     snippet_elem = item.select_one(sel)
                     if snippet_elem:
-                        snippet = snippet_elem.get_text(strip=True)
+                        snippet = _txt(snippet_elem)
                         break
                 
                 results.append({
@@ -915,7 +923,7 @@ class VuhuvParser:
                         print(f"[DEBUG] Vuhuv item {idx}: no title span found", file=sys.stderr)
                     continue
                 
-                title = title_elem.get_text(strip=True)
+                title = _txt(title_elem)
                 if not title:
                     if debug:
                         print(f"[DEBUG] Vuhuv item {idx}: empty title", file=sys.stderr)
@@ -925,7 +933,7 @@ class VuhuvParser:
                 snippet = ''
                 snippet_elem = item.find('ins')
                 if snippet_elem:
-                    snippet = snippet_elem.get_text(strip=True)
+                    snippet = _txt(snippet_elem)
                 
                 # Block unwanted domains
                 blocked_domains = ['zhihu.com', 'movie.douban.com', 'douban.com', 'wufazhuce.com']
@@ -1099,14 +1107,14 @@ class StartpageParser:
                             if not title_elem:
                                 continue
                             
-                            title = title_elem.get_text(strip=True)
+                            title = _txt(title_elem)
                             url = title_elem.get('href', '')
                             
                             # Get snippet
                             snippet = ''
                             snippet_elem = item.select_one('.result-snippet, .snippet, p')
                             if snippet_elem:
-                                snippet = snippet_elem.get_text(strip=True)
+                                snippet = _txt(snippet_elem)
                             
                             if title and url:
                                 results.append({'title': title, 'url': url, 'snippet': snippet, 'source': 'startpage'})
@@ -1223,7 +1231,7 @@ class BraveParser:
                         print(f"[DEBUG] Brave item {idx}: no title found", file=sys.stderr)
                     continue
                 
-                title = title_elem.get_text(strip=True)
+                title = _txt(title_elem)
                 
                 # Get URL from parent link
                 url = ''
@@ -1254,7 +1262,7 @@ class BraveParser:
                 for sel in snippet_selectors:
                     snippet_elem = item.select_one(sel)
                     if snippet_elem:
-                        snippet = snippet_elem.get_text(strip=True)
+                        snippet = _txt(snippet_elem)
                         break
                 
                 results.append({
@@ -1379,7 +1387,7 @@ class EcosiaParser:
                         print(f"[DEBUG] Ecosia item {idx}: no title found", file=sys.stderr)
                     continue
                 
-                title = title_elem.get_text(strip=True)
+                title = _txt(title_elem)
                 url = title_elem.get('href', '')
                 
                 if not title or not url:
@@ -1407,7 +1415,7 @@ class EcosiaParser:
                 for sel in snippet_selectors:
                     snippet_elem = item.select_one(sel)
                     if snippet_elem:
-                        snippet = snippet_elem.get_text(strip=True)
+                        snippet = _txt(snippet_elem)
                         break
                 
                 results.append({

@@ -27,6 +27,8 @@ export interface UserSettings {
     linkUnderlineStyle?: string;
     resultSeparatorStyle?: string;
     safeSearch: boolean;
+    /** Blur pictures for queries a model finds explicit (Google's default "Blur"); safeSearch filters instead. */
+    blurExplicit: boolean;
     region: string;
     language: string;
     enableAiAnswers: boolean;
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     linkUnderlineStyle: "hover",
     resultSeparatorStyle: "hidden",
     safeSearch: false,
+    blurExplicit: true,
     region: "global",
     language: "tr",
     enableSlidingBar: false,

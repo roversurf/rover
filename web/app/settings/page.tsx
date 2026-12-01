@@ -400,6 +400,13 @@ export default function RoverSettingsPage() {
                 onChange={(v) => update({ safeSearch: v })} 
                 color="bg-green-500"
               />
+              <SettingToggle
+                label={t("blur_explicit")}
+                description={t("blur_explicit_desc")}
+                state={settings?.blurExplicit ?? true}
+                onChange={(v) => update({ blurExplicit: v })}
+                color="bg-green-500"
+              />
             </div>
           </div>
         );

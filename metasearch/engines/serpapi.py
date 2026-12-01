@@ -9,7 +9,7 @@ Every engine call costs one credit, so callers pick engines carefully.
 SerpAPI does not charge for an identical query repeated within an hour
 (its own cache), which keeps retries free.
 
-The key comes from SERPAPI_API_KEY in .env.
+Keys come from SERPAPI_API_KEY (and SERPAPI_API_KEY_2 ... for more accounts) in .env.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ if not logger.handlers:
 
 BASE = "https://serpapi.com"
 _client: httpx.AsyncClient | None = None
-_account_checked_at = 0.0
+_account_checked_at: dict[str, float] = {}
 _RESERVE = int(os.getenv("SERPAPI_RESERVE", "15"))
 
 YANDEX_DOMAINS = {"tr": "yandex.com.tr", "ru": "yandex.ru", "by": "yandex.by", "kz": "yandex.kz", "ua": "yandex.ua"}
@@ -44,51 +44,59 @@ def _get_client() -> httpx.AsyncClient:
     return _client
 
 
-async def _sync_account():
-    """The account endpoint is free. Pause SerpAPI when the real balance is low."""
-    global _account_checked_at
-    if time.time() - _account_checked_at < 1800:
+async def _sync_account(account: str, key: str):
+    """The account endpoint is free. Pause an account when its real balance is low."""
+    if time.time() - _account_checked_at.get(account, 0) < 1800:
         return
-    _account_checked_at = time.time()
+    _account_checked_at[account] = time.time()
     try:
-        r = await _get_client().get(f"{BASE}/account.json", params={"api_key": quota.api_key("serpapi")})
+        r = await _get_client().get(f"{BASE}/account.json", params={"api_key": key}, timeout=5)
         if r.status_code == 200:
             left = r.json().get("total_searches_left", r.json().get("plan_searches_left"))
             if left is not None and int(left) <= _RESERVE:
-                quota.pause("serpapi", 6 * 3600)
-                logger.warning(f"account has {left} searches left, pausing")
+                quota.pause(account, 6 * 3600)
+                logger.warning(f"{account}: {left} searches left, pausing")
     except Exception as e:
-        logger.warning(f"account check failed: {e}")
+        logger.warning(f"{account}: account check failed: {e}")
 
 
-async def _call(params: dict, purpose: str) -> dict | None:
-    if not quota.available("serpapi"):
-        return None
-    await _sync_account()
-    if not await quota.try_acquire("serpapi", purpose):
-        return None
-    params = {**params, "api_key": quota.api_key("serpapi"), "output": "json"}
-    try:
-        r = await _get_client().get(f"{BASE}/search.json", params=params)
-    except Exception as e:
-        logger.warning(f"{params.get('engine')} request failed: {e}")
-        return None
-    if r.status_code in (401, 402, 403, 429):
-        quota.pause("serpapi")
-        logger.error(f"status={r.status_code} body={r.text[:200]}")
-        return None
-    if r.status_code != 200:
-        logger.warning(f"{params.get('engine')} status={r.status_code}")
-        return None
-    data = r.json()
-    if data.get("error"):
-        if "run out" in data["error"].lower() or "limit" in data["error"].lower():
-            quota.pause("serpapi")
-        # "hasn't returned any results" is a normal empty answer
-        logger.info(f"{params.get('engine')} error: {data['error']}")
-        return None
-    logger.info(f"{params.get('engine')} ok q={params.get('q') or params.get('text')!r}")
-    return data
+async def _call(params: dict, purpose: str, timeout: float = 20.0) -> dict | None:
+    """One SerpAPI search on the first account that still has budget today
+    (SERPAPI_API_KEY, then SERPAPI_API_KEY_2 ...). An account the API refuses is
+    paused and the next one is tried."""
+    tried: tuple[str, ...] = ()
+    while quota.available("serpapi"):
+        got = await quota.acquire_key("serpapi", purpose, skip=tried)
+        if not got:
+            return None
+        account, key = got
+        tried += (account,)
+        await _sync_account(account, key)
+        try:
+            r = await _get_client().get(f"{BASE}/search.json", params={**params, "api_key": key, "output": "json"},
+                                        timeout=timeout)
+        except Exception as e:
+            logger.warning(f"{params.get('engine')} request failed: {type(e).__name__} {e}")
+            return None
+        if r.status_code in (401, 402, 403, 429):
+            quota.pause(account)
+            logger.error(f"{account}: status={r.status_code} body={r.text[:200]}")
+            continue
+        if r.status_code != 200:
+            logger.warning(f"{params.get('engine')} status={r.status_code}")
+            return None
+        data = r.json()
+        if data.get("error"):
+            if "run out" in data["error"].lower() or "limit" in data["error"].lower():
+                quota.pause(account)
+                logger.info(f"{account}: {data['error']}")
+                continue
+            # "hasn't returned any results" is a normal empty answer
+            logger.info(f"{params.get('engine')} error: {data['error']}")
+            return None
+        logger.info(f"{params.get('engine')} ok ({account}) q={params.get('q') or params.get('text')!r}")
+        return data
+    return None
 
 
 def _organic(items: list, source: str) -> list[dict]:
@@ -230,4 +238,38 @@ async def google_videos(query: str, region: str = "global") -> list[dict]:
                         "thumbnail_url": (it.get("thumbnail") or ""), "duration": it.get("duration"),
                         "publisher": it.get("channel") or it.get("displayed_link"), "date": it.get("date"),
                         "source": "google"})
+    return out
+
+
+async def google_events(query: str, region: str = "tr", language: str = "tr") -> list[dict]:
+    """Upcoming events for an artist (Google Events): date, venue, city, ticket sellers."""
+    data = await _call({"engine": "google_events", "q": query, "gl": region, "hl": language}, "events", timeout=50)
+    out = []
+    for e in (data or {}).get("events_results", [])[:12]:
+        date = e.get("date") or {}
+        addr = e.get("address") or []
+        out.append({
+            "title": e.get("title"), "start": date.get("start_date"), "when": date.get("when"),
+            "venue": (e.get("venue") or {}).get("name") or (addr[0] if addr else None),
+            "city": addr[-1] if len(addr) > 1 else None, "link": e.get("link"),
+            "tickets": [{"source": t.get("source"), "link": t.get("link")} for t in e.get("ticket_info") or []
+                        if t.get("link") and t.get("link_type") == "tickets"][:2],
+        })
+    return out
+
+
+async def artist_events(name: str, region: str = "tr", language: str = "tr") -> list[dict] | None:
+    """A musician's upcoming events as Google lists them on its results page (Bubilet,
+    Biletix, Bandsintown ...). The separate Google Events engine does not find artists
+    outside the US, the normal results page does. One credit, asked every few days."""
+    data = await _call({"engine": "google", "q": name, "gl": region, "hl": language}, "events", timeout=40)
+    if data is None:
+        return None  # not asked (budget) or failed: unknown, not "no events"
+    out = []
+    for e in (data or {}).get("events_results", [])[:12]:
+        date = e.get("date") or {}
+        link = e.get("link")
+        out.append({"title": e.get("title"), "start": date.get("start_date"), "when": date.get("when"),
+                    "venue": e.get("venue") or (e.get("address") or [None])[0], "city": e.get("title"), "link": link,
+                    "tickets": [{"source": e.get("source"), "link": link}] if e.get("source") and link else []})
     return out

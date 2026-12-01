@@ -7,10 +7,11 @@ router = APIRouter()
 
 @router.get("/search/ai")
 async def ai_search(q: str = Query(..., min_length=1), lang: str = Query(None), region: str = Query(None),
-                    sources: int = Query(0)):
-    """ Endpoint for streaming Gemini AI completions """
+                    sources: int = Query(0), explicit: int = Query(0), ctx: str = Query(None)):
+    """Commandra summary (streamed). explicit=1: the user asked Commandra directly
+    (no safety gate). ctx: the search whose results to use, if not q."""
     return StreamingResponse(
-        generate_ai_response_stream(q, lang, region, bool(sources)), 
+        generate_ai_response_stream(q, lang, region, bool(sources), bool(explicit), ctx), 
         media_type="text/event-stream",
         headers={
             "X-Accel-Buffering": "no",

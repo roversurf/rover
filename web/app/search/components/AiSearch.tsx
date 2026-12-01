@@ -71,7 +71,8 @@ export default function AiSearch({ q }: { q: string }) {
         setCommandraLoading(true);
         scrollToBottom();
         try {
-            const res = await fetch(`${API.ai}?q=${encodeURIComponent(userQ)}&lang=${lang}`, { signal: AbortSignal.timeout(30000) });
+            // The AI tab is the user asking Commandra directly: explicit=1 (no safety gate).
+            const res = await fetch(`${API.ai}?q=${encodeURIComponent(userQ)}&lang=${lang}&explicit=1`, { signal: AbortSignal.timeout(30000) });
             if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {
                 setCommandraHistory(prev => {
                     const updated = [...prev];
@@ -142,7 +143,7 @@ export default function AiSearch({ q }: { q: string }) {
         let region = "global";
         try { region = JSON.parse(localStorage.getItem("rover_settings") || "{}").region || "global"; } catch { }
 
-        fetch(`${API.ai}?q=${encodeURIComponent(q)}&lang=${lang}&region=${region}`, { signal: controller.signal })
+        fetch(`${API.ai}?q=${encodeURIComponent(q)}&lang=${lang}&region=${region}&explicit=1`, { signal: controller.signal })
             .then(async res => {
                 if (controller.signal.aborted) return;
                 if (!res.ok || res.headers.get("content-type")?.includes("text/html")) {

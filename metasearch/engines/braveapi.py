@@ -97,9 +97,15 @@ async def brave_web(query: str, region: str = "global", page: int = 1, safe_sear
             extra = [_clean(x) for x in item.get("extra_snippets", []) or []]
             if len(snippet) < 80 and extra:
                 snippet = (snippet + " " + extra[0]).strip()
+            thumb = item.get("thumbnail") or {}
+            video = item.get("video") or {}
             results.append({
                 "title": title, "url": url, "snippet": snippet[:400], "source": SOURCE,
                 "date": item.get("page_age") or item.get("age") or None,
+                # Picture next to the result (not when Brave says it is the site's logo).
+                "thumbnail": None if thumb.get("logo") else (thumb.get("src") or None),
+                "video": {"duration": video.get("duration"), "views": video.get("views"),
+                          "creator": video.get("creator") or video.get("publisher")} if video else None,
             })
     faq = [
         {"question": _clean(f.get("question", "")), "answer": _clean(f.get("answer", "")),

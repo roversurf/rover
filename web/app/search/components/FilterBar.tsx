@@ -260,6 +260,10 @@ function FilterDropdown({
     const btnRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     
+    // Region list: searchable, common countries first, never taller than the screen.
+    const [regionQuery, setRegionQuery] = useState("");
+    useEffect(() => { if (open) setRegionQuery(""); }, [open]);
+
     // For custom dates
     const [fromDate, setFromDate] = useState("");
     const [toDate, setToDate] = useState("");
@@ -350,10 +354,38 @@ function FilterDropdown({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -5 }}
                         transition={{ duration: 0.15 }}
-                        style={{ top: coords.top, right: coords.right, width: coords.width }}
-                        className="min-w-[220px] bg-[#1c1c1c] border border-white/10 rounded-2xl shadow-[0_8px_40px_rgba(0,0,0,0.7)] z-[9999] scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent fixed"
+                        style={{ top: coords.top, right: coords.right, width: def.param === "region" ? 280 : coords.width,
+                                 maxHeight: `calc(100vh - ${coords.top + 16}px)` }}
+                        className="min-w-[220px] bg-[#1c1c1c] border border-white/10 rounded-2xl shadow-[0_8px_40px_rgba(0,0,0,0.7)] z-[9999] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent fixed"
                     >
-                        {def.options.map(opt => (
+                        {def.param === "region" ? (() => {
+                            const POPULAR = ["global", "tr", "us", "gb", "de", "fr", "az", "nl"];
+                            const fold = (x: string) => x.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+                            const named = def.options.map(o => ({ ...o, name: t(o.label) }));
+                            const qq = fold(regionQuery.trim());
+                            const match = (o: { name: string; id: string }) => !qq || fold(o.name).includes(qq) || o.id === qq;
+                            const popular = POPULAR.map(id => named.find(o => o.id === id)).filter((o): o is typeof named[number] => !!o && match(o));
+                            const rest = named.filter(o => !POPULAR.includes(o.id) && match(o)).sort((a, b) => a.name.localeCompare(b.name));
+                            const item = (o: typeof named[number]) => (
+                                <button key={o.id} onClick={() => { onChange(def.param, o.id); setOpen(false); }}
+                                    className="w-full flex items-center justify-between px-4 py-2 text-left text-[13px] hover:bg-white/5 transition-colors">
+                                    <span className={clsx("font-medium truncate", o.id === currentValue ? "text-blue-400" : "text-gray-300")}>{o.name}</span>
+                                </button>
+                            );
+                            return (
+                                <>
+                                    <div className="sticky top-0 bg-[#1c1c1c] p-2 border-b border-white/10 z-10">
+                                        <input autoFocus value={regionQuery} onChange={e => setRegionQuery(e.target.value)} placeholder={t("region_search")}
+                                            className="w-full h-9 px-3 rounded-xl bg-white/5 border border-white/10 text-[13px] text-white placeholder:text-gray-500 outline-none focus:border-blue-500/50" />
+                                    </div>
+                                    {popular.length > 0 && <div className="px-4 pt-2 pb-1 text-[11px] text-gray-500">{t("region_popular")}</div>}
+                                    {popular.map(item)}
+                                    {rest.length > 0 && <div className="px-4 pt-3 pb-1 text-[11px] text-gray-500 border-t border-white/5 mt-1">{t("region_all")}</div>}
+                                    {rest.map(item)}
+                                    {!popular.length && !rest.length && <div className="px-4 py-3 text-[13px] text-gray-500">—</div>}
+                                </>
+                            );
+                        })() : def.options.map(opt => (
                             <button
                                 key={opt.id}
                                 onClick={() => { onChange(def.param, opt.id); setOpen(false); }}

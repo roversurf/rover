@@ -76,6 +76,12 @@ function savePAACache(cache: Record<string, { timestamp: number; qas: QA[]; rich
 // `initial` comes with the search response. When it is given the component never
 // fetches or shows a loading state on its own: questions are either there with
 // the results, or the box isn't shown (they are built for the next search).
+// Engines put the page date in front of descriptions ("Feb 9, 2026 · The World Wide Web ...",
+// "9 Şub 2026 — ..."): the supporting details show the text only.
+function stripLeadingDate(text: string): string {
+    return (text || "").replace(/^\s*(?:[A-Za-zÇĞİÖŞÜçğıöşü]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-zÇĞİÖŞÜçğıöşü]{3,9}\.?\s+\d{4}|\d{4}-\d{2}-\d{2})\s*[·—–-]\s*/u, "");
+}
+
 export default function PeopleAlsoAsk({ query, initial }: { query: string; initial?: QA[] | null }) {
     const { t, lang } = useTranslation();
     // Questions and answers come in the interface language, so the cache is per language.
@@ -626,7 +632,7 @@ export default function PeopleAlsoAsk({ query, initial }: { query: string; initi
                                                 {richAnswers[qa.question].sources.map((src, si) => (
                                                     <div key={si} className="flex flex-col gap-1.5 group">
                                                         <div className="text-[12.5px] text-gray-400 leading-normal italic group-hover:text-gray-200 transition-colors line-clamp-2">
-                                                            {src.snippet}
+                                                            {stripLeadingDate(src.snippet)}
                                                         </div>
                                                         <a
                                                             href={buildFragmentUrl(src.url, src.snippet, qa.question)}

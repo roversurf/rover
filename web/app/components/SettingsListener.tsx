@@ -122,8 +122,13 @@ export default function SettingsListener() {
 
     useEffect(() => {
         const isRoveric = window.location.pathname.startsWith("/roveric");
-        const storageKey = isRoveric ? "roveric_settings" : "rover_settings";
-        const eventName = isRoveric ? "roveric-settings-changed" : "rover-settings-changed";
+        if (isRoveric) {
+            // Roveric applies no settings: fixed dark look, nothing to listen to.
+            applySettings({ theme: "dark" });
+            return;
+        }
+        const storageKey = "rover_settings";
+        const eventName = "rover-settings-changed";
 
         // Initial settings apply
         try {

@@ -347,15 +347,41 @@ async def generate_ai_response(query: str) -> str:
     return text or ""
 
 
+_REFUSAL = {
+    "tr": "Bu konuda yardımcı olamıyorum. Başka bir şey sormak istersen buradayım.",
+    "en": "I can't help with that. If there's something else you'd like to ask, I'm here.",
+    "de": "Dabei kann ich nicht helfen. Wenn du etwas anderes fragen möchtest, bin ich da.",
+    "fr": "Je ne peux pas t'aider avec ça. Si tu veux demander autre chose, je suis là.",
+    "es": "No puedo ayudar con eso. Si quieres preguntar otra cosa, aquí estoy.",
+    "az": "Bu mövzuda kömək edə bilmirəm. Başqa bir şey soruşmaq istəsən, buradayam.",
+}
+
+
 async def generate_ai_response_stream(query: str, lang: str | None = None, region: str | None = None,
-                                      with_sources: bool = False):
+                                      with_sources: bool = False, explicit: bool = False,
+                                      context_query: str | None = None):
     """Commandra summary, written only from the search results.
 
     with_sources=True: the first line is {"sources": [...]} (the results the
     summary was written from), then the text streams. If the results say
-    nothing useful the model answers NO_ANSWER and nothing is sent at all."""
+    nothing useful the model answers NO_ANSWER and nothing is sent at all.
+
+    explicit=False is the automatic summary on the results page: not shown for
+    queries a model classifies as unsafe (lib/safety.py). explicit=True is the
+    user asking Commandra directly; it answers as it normally would.
+    context_query: the search whose results to use, when it differs from the
+    question (e.g. "... commandra" searched, "..." asked)."""
     q = (query or "").strip()
     if len(re.sub(r"\W", "", q)) < 3 or q.lower() in _NO_SUMMARY:
+        return
+    from lib import safety
+    if await safety.classify(q) == "unsafe":
+        if not explicit:
+            return  # no automatic summary for unsafe queries
+        # Asked directly: decline politely, in the user's language.
+        if with_sources:
+            yield json.dumps({"sources": []}) + "\n"
+        yield _REFUSAL.get((lang or "en")[:2], _REFUSAL["en"])
         return
     ckey = f"{(lang or '')[:2]}|{query}"
     cached = await _get_cached_response(ckey)
@@ -370,7 +396,9 @@ async def generate_ai_response_stream(query: str, lang: str | None = None, regio
         yield text
         return
     from lib import llm
-    used_q, results = await _summary_context(q, region)
+    used_q, results = await _summary_context((context_query or "").strip() or q, region)
+    if context_query:
+        used_q = q  # the question; the results come from the search that was made
     picked = _relevant_results(used_q, results)
     if not picked:
         return

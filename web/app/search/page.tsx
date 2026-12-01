@@ -47,7 +47,279 @@ type Result = {
   favicon_url?: string;
   sitelinks?: { title: string; url: string; snippet?: string }[];
   favicon?: string | null; // data: URI shipped with the response when the server has the icon
+  thumbnail?: string | null; // a real picture of the page (never a logo)
+  video?: { duration?: string | number | null; views?: number | string | null; publisher?: string | null; date?: string | null; platform?: string | null } | null;
+  sections?: { title: string; anchor: string }[];
 };
+
+type NewsItem = { title: string; url: string; source?: string; date?: string | null; thumbnail?: string | null };
+
+type StripImage = { url: string; thumbnail: string; page_url?: string; title?: string; width?: number | null; height?: number | null };
+type StripVideo = { url: string; title: string; thumbnail?: string | null; duration?: string | number | null; publisher?: string | null; date?: string | null; views?: number | string | null };
+
+// "PT7M23S" / 443 / "7:23" -> "7:23"
+function fmtDuration(d?: string | number | null): string {
+  if (d == null || d === "") return "";
+  if (typeof d === "number") return `${Math.floor(d / 60)}:${String(Math.floor(d % 60)).padStart(2, "0")}`;
+  const m = /^P?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i.exec(d.trim());
+  if (m && (m[1] || m[2] || m[3])) {
+    const h = +(m[1] || 0), min = +(m[2] || 0), sec = +(m[3] || 0);
+    return h ? `${h}:${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${min}:${String(sec).padStart(2, "0")}`;
+  }
+  return d.replace(/^00:/, "");
+}
+
+function fmtViews(v: number | string | null | undefined, lang: string): string {
+  const n = typeof v === "string" ? Number(v.replace(/[^\d]/g, "")) : v;
+  if (!n) return "";
+  try { return new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 }).format(n); } catch { return String(n); }
+}
+
+function ago(raw: string | null | undefined, lang: string): string {
+  if (!raw) return "";
+  const ts = Date.parse(raw);
+  if (isNaN(ts)) return /\d/.test(raw) && raw.length < 30 ? raw : "";
+  const sec = (Date.now() - ts) / 1000;
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  const steps: [number, Intl.RelativeTimeFormatUnit][] = [[60, "second"], [3600, "minute"], [86400, "hour"], [604800, "day"], [2629800, "week"], [31557600, "month"], [Infinity, "year"]];
+  const div: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400, week: 604800, month: 2629800, year: 31557600 };
+  for (const [limit, unit] of steps) if (sec < limit) return rtf.format(-Math.round(sec / div[unit]), unit);
+  return "";
+}
+
+// Images row inside the results (only sent for visual queries).
+function ImagesStrip({ items, query, blur }: { items: StripImage[]; query: string; blur?: boolean }) {
+  const { t } = useTranslation();
+  if (!items || items.length < 5) return null;
+  const href = `/search?q=${encodeURIComponent(query)}&tab=images`;
+  return (
+    <section className="my-10">
+      <Link href={href} className="inline-flex items-center gap-1 text-[20px] text-gray-100 mb-4 hover:underline">
+        {t("strip_images")} <ChevronRight className="w-5 h-5 text-gray-400" />
+      </Link>
+      <div className="flex gap-2 h-[140px] overflow-hidden rounded-xl">
+        {items.slice(0, 10).map(i => {
+          const ar = i.width && i.height ? Math.min(2, Math.max(0.6, i.width / i.height)) : 1.33;
+          return (
+            <Link key={i.url} href={href} className="h-full shrink-0 rounded-lg overflow-hidden bg-white/[0.05]" style={{ aspectRatio: String(ar) }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={i.thumbnail} alt={i.title || ""} loading="lazy" className={clsx("w-full h-full object-cover", blur && "blur-2xl scale-110")}
+                onError={e => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }} />
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// Videos row inside the results (only sent when the query or the results are about videos).
+function VideosStrip({ items }: { items: StripVideo[] }) {
+  const { t, lang } = useTranslation();
+  if (!items || items.length < 2) return null;
+  return (
+    <section className="my-10">
+      <h3 className="text-[20px] text-gray-100 mb-4">{t("strip_videos")}</h3>
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-3">
+        {items.slice(0, 3).map(v => (
+          <a key={v.url} href={v.url} target="_blank" rel="noopener noreferrer" className="group min-w-0">
+            <div className="relative aspect-video rounded-xl overflow-hidden bg-white/[0.05]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" className="w-full h-full object-cover" />}
+              {fmtDuration(v.duration) && (
+                <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-medium text-white">{fmtDuration(v.duration)}</span>
+              )}
+            </div>
+            <div className="mt-2 text-[14px] leading-snug text-gray-100 line-clamp-2 group-hover:underline">{v.title}</div>
+            <div className="mt-1 text-[12px] text-gray-500 truncate">
+              {[v.publisher, fmtViews(v.views, lang) && `${fmtViews(v.views, lang)} ${t("views_short")}`, ago(v.date, lang)].filter(Boolean).join(" · ")}
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// An author's books, scrolling sideways (Google's "Books" row). Covers come inside
+// the response (made on the server ahead of time), so they show with the page.
+function BooksStrip({ books, author }: { books?: KnowledgePanelData["books"]; author: string }) {
+  const { t } = useTranslation();
+  const row = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ start: true, end: false });
+  const onScroll = () => {
+    const el = row.current;
+    if (el) setEdge({ start: el.scrollLeft < 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+  };
+  useEffect(onScroll, [books]);
+  if (!books || books.length < 3) return null;
+  const scroll = (dir: number) => row.current?.scrollBy({ left: dir * 380, behavior: "smooth" });
+  const arrow = "hidden md:flex absolute top-[64px] w-9 h-9 rounded-full bg-[#2a2a2a]/95 border border-white/15 items-center justify-center text-gray-100 hover:bg-[#3a3a3a] shadow-lg z-10";
+  return (
+    <section className="my-10">
+      <h3 className="text-[20px] text-gray-100 mb-4">{t("books_title")}</h3>
+      <div className="relative">
+        <div ref={row} onScroll={onScroll} className="flex gap-4 overflow-x-auto pb-2 snap-x" style={{ scrollbarWidth: "none" }}>
+          {books.map(b => (
+            <a key={b.title} href={`/search?q=${encodeURIComponent(`${b.title} ${author}`)}`} className="w-[112px] shrink-0 snap-start group">
+              <div className="w-[112px] h-[168px] rounded-lg overflow-hidden bg-white/[0.05]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={b.cover} alt="" className="w-full h-full object-cover" />
+              </div>
+              <div className="mt-2 text-[13px] leading-snug text-gray-200 line-clamp-2 group-hover:underline">{b.title}</div>
+              {b.year ? <div className="text-[12px] text-gray-500">{b.year}</div> : null}
+            </a>
+          ))}
+        </div>
+        {!edge.start && <button aria-label="previous" onClick={() => scroll(-1)} className={clsx(arrow, "left-1")}><ChevronRight className="w-5 h-5 rotate-180" /></button>}
+        {!edge.end && <button aria-label="next" onClick={() => scroll(1)} className={clsx(arrow, "right-1")}><ChevronRight className="w-5 h-5" /></button>}
+      </div>
+    </section>
+  );
+}
+
+// "Month day" from Google Events ("28 Kas" / "Nov 28") -> [month, day].
+function eventDate(raw?: string): [string, string] {
+  const parts = (raw || "").split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return [raw || "", ""];
+  return /^\d+$/.test(parts[0]) ? [parts[1], parts[0]] : [parts[0], parts[1]];
+}
+
+// Recent news about the query (only sent when there are at least two from the last 48 hours).
+function NewsBlock({ items, query }: { items?: NewsItem[]; query: string }) {
+  const { t, lang } = useTranslation();
+  if (!items || items.length < 2) return null;
+  return (
+    <section className="my-10 max-w-2xl">
+      <h3 className="text-[20px] text-gray-100 mb-1">{t("top_news_title")}</h3>
+      <div className="divide-y divide-white/[0.07]">
+        {items.map(n => (
+          <a key={n.url} href={n.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-4 py-4 group">
+            <div className="min-w-0 flex-1">
+              <div className="text-[12px] text-gray-400 truncate">{n.source}</div>
+              <div className="mt-1 text-[16px] leading-snug text-blue-400 group-hover:underline line-clamp-2">{n.title}</div>
+              <div className="mt-1.5 text-[12px] text-gray-500">{ago(n.date, lang)}</div>
+            </div>
+            {n.thumbnail && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={n.thumbnail} alt="" className="w-[92px] h-[92px] shrink-0 rounded-xl object-cover bg-white/[0.05]"
+                onError={e => { e.currentTarget.style.display = "none"; }} />
+            )}
+          </a>
+        ))}
+      </div>
+      <Link href={`/search?q=${encodeURIComponent(query)}&tab=news`}
+        className="mt-3 mx-auto flex w-fit items-center gap-1 h-9 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-[13px] text-gray-200">
+        {t("more_news")} <ChevronRight className="w-4 h-4" />
+      </Link>
+    </section>
+  );
+}
+
+// A row of related people / works across the top ("X / Related"), opened from the panel.
+function RelatedStrip({ title, items, kind, onClose }: { title: string; items: NonNullable<KnowledgePanelData["related"]>; kind?: string | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const row = useRef<HTMLDivElement>(null);
+  const label = t(kind === "series" ? "kp_related_series" : kind === "people" ? "kp_related_people" : kind === "similar" ? "kp_related_similar" : "kp_related");
+  return (
+    <section className="mb-8">
+      <div className="flex items-center gap-2 text-[20px] mb-4">
+        <span className="text-gray-400">{title}</span><span className="text-gray-500">/</span><span className="text-gray-100">{label}</span>
+        <button onClick={onClose} aria-label="close" className="ml-auto w-8 h-8 rounded-full text-gray-400 hover:text-white hover:bg-white/[0.06]">×</button>
+      </div>
+      <div className="relative">
+        <div ref={row} className="flex gap-4 overflow-x-auto pb-2 snap-x" style={{ scrollbarWidth: "none" }}>
+          {items.map(r => (
+            <a key={r.title} href={`/search?q=${encodeURIComponent(r.title)}`} className="w-[120px] shrink-0 snap-start group">
+              <div className="w-[120px] h-[120px] rounded-xl overflow-hidden bg-white/[0.05]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {r.image && <img src={r.image} alt="" className="w-full h-full object-cover" style={{ objectPosition: "center 22%" }} />}
+              </div>
+              <div className="mt-2 text-[13px] text-gray-200 truncate group-hover:underline">{r.title}</div>
+              {r.year && <div className="text-[12px] text-gray-500">{r.year}</div>}
+            </a>
+          ))}
+        </div>
+        {items.length > 7 && (
+          <button aria-label="next" onClick={() => row.current?.scrollBy({ left: 520, behavior: "smooth" })}
+            className="hidden md:flex absolute right-1 top-[40px] w-9 h-9 rounded-full bg-[#2a2a2a]/95 border border-white/15 items-center justify-center text-gray-100 hover:bg-[#3a3a3a] shadow-lg">
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// A musician's songs (2 columns, more on demand).
+function SongsBlock({ songs }: { songs?: KnowledgePanelData["songs"] }) {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  if (!songs || songs.length < 3) return null;
+  const shown = all ? songs : songs.slice(0, 6);
+  return (
+    <section className="my-10 max-w-2xl">
+      <h3 className="text-[20px] text-gray-100 mb-3">{t("songs_title")}</h3>
+      <div className="grid sm:grid-cols-2 gap-x-6">
+        {shown.map(s => (
+          <a key={s.title} href={`/search?q=${encodeURIComponent(s.title)}`} className="flex items-center gap-3 py-2.5 border-b border-white/[0.07] group min-w-0">
+            <div className="w-[56px] h-[56px] shrink-0 rounded-lg overflow-hidden bg-white/[0.05]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {s.cover && <img src={s.cover} alt="" loading="lazy" className="w-full h-full object-cover" />}
+            </div>
+            <div className="min-w-0">
+              <div className="text-[15px] text-gray-100 truncate group-hover:underline">{s.title}</div>
+              <div className="text-[12px] text-gray-500 truncate">{[s.album, s.year].filter(Boolean).join(" · ")}</div>
+            </div>
+          </a>
+        ))}
+      </div>
+      {songs.length > 6 && (
+        <button onClick={() => setAll(!all)} className="mt-4 mx-auto block h-9 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-[13px] text-gray-200">
+          {all ? t("show_less_items") : `${t("show_more_items")} (${songs.length - 6})`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+// Upcoming concerts (only when there are any).
+function EventsBlock({ events }: { events?: KnowledgePanelData["events"] }) {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  if (!events || events.length === 0) return null;
+  const shown = all ? events : events.slice(0, 3);
+  return (
+    <section className="my-10 max-w-2xl">
+      <h3 className="text-[20px] text-gray-100 mb-3">{t("events_title")}</h3>
+      <div className="divide-y divide-white/[0.07]">
+        {shown.map((e, i) => {
+          const [mon, day] = eventDate(e.start);
+          const ticket = e.tickets && e.tickets[0];
+          return (
+            <a key={i} href={ticket?.link || e.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 py-3 group">
+              <div className="w-[52px] h-[56px] shrink-0 rounded-xl bg-white/[0.06] flex flex-col items-center justify-center">
+                <span className="text-[11px] text-gray-400 leading-none">{mon}</span>
+                <span className="text-[20px] text-gray-100 leading-tight">{day}</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[15px] text-gray-100 truncate">{e.city || e.title}</div>
+                <div className="text-[13px] text-gray-400 truncate">{[e.when, e.venue].filter(Boolean).join(" · ")}</div>
+                {ticket?.source && <div className="text-[12px] text-emerald-400/90 mt-0.5">{t("tickets_at", { source: ticket.source })}</div>}
+              </div>
+              <ChevronRight className="w-4 h-4 text-gray-500 shrink-0 group-hover:text-gray-300" />
+            </a>
+          );
+        })}
+      </div>
+      {events.length > 3 && (
+        <button onClick={() => setAll(!all)} className="mt-3 mx-auto block h-9 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-[13px] text-gray-200">
+          {all ? t("show_less_items") : `${t("show_more_items")} (${events.length - 3})`}
+        </button>
+      )}
+    </section>
+  );
+}
 
 type FeaturedData = { text: string; url: string; title: string; source?: string };
 
@@ -59,6 +331,11 @@ type SearchData = {
   featured?: FeaturedData | null;
   has_more?: boolean;
   people_also_ask?: { question: string; answer: string; url: string; title: string }[];
+  discussions?: Thread[];
+  safety?: "safe" | "unsafe" | null;
+  images_strip?: StripImage[];
+  videos_strip?: StripVideo[];
+  top_news?: NewsItem[];
   spellcheck?: { correction: string | null; originalQuery: string; isAutoCorrected: boolean } | null;
   backend_timings?: Record<string, unknown>;
   metasearch?: boolean;
@@ -113,7 +390,21 @@ interface KnowledgePanelData {
   subtitle?: string | null;
   lang?: string | null;
   images?: string[];
+  human?: boolean;
+  profiles?: { name: string; url: string }[];
+  related?: { title: string; image?: string | null; year?: string | null; description?: string | null }[];
+  related_kind?: "series" | "people" | "related" | "similar" | null;
+  related_types?: string[];
+  books?: { title: string; year?: number | null; cover: string }[];
+  tiles?: Tile[];
+  music?: boolean;
+  listen?: { name: string; url: string }[];
+  songs?: { title: string; album?: string | null; year?: string | null; cover?: string | null; url?: string | null }[];
+  events?: { title?: string; start?: string; when?: string; venue?: string | null; city?: string | null; link?: string; tickets?: { source?: string; link?: string }[] }[];
 }
+
+type Tile = { kind: "photo" | "video" | "post"; src: string; source?: string | null; url?: string; title?: string; ar?: number | null;
+  duration?: string | number | null; publisher?: string | null; date?: string | null; text?: string };
 
 // Kagi-style URL rewrite rules from settings: one "from.host => to.host" per line.
 // Only the host is replaced, the path stays, so reddit.com/r/x -> old.reddit.com/r/x.
@@ -164,9 +455,15 @@ function forumName(url: string): string {
 }
 
 // Brave-style "Discussions": forum and Q&A threads from the results, in one place.
-function DiscussionsBlock({ results }: { results: Result[] }) {
+type Thread = { title: string; url: string; snippet?: string; forum?: string };
+
+// Reddit threads (searched for every query) first, then forum pages from the results.
+function DiscussionsBlock({ results, extra }: { results: Result[]; extra?: Thread[] }) {
   const { t } = useTranslation();
-  const threads = results.filter(r => isDiscussion(r.url)).slice(0, 4);
+  const seen = new Set<string>();
+  const threads: Thread[] = [...(extra || []), ...results.filter(r => isDiscussion(r.url))]
+    .filter(r => { const k = r.url.replace(/[?#].*$/, "").replace(/\/$/, ""); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, 5);
   if (threads.length < 2) return null;
   return (
     <section className="max-w-2xl my-10 rounded-xl border border-white/[0.08]">
@@ -175,7 +472,7 @@ function DiscussionsBlock({ results }: { results: Result[] }) {
         {threads.map(r => (
           <li key={r.url}>
             <a href={r.url} className="block px-5 py-3 group" rel="noopener">
-              <span className="block text-[12px] text-gray-500">{forumName(r.url)}</span>
+              <span className="block text-[12px] text-gray-500">{r.forum || forumName(r.url)}</span>
               <span className="block text-[15px] text-blue-400 group-hover:underline truncate">{r.title}</span>
               {r.snippet && <span className="block text-[13px] text-gray-400 line-clamp-2 mt-0.5">{r.snippet}</span>}
             </a>
@@ -192,7 +489,9 @@ const wantsSummary = (q: string) => !!q && q.replace(/[^\p{L}\p{N}]/gu, "").leng
 
 const factKey = (label: string) => `kp_fact_${label.toLowerCase().replace(/\s+/g, "_")}`;
 // Postgres JSONB doesn't keep key order, so the display order lives here.
-const FACT_ORDER = ["Born", "Died", "Education", "Spouse", "Occupation", "Notable Works", "Political Party", "Children", "Siblings", "Grandchildren"];
+const FACT_ORDER = ["Born", "Died", "Education", "Spouse", "Occupation", "Notable Works", "Political Party", "Children", "Siblings", "Grandchildren",
+  // video games, films, books (Google shows these for a game)
+  "Developer", "Series", "Publisher", "Release date", "Designer", "Genres", "Platforms"];
 const orderedFacts = (facts?: Record<string, string[]>) =>
   (Object.entries(facts || {}) as [string, string[]][])
     .filter(([, v]) => Array.isArray(v) && v.length)
@@ -201,8 +500,9 @@ const orderedFacts = (facts?: Record<string, string[]>) =>
 // Top-of-page entity block (Google-style): name, short description, a strip of
 // images and the key facts as cards. Only rendered when the data arrives with
 // the results themselves, so it never pushes the page down afterwards.
+// Portrait photos are cropped around the upper third, where the face is.
 function topIfPortrait(img: HTMLImageElement) {
-  if (img.naturalHeight > img.naturalWidth * 1.05) img.style.objectPosition = "center top";
+  if (img.naturalHeight > img.naturalWidth * 1.05) img.style.objectPosition = "center 22%";
 }
 
 function EntityHeader({ data, query }: { data: KnowledgePanelData; query: string }) {
@@ -211,42 +511,117 @@ function EntityHeader({ data, query }: { data: KnowledgePanelData; query: string
   // collage is complete in the first frame. A picture that fails to load is
   // replaced by the next spare instead of leaving a hole.
   const [failed, setFailed] = useState<Set<string>>(new Set());
-  const candidates = (data.images && data.images.length ? data.images : [data.image_url]).filter((u): u is string => !!u);
+  const { lang } = useTranslation();
+  // Tiles from the server: photos (with their source), the entity's videos and posts.
+  // No collage from the server (not enough different photos ready yet): no pictures here at
+  // all, the photo stays in the side panel. Never one picture stretched across the row.
+  const allTiles: Tile[] = data.tiles || [];
   const facts = orderedFacts(data.facts).slice(0, 4);
   const label = (k: string) => {
     const tr = t(factKey(k));
     return tr === factKey(k) ? k : tr;
   };
-  const tiles = candidates.filter((u, i, arr) => arr.indexOf(u) === i && !failed.has(u)).slice(0, 5);
+  // Without fact cards the photos take their place too (up to 9 tiles across the full width).
+  const wide = facts.length === 0;
+  // Fill the 2-row grid exactly: the big tile takes 2x2 cells, a portrait photo a whole
+  // column (so its head stays in), the others one cell; spare small tiles grow into
+  // full-height columns when there are not enough to fill the last column.
+  const cols = wide ? 6 : 4;
+  const usable = allTiles.filter((x, i, arr) => arr.findIndex(y => y.src === x.src) === i && !failed.has(x.src));
+  const placed: { tile: Tile; tall: boolean }[] = [];
+  let cells = 4;
+  if (usable.length >= 3) {
+    for (const tile of usable.slice(1)) {
+      const tall = tile.kind === "photo" && !!tile.ar && tile.ar < 0.8;
+      const need = tall ? 2 : 1;
+      if (cells + need > cols * 2) continue;
+      placed.push({ tile, tall });
+      cells += need;
+      if (cells === cols * 2) break;
+    }
+    // Not enough tiles for the last columns: make the last small ones full height.
+    for (let i = placed.length - 1; i >= 0 && cells < cols * 2; i--) {
+      if (!placed[i].tall) { placed[i].tall = true; cells += 1; }
+    }
+  }
+  const tiles: Tile[] = usable.length >= 3 && cells === cols * 2 ? [usable[0], ...placed.map(p => p.tile)] : [];
+  const tallSet = new Set(placed.filter(p => p.tall).map(p => p.tile.src));
+  const imagesHref = `/search?q=${encodeURIComponent(query)}&tab=images`;
 
   return (
     <section className="mb-10">
       <h1 className="text-[28px] leading-tight font-semibold text-white">{data.title}</h1>
       {data.subtitle && <p className="text-[14px] text-gray-400 mt-1 first-letter:uppercase">{data.subtitle}</p>}
-      {/* Pictures span the results column; the facts sit right above the side panel
-          (same 480px column), so the block covers the full width like Google's. */}
-      <div className="mt-5 grid gap-3 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_480px] lg:gap-12">
+      {/* One block: photos and fact cards are 4px apart like the photos themselves, the
+          two card rows are exactly as tall as the photo rows, only the outer corners are
+          round. The cards sit above the side panel (same 480px column). */}
+      <div className={clsx("mt-5 grid gap-1 grid-cols-1", !wide && "lg:grid-cols-[minmax(0,1fr)_480px]")}>
         {tiles.length > 0 && (
-          <Link href={`/search?q=${encodeURIComponent(query)}&tab=images`} aria-label={t("kp_more_images")}
-            className={clsx("grid gap-1 rounded-2xl overflow-hidden h-[260px] bg-white/5",
-              tiles.length >= 5 ? "grid-cols-4 grid-rows-2" : tiles.length >= 3 ? "grid-cols-3 grid-rows-2" : "grid-cols-2")}>
-            {tiles.map((src, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={src} src={src} alt="" loading="eager" decoding="async" draggable={false}
-                onError={() => setFailed(prev => new Set(prev).add(src))}
-                // Portrait photos (people) are cropped from the top, so the head stays in the
-                // tile; set before the decoded picture is painted, so nothing shifts.
-                onLoad={e => topIfPortrait(e.currentTarget)}
-                ref={img => { if (img?.complete) topIfPortrait(img); }}
-                className={clsx("w-full h-full object-cover", i === 0 && tiles.length >= 3 && "col-span-2 row-span-2",
-                  tiles.length === 1 && "col-span-2")} />
-            ))}
-          </Link>
+          <div aria-label={t("kp_more_images")}
+            className={clsx("grid grid-flow-col-dense grid-rows-2 gap-1 rounded-2xl overflow-hidden h-[260px] bg-white/5",
+              !wide && facts.length > 0 && "lg:rounded-r-none", wide ? "grid-cols-6" : "grid-cols-4")}>
+            {tiles.map((tile, i) => {
+              const big = i === 0;
+              const external = tile.kind !== "photo" && tile.url;
+              const body = (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={tile.src} alt="" loading="eager" decoding="async" draggable={false}
+                    onError={() => setFailed(prev => new Set(prev).add(tile.src))}
+                    // Portrait photos are cropped around the face; set before paint, nothing shifts.
+                    onLoad={e => topIfPortrait(e.currentTarget)}
+                    ref={img => { if (img?.complete) topIfPortrait(img); }}
+                    className="absolute inset-0 w-full h-full object-cover" />
+                  {tile.kind === "video" && (
+                    <>
+                      <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+                      {(tile.source || tile.publisher) && (
+                        <span className="absolute top-2 left-2 max-w-[85%] truncate px-1.5 py-0.5 rounded bg-black/60 text-[11px] text-white">
+                          {[tile.source, tile.publisher].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
+                      <span className="absolute bottom-2 left-2 right-2 flex items-end justify-between gap-2">
+                        <span className="text-[12px] leading-snug text-white line-clamp-2">{tile.title}</span>
+                        {fmtDuration(tile.duration) && <span className="shrink-0 px-1.5 py-0.5 rounded bg-black/70 text-[11px] text-white">▶ {fmtDuration(tile.duration)}</span>}
+                      </span>
+                    </>
+                  )}
+                  {tile.kind === "post" && (
+                    <>
+                      <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                      <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-[11px] text-white">{tile.source}</span>
+                      <span className="absolute bottom-2 left-2 right-2 text-[12px] leading-snug text-white line-clamp-3">{tile.text}</span>
+                    </>
+                  )}
+                  {big && tile.kind === "photo" && tile.source && (
+                    <span className="absolute bottom-2 left-3 text-[11px] text-white/90 drop-shadow">{t("kp_source", { source: tile.source })}</span>
+                  )}
+                </>
+              );
+              const cls = clsx("relative block overflow-hidden bg-white/5", big && "col-span-2 row-span-2", tallSet.has(tile.src) && "row-span-2");
+              return external
+                ? <a key={tile.src} href={tile.url} target="_blank" rel="noopener noreferrer" className={cls}>{body}</a>
+                : <Link key={tile.src} href={imagesHref} className={cls}>{body}</Link>;
+            })}
+          </div>
         )}
-        {facts.length > 0 && (
-          <div className="grid grid-cols-2 gap-2 content-start">
+        {facts.length > 0 && tiles.length === 0 && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-1 rounded-2xl overflow-hidden lg:col-span-2">
             {facts.map(([k, v]) => (
-              <div key={k} className="rounded-2xl bg-white/[0.04] border border-white/[0.06] px-4 py-3 min-h-[124px]">
+              <div key={k} className="bg-white/[0.05] px-4 py-3 min-w-0 min-h-[96px] overflow-hidden">
+                <div className="text-[12px] text-gray-400 mb-1.5">{label(k)}</div>
+                <div className="text-[15px] leading-snug text-gray-100 line-clamp-3">{v.slice(0, 2).join(", ")}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        {facts.length > 0 && tiles.length > 0 && (
+          <div className={clsx("grid grid-cols-2 grid-rows-2 gap-1 rounded-2xl overflow-hidden lg:h-[260px]", tiles.length > 0 && "lg:rounded-l-none")}>
+            {facts.map(([k, v], i) => (
+              <div key={k} className={clsx("bg-white/[0.05] px-4 py-3 min-w-0 min-h-[110px] overflow-hidden",
+                facts.length === 1 && "col-span-2 row-span-2",
+                facts.length === 2 && "row-span-2",
+                facts.length === 3 && i === 2 && "col-span-2")}>
                 <div className="text-[12px] text-gray-400 mb-1.5">{label(k)}</div>
                 <div className="text-[15px] leading-snug text-gray-100 line-clamp-3">{v.slice(0, 2).join(", ")}</div>
               </div>
@@ -283,7 +658,7 @@ function FeaturedSnippet({ data, query }: { data: FeaturedData; query: string })
 // Knowledge Panel Component
 // hideImage: the entity block above already shows the pictures, so the side
 // panel only carries the "About" text and the facts (no repeated photo).
-function KnowledgePanel({ data, hideImage = false }: { data: KnowledgePanelData | null; hideImage?: boolean }) {
+function KnowledgePanel({ data, hideImage = false, onMore }: { data: KnowledgePanelData | null; hideImage?: boolean; onMore?: () => void }) {
   const { t, isRtl } = useTranslation();
   const [openInNewTab, setOpenInNewTab] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
@@ -399,6 +774,70 @@ function KnowledgePanel({ data, hideImage = false }: { data: KnowledgePanelData 
                     </div>
                   ))}
               </div>
+            </div>
+          )}
+
+          {data.music && data.listen && data.listen.length > 0 && (
+            <div className="border-t border-white/10 pt-4 mb-4">
+              <h3 className="text-[13px] text-gray-400 mb-3">{t("kp_listen")}</h3>
+              <div className="flex flex-wrap gap-2">
+                {data.listen.map(p => (
+                  <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer" className="w-[76px] flex flex-col items-center gap-1.5 group">
+                    <span className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center group-hover:bg-white/10 transition-colors">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`${API.favicon}?url=${encodeURIComponent(p.url)}`} alt="" className="w-5 h-5 rounded-sm" />
+                    </span>
+                    <span className="w-full text-center text-[12px] leading-tight text-gray-300">{p.name}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {data.human && data.profiles && data.profiles.length > 0 && (
+            <div className="border-t border-white/10 pt-4 mb-4">
+              <h3 className="text-[13px] text-gray-400 mb-3">{t("kp_profiles")}</h3>
+              <div className="flex flex-wrap gap-2">
+                {data.profiles.map(p => (
+                  <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer"
+                    className="w-[68px] flex flex-col items-center gap-1.5 group">
+                    <span className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center group-hover:bg-white/10 transition-colors">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`${API.favicon}?url=${encodeURIComponent(p.url)}`} alt="" className="w-5 h-5 rounded-sm" />
+                    </span>
+                    <span className="w-full text-center text-[12px] text-gray-300 truncate">{p.name}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {data.related && data.related.length > 0 && (
+            <div className="border-t border-white/10 pt-4 mb-4">
+              <h3 className="text-[13px] text-gray-400 mb-3">
+                {t(data.related_kind === "series" ? "kp_related_series" : data.related_kind === "people" ? "kp_related_people"
+                  : data.related_kind === "similar" ? ((data.related_types || []).some(x => ["Q7889", "Q21125433"].includes(x)) ? "kp_related_games"
+                    : (data.related_types || []).some(x => ["Q11424", "Q24862", "Q506240"].includes(x)) ? "kp_related_films" : "kp_related_similar")
+                  : "kp_related")}
+              </h3>
+              <div className="grid grid-cols-4 gap-3">
+                {data.related.slice(0, 4).map(r => (
+                  <a key={r.title} href={`/search?q=${encodeURIComponent(r.title)}`} className="group min-w-0" title={r.title}>
+                    <div className="aspect-[3/4] rounded-xl overflow-hidden bg-white/[0.05]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {r.image && <img src={r.image} alt="" loading="lazy" className="w-full h-full object-cover" style={{ objectPosition: "center 22%" }} />}
+                    </div>
+                    <div className="mt-1.5 text-[12px] text-gray-200 truncate group-hover:underline">{r.title}</div>
+                    {r.year && <div className="text-[11px] text-gray-500">{r.year}</div>}
+                  </a>
+                ))}
+              </div>
+              {onMore && data.related.length > 4 && (
+                <button onClick={onMore}
+                  className="mt-4 w-full h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-[13px] text-gray-200 inline-flex items-center justify-center gap-1">
+                  {t("show_more_items")} <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
             </div>
           )}
 
@@ -619,7 +1058,7 @@ function formatBreadcrumb(url: string): string {
 
 // Result card component
 function ResultCard({ result, query }: { result: Result, query: string }) {
-  const { t, isRtl } = useTranslation();
+  const { t, isRtl, lang } = useTranslation();
   const hostname = safeGetHostname(result.url).replace('www.', '');
   const breadcrumb = formatBreadcrumb(result.url);
 
@@ -1088,6 +1527,8 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
             </div>
           </div>
 
+          <div className={clsx(result.thumbnail && !result.video && "flex gap-4 items-start")}>
+          <div className="min-w-0 flex-1">
           <div className="flex items-center flex-wrap gap-3 mb-2">
             <a
               href={applyRedirects(result.url, settings?.urlRedirects)}
@@ -1110,13 +1551,54 @@ function ResultCard({ result, query }: { result: Result, query: string }) {
             )}
           </div>
 
-          {sSnippet !== "title_only" && result.snippet && (
-            <p className={clsx(
-              "text-sm text-gray-300 leading-relaxed mt-2.5",
-              sSnippet === "normal" && "line-clamp-2"
-            )}>
-              <HighlightedText text={result.snippet} highlight={query} />
-            </p>
+          {(() => {
+            const snippet = sSnippet !== "title_only" && result.snippet ? (
+              <p className={clsx("text-sm text-gray-300 leading-relaxed", sSnippet === "normal" && "line-clamp-3")}>
+                <HighlightedText text={result.snippet} highlight={query} />
+              </p>
+            ) : null;
+            const v = result.video;
+            if (v && result.thumbnail) {
+              // Video result (Google-style): source line, cover with duration on the left, text on the right.
+              const meta2 = [fmtViews(v.views, lang) && `${fmtViews(v.views, lang)} ${t("views_short")}`, ago(v.date, lang)].filter(Boolean).join(" · ");
+              return (
+                <div className="mt-2">
+                  <div className="text-[12px] text-gray-400 mb-2 truncate">
+                    {[v.platform, v.publisher].filter(Boolean).join(" · ")}{meta2 && <span className="text-gray-500"> — {meta2}</span>}
+                  </div>
+                  <div className="flex gap-4 items-start">
+                    <a href={applyRedirects(result.url, settings?.urlRedirects)} target={openInNewTab ? "_blank" : "_self"} rel="noopener noreferrer" onClick={trackClick}
+                      className="relative w-[150px] sm:w-[168px] aspect-video shrink-0 rounded-xl overflow-hidden bg-white/[0.05]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={result.thumbnail} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      {fmtDuration(v.duration) && <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-medium text-white">{fmtDuration(v.duration)}</span>}
+                    </a>
+                    <div className="min-w-0 flex-1">{snippet}</div>
+                  </div>
+                </div>
+              );
+            }
+            return snippet ? <div className="mt-2.5">{snippet}</div> : null;
+          })()}
+          </div>
+          {result.thumbnail && !result.video && (
+            // A real picture of the page (never a logo), level with the title. It comes inside
+            // the response as a small ready-made image, so it shows with the result.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={result.thumbnail} alt="" className="w-[92px] h-[92px] mt-1 shrink-0 rounded-xl object-cover bg-white/[0.05]"
+              onError={e => { e.currentTarget.style.display = "none"; }} />
+          )}
+          </div>
+
+          {result.sections && result.sections.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {result.sections.map(sec => (
+                <a key={sec.anchor} href={`${result.url.split("#")[0]}#${sec.anchor}`} target={openInNewTab ? "_blank" : "_self"} rel="noopener noreferrer"
+                  className="h-8 max-w-[220px] px-3 rounded-full border border-white/[0.12] hover:bg-white/[0.05] inline-flex items-center text-[12px] text-blue-300 truncate">
+                  <span className="truncate">{sec.title}</span>
+                </a>
+              ))}
+            </div>
           )}
 
           {result.sitelinks && result.sitelinks.length > 0 && (
@@ -1325,17 +1807,35 @@ interface AllResultsProps {
   knowledge?: KnowledgePanelData | null;
   featured?: FeaturedData | null;
   paa?: { question: string; answer: string; url: string; title: string }[];
+  threads?: Thread[];
+  safety?: "safe" | "unsafe" | null;
+  strips?: { images: StripImage[]; videos: StripVideo[]; news: NewsItem[] };
 }
 
 // All Results (web search)
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData, settings, metasearch, knowledge, featured, paa }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
+function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTranslationIntent, spellcheckData, settings, metasearch, knowledge, featured, paa, threads, safety, strips }: AllResultsProps & { spellcheckData?: { correction: string | null, originalQuery: string, isAutoCorrected: boolean } | null }) {
   const { t, lang } = useTranslation();
   const [aiResponse, setAiResponse] = useState<string | null>(null);
   const [aiSources, setAiSources] = useState<{ url: string; title: string; host: string }[]>([]);
   // Starts as loading when there's a query, so the summary's space exists in the very first frame.
-  const [aiLoading, setAiLoading] = useState(() => wantsSummary(q));
+  // "commandra" written in the query is asking Commandra directly: it answers even
+  // when the query is unsafe (it answers as it normally would). Otherwise unsafe
+  // queries (decided by a model on the server) get no automatic summary.
+  const explicitAi = /(^|\s)commandra(?=\s|$)/i.test(q);
+  const aiQ = explicitAi ? q.replace(/(^|\s)commandra(?=\s|$)/gi, " ").replace(/\s+/g, " ").trim() : q;
+  const aiBlocked = safety === "unsafe" && !explicitAi;
+  const [aiLoading, setAiLoading] = useState(() => wantsSummary(aiQ));
   const [showFullAi, setShowFullAi] = useState(false);
+  const [showRelatedStrip, setShowRelatedStrip] = useState(false);
+  useEffect(() => setShowRelatedStrip(false), [q]);
+  // "Show more" only when the summary is longer than the box.
+  const aiBoxRef = useRef<HTMLDivElement>(null);
+  const [aiOverflows, setAiOverflows] = useState(false);
+  useEffect(() => {
+    const el = aiBoxRef.current;
+    if (el && !showFullAi) setAiOverflows(el.scrollHeight > el.clientHeight + 4);
+  }, [aiResponse, showFullAi]);
   const [knowledgePanel, setKnowledgePanel] = useState<KnowledgePanelData | null>(null);
   const [dictionaryPanel, setDictionaryPanel] = useState<DictionaryPanel | null>(null);
   const [showMoreDict, setShowMoreDict] = useState(false);
@@ -1427,7 +1927,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
     // later. It only disappears in the rare case that a dictionary entry takes
     // its place or no model answers.
     const aiAbort = new AbortController();
-    let aiWanted = !!settings?.enableAiAnswers && wantsSummary(q) && !(settings?.enableSmartTranslation !== false && translateInfo.isIntent);
+    let aiWanted = !!settings?.enableAiAnswers && wantsSummary(aiQ) && !(settings?.enableSmartTranslation !== false && translateInfo.isIntent);
 
     const fetchAiOverview = async () => {
       const key = `${lang}|${q.trim().toLowerCase()}`;
@@ -1445,7 +1945,8 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
         const toneParam = settings?.aiTone || "Dengeli";
         let region = "global";
         try { region = JSON.parse(localStorage.getItem("rover_settings") || "{}").region || "global"; } catch { }
-        const res = await fetch(`${API.ai}?q=${encodeURIComponent(q)}&tone=${encodeURIComponent(toneParam)}&lang=${lang}&region=${region}&sources=1`, { signal: aiAbort.signal });
+        const explicit = explicitAi ? `&explicit=1&ctx=${encodeURIComponent(q)}` : "";
+        const res = await fetch(`${API.ai}?q=${encodeURIComponent(aiQ)}&tone=${encodeURIComponent(toneParam)}&lang=${lang}&region=${region}&sources=1${explicit}`, { signal: aiAbort.signal });
         if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return;
         const reader = res.body?.getReader();
         if (!reader) return;
@@ -1527,7 +2028,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
 
     if (settings?.enableKnowledgePanels !== false && q.trim().length >= 3) {
       setKpLoading(true);
-      fetch(`${API.knowledge}?q=${encodeURIComponent(q)}`)
+      fetch(`${API.knowledge}?q=${encodeURIComponent(q)}&lang=${lang}`)
         .then(r => r.ok ? r.json() : null)
         .then(panel => { if (panel && active) setKnowledgePanel(panel); })
         .catch(() => { })
@@ -1592,28 +2093,22 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
       )}
 
       {settings.enableKnowledgePanels !== false && knowledge && pageParam === 1 && (
-        <EntityHeader data={knowledge} query={q} />
+        <>
+          {showRelatedStrip && knowledge.related && knowledge.related.length > 0 && (
+            <RelatedStrip title={knowledge.title} items={knowledge.related} kind={knowledge.related_kind} onClose={() => setShowRelatedStrip(false)} />
+          )}
+          <EntityHeader data={knowledge} query={q} />
+        </>
       )}
 
       <div className="flex flex-col lg:flex-row items-start lg:gap-12 overflow-x-hidden">
         {/* Knowledge Panel - Hidden on mobile, visible on desktop */}
         {settings.enableKnowledgePanels && (
           <div className="hidden lg:block w-full lg:w-[480px] shrink-0 lg:order-2 mb-10 lg:mb-0">
-            {kpLoading ? (
-              <div className="bg-[#1a1a1a]/40 border border-white/10 rounded-3xl overflow-hidden shadow-2xl animate-pulse">
-                <div className="aspect-[11/10.4] w-full bg-white/5" />
-                <div className="p-6 space-y-4">
-                  <div className="h-8 w-3/4 bg-white/5 rounded-xl" />
-                  <div className="space-y-2">
-                    <div className="h-4 w-full bg-white/5 rounded-lg" />
-                    <div className="h-4 w-5/6 bg-white/5 rounded-lg" />
-                    <div className="h-4 w-2/3 bg-white/5 rounded-lg" />
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <KnowledgePanel data={knowledgePanel} hideImage={!!knowledge && pageParam === 1} />
-            )}
+            {/* The panel comes with the search answer (decided on the server, already checked
+                against the results): no second request, no loading box, nothing pops in. */}
+            <KnowledgePanel data={pageParam === 1 ? (knowledge ?? null) : null} hideImage={!!knowledge?.tiles?.length}
+              onMore={() => { setShowRelatedStrip(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
           </div>
         )}
 
@@ -1759,7 +2254,7 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
 
               {/* AI Overview. Collapsed, the box has one fixed height whether it is
                   loading or done, so nothing below it moves when the text arrives. */}
-              {settings.enableAiAnswers && (aiLoading || aiResponse) && (
+              {settings.enableAiAnswers && !aiBlocked && (aiLoading || aiResponse) && (
                 <section className="max-w-4xl mb-10 rounded-2xl border border-white/[0.08] bg-white/[0.02]">
                   <div className="px-6 pt-5 flex items-center gap-2.5">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1768,7 +2263,8 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                     {aiLoading && <Loader2 className="w-3.5 h-3.5 text-gray-500 animate-spin ml-1" />}
                   </div>
                   <div
-                    style={{ WebkitMaskImage: !showFullAi ? "linear-gradient(to bottom, black 70%, transparent 100%)" : "none" }}
+                    ref={aiBoxRef}
+                    style={{ WebkitMaskImage: !showFullAi && aiOverflows ? "linear-gradient(to bottom, black 70%, transparent 100%)" : "none" }}
                     className={clsx(
                       "px-6 pt-3 text-[15px] leading-[1.7] text-gray-200 prose prose-invert max-w-none [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-1 [&_strong]:text-white overflow-hidden",
                       showFullAi ? "max-h-[4000px] pb-2" : "h-[176px]"
@@ -1803,8 +2299,8 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
                     })}
                     <button
                       onClick={() => setShowFullAi(!showFullAi)}
-                      disabled={!aiResponse}
-                      className="ml-auto h-8 px-3 rounded-full text-[12px] text-gray-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-0"
+                      disabled={!aiResponse || (!aiOverflows && !showFullAi)}
+                      className="ml-auto h-8 px-3 rounded-full text-[12px] text-gray-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-0 disabled:pointer-events-none"
                     >
                       {showFullAi ? t("show_less") : t("show_more")}
                     </button>
@@ -1813,6 +2309,8 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
               )}
 
               {featured?.text && pageParam === 1 && <FeaturedSnippet data={featured} query={q} />}
+              {pageParam === 1 && knowledge?.music && <SongsBlock songs={knowledge.songs} />}
+              {pageParam === 1 && knowledge?.music && <EventsBlock events={knowledge.events} />}
 
               {/* Search results */}
               {sortedResults.length > 0 ? (
@@ -1827,9 +2325,13 @@ function AllResults({ q, pageParam, results, stats, loading, hasFetched, showTra
 
                   {settings?.enablePAA !== false && sortedResults.length > 0 && pageParam === 1 && <PeopleAlsoAsk query={q} initial={paa ?? []} />}
 
-                  <DiscussionsBlock results={sortedResults} />
+                  {pageParam === 1 && <NewsBlock items={strips?.news || []} query={q} />}
+                  {pageParam === 1 && <ImagesStrip items={strips?.images || []} query={q} blur={safety === "unsafe" && settings?.blurExplicit !== false} />}
+                  {pageParam === 1 && <DiscussionsBlock results={sortedResults} extra={threads} />}
                   {sortedResults.slice(2).map((result, idx) => (
                     <div key={idx + 2}>
+                      {pageParam === 1 && idx === 2 && <VideosStrip items={strips?.videos || []} />}
+                      {pageParam === 1 && idx === 4 && knowledge?.human && <BooksStrip books={knowledge.books} author={knowledge.title} />}
                       <ResultCard result={result} query={q} />
                       {/* Çizgi: sadece sonuçlar arasında, son sonuçtan sonra yok */}
                       {idx < sortedResults.slice(2).length - 1 && <div className="md:hidden h-[8px] bg-[#0a0a0a] w-screen relative left-[50%] right-[50%] -mx-[50vw] my-8" />}
@@ -1884,6 +2386,9 @@ function SearchController() {
   const [searchKnowledge, setSearchKnowledge] = useState<KnowledgePanelData | null>(null);
   const [featured, setFeatured] = useState<FeaturedData | null>(null);
   const [searchPaa, setSearchPaa] = useState<{ question: string; answer: string; url: string; title: string }[]>([]);
+  const [searchThreads, setSearchThreads] = useState<Thread[]>([]);
+  const [searchSafety, setSearchSafety] = useState<"safe" | "unsafe" | null>(null);
+  const [searchStrips, setSearchStrips] = useState<{ images: StripImage[]; videos: StripVideo[]; news: NewsItem[] }>({ images: [], videos: [], news: [] });
   const [imageStats, setImageStats] = useState({ total: 0, time: 0 });
   const [videoStats, setVideoStats] = useState({ total: 0, time: 0 });
   const [newsStats, setNewsStats] = useState({ total: 0, time: 0 });
@@ -1906,14 +2411,18 @@ function SearchController() {
     let region = "global", language = "en", safeSearch = true;
     try {
       const st = JSON.parse(localStorage.getItem("rover_settings") || "{}");
-      region = st.region || "global"; language = st.language || "en"; safeSearch = st.safeSearch !== false;
+      region = st.region || "global"; language = st.language || "en"; safeSearch = st.safeSearch === true;
     } catch { }
     const endpoint = activeTab === "news" ? API.news : activeTab === "images" ? API.images : API.videos;
     const p = new URLSearchParams({ q, page: String(infinitePage), region, language, safe_search: String(safeSearch), active: "1" });
     fetch(`${endpoint}?${p.toString()}`).then(r => (r.ok ? r.json() : null)).then(data => {
       if (!data?.results?.length) return;
       if (activeTab === "news") setNewsResults(prev => (data.results.length >= prev.length || data.results[0]?.url !== prev[0]?.url ? data.results : prev));
-      else if (activeTab === "images") setImageResults(prev => (data.results.length > prev.length ? data.results : prev));
+      else if (activeTab === "images") {
+        setImageResults(prev => (data.results.length > prev.length ? data.results : prev));
+        // The count shown above the grid must be this answer's, not the first (background) one's.
+        setImageStats(prev => (data.total_results > prev.total ? { total: data.total_results, time: data.took_ms } : prev));
+      }
       else setVideoResults(prev => (data.results.length > prev.length ? data.results : prev));
     }).catch(() => { });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2064,6 +2573,8 @@ function SearchController() {
         // New query: drop the previous query's entity block / featured snippet.
         setSearchKnowledge(null);
         setFeatured(null);
+        setSearchSafety(null);
+        setSearchStrips({ images: [], videos: [], news: [] });
       }
       const frontendStartTime = performance.now();
       const absStartTime = Date.now();
@@ -2084,7 +2595,7 @@ function SearchController() {
         const raw = localStorage.getItem("rover_settings");
         if (raw) {
           const s = JSON.parse(raw);
-          safeSearch = s.safeSearch !== false;
+          safeSearch = s.safeSearch === true;
           region = s.region || 'global';
           language = s.language || 'en';
         }
@@ -2216,6 +2727,9 @@ function SearchController() {
         setSearchKnowledge(data.knowledge || null);
         setFeatured(data.featured || null);
         setSearchPaa(data.people_also_ask || []);
+        setSearchThreads(data.discussions || []);
+        setSearchSafety(data.safety ?? null);
+        setSearchStrips({ images: data.images_strip || [], videos: data.videos_strip || [], news: data.top_news || [] });
         setLoading(false);
         setHasFetched(true);
       };
@@ -2373,11 +2887,11 @@ function SearchController() {
       <div className={clsx("relative w-full", isRtl && "text-right")} dir={isRtl ? "rtl" : "ltr"}>
         {/* Zero Flicker: Render all components, only show active one */}
         <div style={{ display: activeTab === "all" ? "block" : "none" }}>
-          <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} settings={settings} metasearch={metaStatus?.active} knowledge={searchKnowledge} featured={featured} paa={searchPaa} />
+          <AllResults q={q} pageParam={pageParam} results={results} stats={stats} loading={loading} hasFetched={hasFetched} spellcheckData={spellcheckData} settings={settings} metasearch={metaStatus?.active} knowledge={searchKnowledge} featured={featured} paa={searchPaa} threads={searchThreads} safety={searchSafety} strips={searchStrips} />
         </div>
 
         <div style={{ display: activeTab === "images" ? "block" : "none" }}>
-          <ImageSearch q={q} pageParam={pageParam} results={imageResults} stats={imageStats} loading={imageLoading} />
+          <ImageSearch q={q} pageParam={pageParam} results={imageResults} stats={imageStats} loading={imageLoading} safety={searchSafety} />
         </div>
 
         <div style={{ display: activeTab === "videos" ? "block" : "none" }}>

@@ -10,6 +10,7 @@ that keeps failing is skipped for a while instead of slowing every search.
 from __future__ import annotations
 
 import asyncio
+import html
 import re
 import threading
 import time
@@ -21,7 +22,7 @@ NON_STORABLE = {"braveapi", "brave"}
 
 # Ranking weight per source (Reciprocal Rank Fusion).
 WEIGHTS = {
-    "google": 1.5, "braveapi": 1.3, "bing_serp": 1.25, "startpage": 1.2, "bing": 1.1, "brave": 1.1,
+    "google": 1.5, "braveapi": 1.3, "bing_serp": 1.25, "youcom": 1.25, "startpage": 1.2, "bing": 1.1, "brave": 1.1,
     "ddg": 1.0, "yandex": 0.95, "ecosia": 0.9, "yahoo": 0.9, "mojeek": 0.7,
     "ask": 0.6, "vuhuv": 0.6, "rover": 0.55,
 }
@@ -280,7 +281,18 @@ def title_from(url: str, snippet: str) -> str:
     return (p.hostname or url).removeprefix("www.")
 
 
+def tidy(text: str) -> str:
+    """Engine text as people read it: HTML entities decoded (some engines send them
+    encoded, even twice: "&Idot;LBER ORTAYLI", "&amp;#x27;") and spacing collapsed."""
+    if not text:
+        return ""
+    if "&" in text:
+        text = html.unescape(html.unescape(text))
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def clean_title(title: str) -> str:
+    title = tidy(title)
     if not title:
         return ""
     m = re.match(r"^.*?https?://[^›»>]+[›»>].*?(?:\.\.\.)?\s*(.*)", title)
@@ -326,20 +338,24 @@ def merge(sources: dict[str, list], limit: int = 200, query: str | None = None) 
             cur = acc.get(key)
             if cur is None:
                 acc[key] = {
-                    "title": title, "url": url, "snippet": (it.get("snippet") or "").strip()[:400],
+                    "title": title, "url": url, "snippet": tidy(it.get("snippet") or "")[:400],
                     "score": score, "sources": [name], "best_w": w, "date": it.get("date"),
+                    "thumbnail": it.get("thumbnail") or None, "video": it.get("video") or None,
                 }
                 continue
             cur["score"] += score
             if name not in cur["sources"]:
                 cur["sources"].append(name)
-            snip = (it.get("snippet") or "").strip()
+            snip = tidy(it.get("snippet") or "")
             if len(snip) > len(cur["snippet"]) and len(snip) <= 400:
                 cur["snippet"] = snip
             if (w > cur["best_w"] and not bad_title(title, url)) or (bad_title(cur["title"], cur["url"]) and not bad_title(title, url)):
                 cur["title"], cur["best_w"] = title, w
             if not cur.get("date") and it.get("date"):
                 cur["date"] = it.get("date")
+            for extra in ("thumbnail", "video"):
+                if not cur.get(extra) and it.get(extra):
+                    cur[extra] = it[extra]
     if query:
         toks = query_tokens(query)
         if toks:
@@ -405,7 +421,7 @@ def prune_irrelevant(results: list[dict], query: str) -> list[dict]:
 
 # Paid APIs answer as a real user would see the engine; scrapers get flagged as bots
 # from some IPs and then return pages about something else entirely.
-TRUSTED = ("braveapi", "google", "bing_serp")
+TRUSTED = ("braveapi", "google", "bing_serp", "youcom")
 
 
 def _stem(tok: str) -> str:

@@ -14,15 +14,15 @@ from typing import Awaitable, Callable
 
 from lib import cache, quota
 from metasearch import live
-from metasearch.engines import braveapi, serpapi
+from metasearch.engines import braveapi, serpapi, youcom
 
 CFG = {
     "img": {"deadline": 1.0, "fresh": 24 * 3600, "enough": 120, "page": 100},
     "vid": {"deadline": 1.6, "fresh": 6 * 3600, "enough": 20, "page": 30},
     "news": {"deadline": 0.9, "fresh": 10 * 60, "enough": 30, "page": 20},
 }
-WEIGHTS = {"google": 3, "braveapi": 3, "youtube": 3, "bing_day": 3, "ddg_day": 3, "bing": 2, "ddg": 2, "yahoo": 1, "rover": 1,
-           "bingimg1": 4, "bingimg2": 3, "bingimg3": 2, "bingimg4": 1}
+WEIGHTS = {"google": 3, "braveapi": 4, "youcom": 3, "youtube": 3, "yandeximg": 3, "braveimg": 2, "bing_day": 3, "ddg_day": 3, "bing": 2, "ddg": 2, "yahoo": 1, "rover": 1,
+           "bingimg1": 2, "bingimg2": 2, "bingimg3": 1, "bingimg4": 1}
 GOOD = {"img": 40, "vid": 10, "news": 8}
 ENRICH_EVERY = 3 * 24 * 3600
 
@@ -91,7 +91,7 @@ def _int(v):
 
 FREE = {
     # Four Bing Images pages in parallel (~140 pictures in about half a second).
-    "img": ["bingimg1", "bingimg2", "bingimg3", "bingimg4", "duckduckgo"],
+    "img": ["bingimg1", "bingimg2", "bingimg3", "bingimg4", "duckduckgo", "yandeximg", "braveimg"],
     "vid": ["duckduckgo", "youtube"],
     # ":day" = the same engine asked for the last 24 hours only
     "news": ["bing", "duckduckgo", "yahoo"],
@@ -159,7 +159,8 @@ def _bing_images_page(q: str, region: str, safe: bool, first: int) -> list[dict]
     if region and region not in ("global", "all"):
         params.update({"setmkt": f"{region.lower()}-{region.upper()}", "cc": region.upper()})
     try:
-        r = requests.get("https://www.bing.com/images/async", params=params, timeout=4, headers={
+        r = requests.get("https://www.bing.com/images/async", params=params, timeout=4,
+                         cookies={"SRCHHPGUSR": "ADLT=STRICT" if safe else "ADLT=OFF"}, headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"})
         text = r.text
     except Exception:
@@ -183,9 +184,125 @@ def _bing_images_page(q: str, region: str, safe: bool, first: int) -> list[dict]
     return out
 
 
+# A scraper that gets rate-limited or a captcha is left alone for a while.
+_cooldown: dict[str, float] = {}
+
+
+def _blocked(name: str) -> bool:
+    return _cooldown.get(name, 0) > time.time()
+
+
+def _block(name: str, seconds: int = 600):
+    _cooldown[name] = time.time() + seconds
+
+
+_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+_YANDEX_HOSTS = {"tr": ("yandex.com.tr", "gorsel"), "ru": ("yandex.ru", "images"), "by": ("yandex.by", "images"),
+                 "kz": ("yandex.kz", "images"), "ua": ("yandex.ua", "images")}
+
+
+def _yandex_images(q: str, region: str, safe: bool) -> list[dict]:
+    """Yandex Images: the picture list is a JSON blob in the page's data-state."""
+    import html as _html
+    import json
+    import requests
+    host, path = _YANDEX_HOSTS.get((region or "").lower(), ("yandex.com", "images"))
+    if _blocked("yandeximg"):
+        return []
+    try:
+        r = requests.get(f"https://{host}/{path}/search", params={"text": q, "family": "yes" if safe else "no"},
+                         timeout=4, headers={"User-Agent": _UA, "Accept-Language": "tr,en;q=0.8"})
+        text = r.text
+    except Exception:
+        return []
+    if r.status_code != 200 or "captcha" in r.url:
+        _block("yandeximg")
+        return []
+    out, seen = [], set()
+
+    def walk(o):
+        if isinstance(o, dict):
+            if o.get("origUrl") and o["origUrl"] not in seen:
+                seen.add(o["origUrl"])
+                snip = o.get("snippet") or {}
+                thumb = o.get("image") or ""
+                out.append({"url": o["origUrl"], "alt": o.get("alt") or snip.get("title", ""),
+                            "page_url": snip.get("url", ""), "page_title": snip.get("title", ""),
+                            "thumbnail": ("https:" + thumb) if thumb.startswith("//") else thumb,
+                            "width": _int(o.get("origWidth") or o.get("width")),
+                            "height": _int(o.get("origHeight") or o.get("height")), "source": "yandex"})
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    for m in re.finditer(r'data-state="([^"]+)"', text):
+        raw = m.group(1)
+        if "origUrl" not in raw:
+            continue
+        try:
+            walk(json.loads(_html.unescape(raw)))
+        except Exception:
+            continue
+    return out
+
+
+_BRAVE_THUMB = re.compile(r'thumbnail:\{src:"([^"]+)",alt:[^,]*,height:(\d+),width:(\d+)')
+_JS_STR = r'"((?:[^"\\]|\\.)*)"'
+
+
+def _js(s: str) -> str:
+    import json
+    try:
+        return json.loads(f'"{s}"')
+    except Exception:
+        return s
+
+
+def _brave_images(q: str, region: str, safe: bool) -> list[dict]:
+    """Brave Search images page: results are JS objects inside the page."""
+    import requests
+    params = {"q": q}
+    if safe:
+        params["safesearch"] = "strict"
+    if _blocked("braveimg"):
+        return []
+    try:
+        r = requests.get("https://search.brave.com/images", params=params, timeout=4,
+                         headers={"User-Agent": _UA, "Accept-Language": "tr,en;q=0.8"})
+        text = r.text
+    except Exception:
+        return []
+    if r.status_code != 200:
+        _block("braveimg")
+        return []
+    out, seen = [], set()
+    for m in _BRAVE_THUMB.finditer(text):
+        before = text[max(0, m.start() - 2500):m.start()]
+        titles = re.findall(r'title:' + _JS_STR + r',url:"(https?://[^"]+)"', before)
+        if not titles:
+            continue
+        title, page = titles[-1]
+        after = text[m.end():m.end() + 800]
+        orig = re.search(r'properties:\{url:"(https?://[^"]+)"', after)
+        img = orig.group(1) if orig else m.group(1)
+        if img in seen:
+            continue
+        seen.add(img)
+        out.append({"url": img, "alt": _js(title), "page_url": page, "page_title": _js(title),
+                    "thumbnail": m.group(1), "width": _int(m.group(3)), "height": _int(m.group(2)),
+                    "source": "brave"})
+    return out
+
+
 def _free(kind: str, backend: str, q: str, region: str, safe: bool) -> list[dict]:
     if backend == "youtube":
         return _youtube(q, region)
+    if backend == "yandeximg":
+        return _yandex_images(q, region, safe)
+    if backend == "braveimg":
+        return _brave_images(q, region, safe)
     if kind == "img" and backend.startswith("bingimg"):
         page = int(backend[7:] or 1)
         return _bing_images_page(q, region, safe, 1 + (page - 1) * 35)
@@ -206,10 +323,80 @@ def _ts(item: dict) -> float:
         return 0.0
 
 
-def _merge(kind: str, sources: dict[str, list]) -> list[dict]:
-    """Interleave sources by weight, drop duplicates. News: newest first among the
-    last 48 hours (relevance order kept within), older stories after them."""
+_LOGOISH = re.compile(r"(logo|favicon|opengraph|og[-_]image|og[-_]default|/icons?/|sprite|placeholder|avatar|banner[-_]default)", re.I)
+# Real image search engines whose relevance is trusted (titles may not repeat the
+# query: "hentai" art is titled by its characters). Scraped Bing is not: it answers
+# bot-flagged requests with pictures about something else.
+_TRUSTED_IMG = {"braveapi", "google", "prev", "yandeximg", "yandex"}
+# Words that ask for pictures but say nothing about the subject ("kedi resimleri" is about "kedi").
+_IMAGE_WORDS = re.compile(r"^(resim\w*|fotograf\w*|foto\w*|gorsel\w*|image\w*|photo\w*|picture\w*|pic|pics|"
+                          r"wallpaper\w*|duvar|kagidi|hd|4k|png|jpg|jpeg|cizim\w*|drawing\w*)$")
+
+
+def _by_source(results: list) -> dict[str, list]:
+    """A stored list back into per-engine lists (so a junk engine can still be dropped).
+    You.com page pictures (mostly logos) are no longer used for images."""
+    out: dict[str, list] = {}
+    for it in results:
+        src = it.get("source") or "prev"
+        if src != "youcom":
+            out.setdefault(src, []).append(it)
+    return out
+
+
+def _clean_images(sources: dict[str, list], q: str) -> dict[str, list]:
+    """Images about the query only:
+    - logos, site icons and share cards are dropped;
+    - an engine whose pictures are mostly about something else (a bot-flagged
+      Bing answering "2023 seçimi" with cat colouring pages) is dropped for this query;
+    - with enough on-topic pictures, the off-topic ones go too."""
+    toks = [t for t in live.query_tokens(q) if not _IMAGE_WORDS.match(t)]
+    stems = [live._stem(t) for t in toks]
+    need = len(stems) if len(stems) <= 2 else max(2, round(len(stems) * 0.75))
+
+    def on_topic(it):
+        if not stems:
+            return True
+        return live._matches({"title": it.get("alt"), "snippet": it.get("page_title"), "url": it.get("page_url")},
+                             stems) >= need
+
+    def logo(it):
+        # Only the file's path counts: Yandex serves every thumbnail from
+        # "avatars.mds.yandex.net", which is not an avatar.
+        from urllib.parse import urlparse
+        paths = " ".join(urlparse(u).path for u in (it.get("url") or "", it.get("thumbnail") or "") if u)
+        w, h = it.get("width") or 0, it.get("height") or 0
+        return bool(_LOGOISH.search(paths)) or (w and h and min(w, h) < 100)
+
+    out, total_on = {}, 0
+    for name, items in sources.items():
+        items = [it for it in (items or []) if not logo(it)]
+        if not items:
+            continue
+        hits = sum(1 for it in items if on_topic(it))
+        if name not in _TRUSTED_IMG and len(items) >= 4 and hits / len(items) < 0.3:
+            print(f"[IMG] dropped off-topic {name} for {q!r} ({hits}/{len(items)})", flush=True)
+            continue
+        out[name] = items
+        total_on += hits
+    if total_on >= 30:  # plenty on topic: scraped off-topic pictures go (image APIs are trusted)
+        out = {n: (v if n in _TRUSTED_IMG else [it for it in v if on_topic(it)]) for n, v in out.items()}
+    return out
+
+
+def _merge(kind: str, sources: dict[str, list], q: str | None = None) -> list[dict]:
+    """Interleave sources by weight, drop duplicates. Images: cleaned first, and a
+    picture several engines found comes first. News: newest first among the last
+    48 hours (relevance order kept within), older stories after them."""
+    if kind == "img" and q:
+        sources = _clean_images(sources, q)
     out = _merge_weighted(kind, sources)
+    if kind == "img":
+        found_by: dict[str, int] = {}
+        for items in sources.values():
+            for k in {live.url_key(it.get("url", "")) for it in items or []}:
+                found_by[k] = found_by.get(k, 0) + 1
+        out = sorted(out, key=lambda it: -min(found_by.get(live.url_key(it.get("url", "")), 1), 2))
     if kind == "news":
         import time as _t
         cutoff = _t.time() - 48 * 3600
@@ -261,6 +448,17 @@ def _storable(sources: dict) -> dict:
     return {k: v for k, v in sources.items() if k not in live.NON_STORABLE and v}
 
 
+def _brave_key(kind: str, key: str) -> str:
+    return f"media:{kind}:{key}"
+
+
+def brave_media(kind: str, key: str) -> list:
+    """Brave's images/videos/news for this search, if still in RAM (never stored)."""
+    from lib import brave_mem
+    got = brave_mem.get(_brave_key(kind, key))
+    return got[0] if got else []
+
+
 async def search(kind: str, q: str, region: str, safe: bool, page: int, active: bool,
                  rover: Callable[[], Awaitable[list]]) -> dict:
     cfg = CFG[kind]
@@ -282,7 +480,16 @@ async def search(kind: str, q: str, region: str, safe: bool, page: int, active: 
         # A weak entry is searched again when the tab is actually looked at, but not
         # one that a live search wrote a minute ago (that would repeat paid calls).
         if not (weak and active and page == 1 and entry["age"] > 60):
-            return _page(entry["data"]["results"], page, cfg, t0, True)
+            results = entry["data"]["results"]
+            mem = brave_media(kind, key)
+            if kind == "img":  # cleaned on read too (lists stored before the filter existed)
+                results = _merge(kind, {**({"braveapi": mem} if mem else {}), **_by_source(results)}, q)
+            elif mem:
+                results = _merge(kind, {"braveapi": mem, "prev": results}, q)
+            if kind != "img" or len(results) >= 10:
+                return _page(results, page, cfg, t0, True)
+            # Almost nothing left after cleaning (a junk engine filled the stored list):
+            # never answer with an empty tab, search again (Brave on the open tab).
 
     data = await cache.single_flight(f"{kind}:{key}", lambda: _live(kind, key, q, region, safe, active, rover))
     return _page(data, page, cfg, t0, False)
@@ -302,6 +509,10 @@ async def _live(kind, key, q, region, safe, active, rover):
     tasks["rover"] = asyncio.ensure_future(_safe(rover()))
     if active and quota.available("brave"):
         tasks["braveapi"] = asyncio.ensure_future(_brave(kind, q, region, safe))
+    if active and kind == "vid" and quota.available("youcom"):
+        # You.com on the video tab (its image API is not open to this key; its page
+        # pictures are mostly site logos, so the image tab doesn't use them).
+        tasks["youcom"] = asyncio.ensure_future(youcom.you_videos(q, region, safe))
     prev = await cache.get(kind, key)
     had_google = bool(prev and prev["age"] < cfg["fresh"] and any(
         r.get("source") == "google" for r in prev["data"].get("results", [])))
@@ -320,16 +531,30 @@ async def _live(kind, key, q, region, safe, active, rover):
         if not fresh and waiting and not os.getenv("SEARCH_DEADLINE"):
             # Nothing from the last 24 hours yet: worth a short wait for the news APIs.
             sources.update(await live.collect(waiting, t_start + 3.0))
+    if kind == "img":
+        # Images: one picture is not an answer. Wait (up to ~3 s) for ~30 clean ones.
+        def clean_count(r):
+            return sum(len(v) for v in _clean_images(r, q).values())
+        pending = {k: v for k, v in tasks.items() if k not in sources}
+        if pending and clean_count(sources) < 30:
+            sources.update(await live.collect(pending, t_start + 3.0,
+                                              done_when=lambda r: clean_count({**sources, **r}) >= 30))
     if not any(v for v in sources.values()):
         # Nothing yet (Bing images take ~0.8 s from here): wait for the first
         # results rather than showing an empty tab.
         pending = {k: v for k, v in tasks.items() if k not in sources}
         if pending:
             sources.update(await live.first_results(pending, t_start + 12.0))
-    results = _merge(kind, sources)
-    stored = _merge(kind, _storable(sources))
+    if sources.get("braveapi"):
+        from lib import brave_mem
+        brave_mem.put(_brave_key(kind, key), sources["braveapi"], {})
+    results = _merge(kind, sources, q)
+    stored = _merge(kind, _storable(sources), q)
     if stored:
         await cache.put(kind, key, q, {"results": stored}, quality=len(stored))
+    if (kind == "img" and active and len(results) < 20 and "google" not in tasks and not had_google
+            and quota.available("serpapi")):
+        tasks["google"] = asyncio.ensure_future(_serp(kind, q, region))  # stored by _finish when it lands
     asyncio.create_task(_finish(kind, key, q, tasks, sources, stored))
     print(f"[{kind.upper()}] miss q={q!r} {len(results)}r "
           f"{ {k: len(v or []) for k, v in sources.items()} }", flush=True)
@@ -351,7 +576,10 @@ async def _finish(kind, key, q, tasks, sources, stored):
         # Google/Brave even while a slow scraper is still running.
         async for late in live.as_landed(pending, asyncio.get_running_loop().time() + 5):
             got.update(late)
-            new = _merge(kind, _storable(got))
+            if late.get("braveapi"):
+                from lib import brave_mem
+                brave_mem.put(_brave_key(kind, key), late["braveapi"], {})
+            new = _merge(kind, _storable(got), q)
             if len(new) > best:
                 await cache.put(kind, key, q, {"results": new}, quality=len(new))
                 best = len(new)
@@ -369,7 +597,8 @@ async def _refresh(kind, key, q, region, safe, rover, old):
         if not sources:
             return
         prev = [r for r in old.get("results", []) if r.get("source") not in live.NON_STORABLE]
-        merged = _merge(kind, sources)
+        merged = _merge(kind, {**sources, "prev": [r for r in old.get("results", [])
+                                                  if r.get("source") not in live.NON_STORABLE] if kind != "news" else []}, q)
         if kind != "news":  # news must be replaced, not padded with old stories
             have = {live.url_key(r.get("url", "")) for r in merged}
             merged += [r for r in prev if live.url_key(r.get("url", "")) not in have]
@@ -390,7 +619,7 @@ async def _enrich(kind, key, q, region, old):
         if not got:
             return
         prev = [r for r in old.get("results", []) if r.get("source") not in live.NON_STORABLE]
-        merged = _merge(kind, {"google": got, "prev": prev})
+        merged = _merge(kind, {"google": got, "prev": prev}, q)
         await cache.put(kind, key, q, {**old, "results": merged}, quality=len(merged), enriched=True)
         print(f"[{kind.upper()}] enriched q={q!r} +{len(got)} via serpapi", flush=True)
     finally:
